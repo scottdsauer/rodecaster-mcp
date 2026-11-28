@@ -1,0 +1,38 @@
+# Structural fixture: Scott's RØDECaster Duo, firmware 1.7.7. All values zeroed.
+model = "duo"
+firmware = "1.7.7"
+transport = "usb-hid"
+capture_date = "2026-11-25"
+capture_source = "session-open only (checklist H1); one full-sync message"
+format = "hid-message"  # u32le body_len | JUCE fullSync body (one HID message, not chunked)
+sanitation = "rodecaster_duo_mcp.model.sanitize.sanitize_structure (scripts/make_structure_fixture.py)"
+preserved_values = ["SYSTEM.boardType", "SYSTEM.systemFirmwareVersion"]
+
+# The private capture this was built from (not committed).
+capture_reports = 584
+capture_report_size = 256
+capture_body_bytes = 148758
+capture_dropped_reports = 0
+
+# This file.
+fixture_bytes = 143135
+sha256 = "10956b31c7ee0fb38c7ce92289395b0e3ae62d4ba3adaacb4f21325d06affcbd"
+
+expected_root_children = 702
+expected_nodes = 847
+expected_properties = 6663
+expected_root_runs = 62
+
+# discover_layout on this tree (first runs only; see docs/DUO-PROTOCOL.md).
+expected_faders = 9
+expected_channels = 9
+expected_first_channel = 26
+expected_sources = 12
+expected_first_mix = 55
+expected_mixes_per_source = 13
+expected_input_sources = 8
+expected_headphones = 4
+expected_effects = 10
+expected_pads = 16
+expected_sip_call_slots = 3
+expected_sip_registrations = 2

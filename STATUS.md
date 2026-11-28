@@ -1,0 +1,400 @@
+# STATUS: rodecaster-duo-mcp progress log
+
+Newest first. See PLAN.md §4 for phase definitions and exit criteria.
+
+## 2026-11-28: deep code review of `src/` (docs/reviews/2026-11-28-deep-code-review.md)
+
+- A whole-codebase `/code-review max` of `src/`: about 10 finder angles, then verification and a gap sweep. Mock-only repros, no hardware.
+- 15 findings (12 confirmed, 3 plausible), filed as #45–#57, with #32 and #33 updated. Six confirmed findings are on the real-write path: a write that was already sent can be reported as refused, mainly #45, #46 and #47. Keep `RCD_DRY_RUN=1` on the everyday server until they're fixed.
+- No code changed. The fixes come as separate PRs, and the `safety/` ones need both owners.
+
+## 2026-11-28: first real writes from Claude on the Duo; mute and HPF verified on 1.7.7 (#14)
+
+- Desk session: Scott approved each write through the Claude Code elicitation form (#38). All four were sent and verified by resync + diff:
+  - mute, then unmute, of Mic 1 (`CHANNEL[26].channelOutputMute`, with the 13-cell cascade): frames end `…010102` / `…010103`;
+  - HPF off, then on, of Mic 1 (`CHANNEL[26].hpfOn`, no side effects). HPF was already on, so the console ended as it started.
+- The first attempt was refused safely: Claude Code didn't show the elicitation message, so the code wasn't visible. Fixed in #41. Full results are in #14.
+- `channelOutputMute` and `hpfOn` now have `verified_on = {(DUO, "1.7.7")}`. Real writes of those two on this console and firmware no longer ask for approval. Every other entry, and every other model or firmware (including Duo 1.7.4 and the Pro II), still does.
+- Tests: the approval tests run against a simulated Duo 1.7.4 (tested, nothing verified); "nothing is verified" tests now pin "only the Tier 1 pair on Duo 1.7.7". 716 pass.
+
+## Next
+
+Upcoming work is tracked in [GitHub Issues](https://github.com/scottdsauer/rodecaster-mcp/issues) from 2026-11-27, labeled `duo`, `pro-ii` or `software`. This file keeps one dated entry per merged PR.
+
+## 2026-11-27: two devices, two people (branch `two-devices-collab`)
+
+- **Yash Khemani joins** (GitHub `ykhemani`) with a RØDECaster **Pro II**. The goal is now a server hardware-verified on both the Duo and the Pro II.
+- **CLAUDE.md:** safety rules now change only through a PR both approve. Rule 1 notes the Pro II report-1 question (P-H1 first). Rule 4 is marked Duo-only. Rule 8 is per device: the owner approves first writes on their model (Duo: Scott, Pro II: Yash), and verification is per model and firmware. New "Working together" section. Fixture folders are named `<model>-fw<version>`.
+- **PLAN.md:** new Phase 1b (Pro II discovery) and Phase 2d (multi-device model: per-model verification, cascade size from layout, device-neutral wording). Phases 1, 3 and 5 run once per device. Autonomy model has two orchestrators. Decisions 4–7 added.
+- **Repo:** shared `.claude/settings.json` (dry-run on by default, common dev commands allowed), PR template, `.gitignore` covers worktrees and local Claude settings.
+- **Moved to issues:** the former "Next" list below (Duo H-checks, Duo Phase 3, Phase 4 follow-ups), plus the new Pro II and multi-device work.
+
+### Former "Next" list (2026-11-26, now in issues)
+1. **The remaining interactive Phase 1 checks**, with Scott at the desk (read-only; session-open only):
+   - H7: `channelInputSource` per strip against the on-screen labels. This also settles whether the mute cascade row is the source code or the strip index.
+   - H8: the meaning of the split and second MIX / INPUTSOURCE / CHANNEL runs on 1.7.7. One approach: mute each strip in turn and watch which MIX cells change.
+   - H9 (TRRS headset), H12 (value mappings), H13 (pads; PADBUTTON is split at 43 on 1.7.7), H14 (recorder), H15 (macOS exclusivity), H18 (meter streaming and volatility).
+   - Also still open: H4 (late first read on macOS), H5 (structural frames on show change), H11 (pollution baseline), H16a (freeze when reading stops), H19 (secondary USB port).
+2. **Phase 3, the first real writes**, with Scott approving each one at the desk:
+   - mute and unmute Mic 1 (`CHANNEL[26]`), verified by resync and diff with the 13-cell cascade; also H10 (does a write echo?);
+   - `hpfOn` on, then back off.
+   - After each approved first write, add `(DeviceModel.DUO, "1.7.7")` to that entry's `verified_on` (issue #10, PR #19). There is no `hardware_verified` flag any more.
+3. **Phase 4 follow-ups** (see the Phase 4 and 4b entries): the deferred tools, the deferred review items (L3, L4 remainder, L5, N3), legacy `resources/subscribe`, and a manual MCP Inspector pass.
+
+## 2026-11-28: owner approval of first writes through MCP elicitation (#14 prep)
+
+- New `RCD_APPROVAL=elicit` (default `off`). A real write that rule 8 refuses is put to the
+  human as an elicitation form showing the exact target, change, reasons and report bytes,
+  plus a random 4-digit code to type back. On approval, a one-shot, 2-minute grant bound to
+  that exact write (path, property, value, model, firmware) lets the retry through. The gate,
+  denylist, dry-run, model check and write verification are unchanged and still run first.
+- Claude Code negotiates MCP 2026-07-28 (seen in its MCP log), where servers can't send
+  requests mid-call. The question goes out as an `InputRequiredResult`, and the retry carries
+  the answer plus an opaque single-use token; the bound write and expected code stay
+  server-side. Older protocols use `ctx.elicit`. Both paths are tested.
+- `server_info` reports `approval`. The desk runbook is `docs/runbooks/first-write-duo.md`.
+- Approval does not mark a property verified; that remains a follow-up PR after the
+  verified write.
+
+## 2026-11-27: first dry-run writes through the installed MCP server (no hardware writes)
+
+First end-to-end use of the server from a Claude Code session on Scott's Duo (fw 1.7.7, show "Scott"). Nothing was sent to the console: every write was dry-run, and `release_device` was called after each test.
+
+**Config change**
+- `~/.claude.json` `rodecaster-duo` env: `RCD_READ_ONLY` changed from `1` to `0`, and `RCD_DRY_RUN` stays `1`. The mutating tools (`mute_channel`, `unmute_channel`, `set_processing`, `set_property`) now register.
+- Before the reconnect, the first mute dry-run went through a temporary server instance (`RCD_READ_ONLY=0 RCD_DRY_RUN=1`) driven by a scratchpad stdio client. Gotcha: mcp 2.x `CallToolResult` uses `structured_content` (snake_case), not `structuredContent`.
+
+**Read tools on hardware (all fine)**
+- `get_status`: connected, `firmware_tested=true`, tree generation 1, not stale. Layout: 9 channels (first 26), 12 MIX sources × 13 buses (first 55), 4 headphones, 16 pads.
+- `list_channels`: strip → `channelInputSource`:
+  - 1 → 0, 2 → **19**, 3 → 11, 4 → 8 (bypass), 5 → 9 (bypass), 6 → -1, 7 → 10, 8 → -1, 9 → -1 (master, bypass)
+  - Nothing is muted or cued.
+- `get_routing`: no mix cell is muted or disabled. The only `linked=false` cell is source 9 ("USB 2") → bus 9 ("USB 2"). Mute cascades only reach `mixLink:true` cells, so a mute of that source would leave this one cell alone (#33). Bus hints are still unverified.
+- `list_properties [27]`: allowlist and denylist annotations show correctly.
+
+**Dry-run writes**
+| Tool | Target | before → after | `frame_hex` | Side effects |
+|---|---|---|---|---|
+| `mute_channel("Channel 7")` | `CHANNEL[32].channelOutputMute` | false → true | `01010101 20 6368616e6e656c4f75747075744d757465 00 010102` | 13 × `mixMute`, paths 185–197 |
+| `unmute_channel("Channel 7")` | same | false → false | none (`noop`, "Already unmuted") | none |
+| `set_processing("Channel 2", hpf, false)` | `CHANNEL[27].hpfOn` | true → false | `01010101 1b 6870664f6e 00 010103` | none |
+
+- The full dry-run log line shows report ID `03` with length `0x1a`. Report 1 is never used.
+- **Frame structure from comparing the two writes:** after `01 01 01 01` comes the node index (`0x20` = 32, `0x1b` = 27), then a null-terminated property name, then `01 01` and the value. True is `02` and false is `03`, which matches the H3 mute polarity.
+- Both writes report `hardware_verified=false`, tier 1. The server says a real write would be refused until Scott approves the first one at the desk (rule 8), as designed.
+- Dry-run doesn't change the cached tree, so unmuting after a dry-run mute is a noop. That is correct, but worth knowing when testing.
+
+**Small findings**
+- `channelCurrentFxPreset` is denylisted only because its name contains "reset" ("P*reset*"). This is harmless, but the danger-word match could use word boundaries.
+- Channel 2's source code 19 is **Wireless**, not Mic 2: H7 at the desk earlier on 2026-11-27 showed fader 2 = Wireless (PR #35). `list_channels` still reports `source_hint: null` for it, so the hint table on `main` hasn't picked up the H7 results yet. Sources 19+ live in MIX run 380 (#33), which explains why `get_routing` has no row for it.
+- APHEX Depth/Sparkle/Punch, `hpfSlope` and pan aren't on the allowlist (expected; no unit mapping yet).
+
+## 2026-11-27: per-model hardware verification, issue #10 (PR #19)
+
+- `AllowEntry.hardware_verified: bool` is replaced by `verified_on: frozenset[(DeviceModel, firmware)]`; `verified_for(ident)` checks the exact model and firmware.
+- **Mute polarity:** `MUTE_POLARITY_VERIFIED` maps each verified `(model, firmware)` to the date it was checked (Duo 1.7.7: 2026-11-25), and `polarity_verified_summary()` formats it. `MUTE_POLARITY_HARDWARE_VERIFIED` and `MUTE_POLARITY_VERIFIED_ON` are gone; older entries below that mention them are history.
+- **Real writes** are limited to `REAL_WRITE_MODELS = {DUO}`. A Pro II is refused even with approval, and the dry-run message says so.
+- **The approval hook** now receives the device identity, `hook(approved, ident)`, so an approval can't carry over to another model or firmware.
+- `TESTED_FIRMWARE` is read-only (`MappingProxyType`), per model.
+- Review fixes: PR #19 review comments 1 and 3–8. Comment 2 (who approves) follows CLAUDE.md rule 8 as changed in PR #18.
+- Tests: 679 (+1 local-only).
+
+## 2026-11-25: Phase 4c, PR #5 re-review fix R-H1 (branch `phase-4-mcp-server`)
+
+The re-review is the "PR #5 re-review" section of `docs/research/REVIEW-PR1.md`. Every first-pass HIGH and MEDIUM was confirmed closed. One new HIGH came from the L8 shared-transport change.
+
+**R-H1, a zombie session.**
+- **The bug:** a call held (S1, W1); `release_device` dropped S1, and a later call reopened the *same* transport for S2. S1 then pumped and wrote through its pre-release cache, which was not stale. In the reviewer's repro the console layout had shifted, so the write created `channelOutputMute` on a STREAMERXMIXPRESET (rule 2 pollution).
+- **Fix in `session.py` (safety-relevant):**
+  - `close()` is final. Under the session lock it sets `_closed` and marks the tree stale.
+  - `_check_alive()` makes `pump`, `resync`, `send_approved` and `require_tree` raise `TransportClosedError` on a closed session, and `open()` refuses to reuse one. `SafeWriter.write` pumps first, so it is refused too; the stale tree would also make the gate refuse.
+- **Belt and braces:** `Transport.open_epoch` is bumped by every real open (`MockTransport`, `HidTransport`). A session records it at open and refuses I/O once it moves, even if it was never closed.
+- **The poller** skips closed sessions quietly, so it never pumps a dropped session and never steals S2's reports.
+- **Tests:** 4 regression tests in `tests/test_phase4b.py`, from the reviewer's `zombie_write_shifted.py` and `zombie_session.py` plus the epoch check and the poller case. All 4 fail with the fix monkeypatched out.
+- **R-L1** (release waits for an in-flight write while holding the manager lock): kept on purpose. Releasing outside the lock would let a successor reopen the shared transport under a write that is still verifying. Documented in `release_device`'s description and in `device.py`.
+- **R-L2** (deferred): the M2 generation pin can starve under streaming deltas, three misses in a row. Revisit after H18. The likely fix is a `resolve` callback that runs inside `SafeWriter.write` after its own pump.
+- Tests: 664 (+1 local-only).
+
+## 2026-11-25: Phase 4b, PR #5 review fixes (branch `phase-4-mcp-server`)
+
+The review is the "PR #5 review" section of `docs/research/REVIEW-PR1.md`. It found no safety bypass. No hardware was touched. New tests are in `tests/test_phase4b.py`.
+
+**Fixed**
+- **P5-H1 (latent HIGH): secrets in write-verification errors.**
+  - `Difference.describe(node_type)` redacts secret values (`model/diff.py`). `str(Difference)` does the same conservatively when the node type is unknown (`redaction.is_secret_on_any_node`).
+  - **`safety/writer.py`:** `WriteVerificationError` takes the post-write root and renders each unexpected diff with `describe(node_type_at(root, path))`. The raw diffs stay on `.result`. This is the only `safety/` change.
+  - Test: an SSID and an IP change during a real (verified-entry) write. Neither appears in the tool error or the captured logs.
+- **M1: torn reads.** `DeviceManager.read(fn)` pumps and runs the reader under the session lock. Every read tool, every resource and the poller's change detection go through it. The reviewer's `torn_read.py` is now a test, which fails if the lock is removed.
+- **M2: TOCTOU between resolve and write.** `DeviceManager.write_txn()` yields the tree and that session's `SafeWriter` under the session lock. Handlers resolve and write inside it, and the write is pinned to the generation it resolved against. A delta in between gives `stale_generation`, which is re-resolved and retried (at most `WRITE_ATTEMPTS = 3`). Tests:
+  - a shift plus a full sync between resolve and write → `Channel 1` lands at the new `[27]`, not the stale `[26]`;
+  - constant churn → a bounded refusal.
+- **M3.1:** new tool `release_device` (always registered, including in read-only mode). Annotations: not read-only (it ends the connection and its notifications), not destructive, idempotent. Chosen over an idle timeout: a timeout would silently end subscriptions mid-show and resync at unpredictable times.
+- **M3.2:** any exception during open closes the half-open session. An `ImportError` (hidapi missing) becomes a clear `DeviceUnavailableError`.
+- **M3.3:** the lifespan closes the device in `finally` under a shielded cancel scope. `lifespan_cancel.py` is now a test.
+- **L1:** `_fail(exc, session)` drops only the session that failed.
+- **L2:** the session and its writer come from one lock hold (`_ensure`). There is no assert.
+- **L4 (part):** the subscription baseline is taken at connect, so the subscription tests no longer sleep.
+- **L6 (docs):** the channel resource description and the README say to subscribe to the canonical `channel-N`.
+- **L7:** no change needed, now pinned by a test. `resources.subscribe` is false for legacy-era clients, because `resources/subscribe` is not served. It is true on 2026-07-28, where it is served by `subscriptions/listen`. The reviewer's `True` came from the modern handshake.
+- **L8:**
+  - The manager reuses one transport for its lifetime, so the HID orphan guard survives reconnects.
+  - Unavailable messages match the cause: busy names the RØDE apps and another Claude session (`release_device`); a hung handle no longer blames the app; hidapi missing says to run `uv sync`.
+- **L9:** an empty or blank `RCD_DRY_RUN` / `RCD_READ_ONLY` means unset, so the default applies (dry-run on, read-only off). This is in `config.env_flag`, documented in the README and tested.
+- **L10:** every `Rig` transport asserts that each outbound report is report 3 and 256 bytes, and that each message is session-open or a single `PropertyChanged`. A whole-session test checks that only session-open reaches the wire in dry-run.
+- **N1:** `set_property.value` is `StrictBool | StrictInt | StrictFloat`, so strings are rejected by the schema.
+- **N2:** an int outside int32, or a number that overflows a double, is refused with `invalid_value`.
+- **N4:** the preflight prompt doesn't mention mute tools in read-only mode.
+- **N5:** the busy message no longer includes the HID path.
+- **N6:** `get_status`, `resync` and `release_device` descriptions say they open or close the console.
+- **Flaky test:** `test_reader_finishing_just_before_close_check_still_closes_handle` is now the reviewer's event-driven version. Phase 4b tests passed 4/4 under `taskpolicy -c background`.
+- **Tooling:** `ruff format` now excludes `*.md`. Ruff formats Python snippets inside Markdown, so the review's quoted test made `ruff format --check` fail. Docs are left as their authors wrote them.
+- Tests: 660 (+1 local-only).
+
+**Deferred**
+- **L3:** a write that was sent but whose verification resync then failed is reported as unavailable, not "SENT but NOT verified". This needs a distinct `SafeWriter` error, which is a `safety/` change, so it is left for its own PR before Phase 3.
+- **L4 (rest):** publish every URI after a reconnect.
+- **L5:** exclude volatile (meter) properties from change fingerprints and coalesce `state`. Waits on H18.
+- **N3:** `frame_hex` encodes the raw mute bool. Kept, because it is the point of dry-run; Scott to decide.
+- **L6 (rest):** canonicalising or rejecting alias subscriptions.
+
+## 2026-11-25: Phase 4, MCP server (branch `phase-4-mcp-server`)
+
+No hardware was touched. Everything is tested through the SDK's in-memory `Client` against a `SimulatedDevice` built from the sanitized 1.7.7 structural fixture; `tests/conftest.py` makes any attempt to build the real HID transport fail the test.
+
+**Shipped**
+- **Tools (read, always registered):** `server_info`, `get_status`, `list_channels`, `get_routing`, `list_properties`, `get_property`, `resync`.
+- **Tools (mutating, only in `_register_mutating_tools`, skipped under `RCD_READ_ONLY`):** `mute_channel`, `unmute_channel`, `set_processing` (on/off toggles only), `set_property` (raw, allowlist-only).
+  - All writes go through `DeviceManager.writer()`, the session's `SafeWriter`. Tools never see the transport or `send_approved`.
+  - Dry-run (default) returns path, property, before → after, the encoded `frame_hex`, report count and the declared side effects (13 `mixMute` cells for a strip mute), and sends nothing. The Mic 1 mute frame equals the H3 capture byte for byte.
+  - Dry-run off: an entry that is not `hardware_verified` is refused (`not_hardware_verified`, rule 8) by the existing `SafeWriter` default approval hook (`refuse_unverified`). **No change to `safety/` was needed**, and there is no MCP-side approval path. Tested through the MCP layer, plus the post-Phase-3 path (entry monkeypatched to verified: sent, resync + diff verified, cascade checked) and a verification failure.
+  - `set_property` refuses polarity-sensitive entries (`channelOutputMute`, `mixMute`, `outputMonMute`) with `use_task_tool`, so raw mute polarity never appears in a tool call.
+  - Refusal paths tested: denylisted (`systemChannelSelected`, `updateRebootRequested`, `updateResetDeviceRequested`, `channelInputSource`), not allowlisted, fader, tier, type mismatch, invalid value, not on node, unknown path, root, master strip, unknown channel, source label, stale tree (structural notification → refused → `resync` → allowed).
+- **Friendly names:** `Channel N` by position in the first CHANNEL run (`domain/channels.py`). `source_hint` / `bus_hint` come from prior art with `mapping_verified: false`; channels are **not** resolvable by source label ("Mic 1") until `SOURCE_MAPPING_VERIFIED` is flipped after H7.
+- **Resources:** `rodecaster://state` (redacted tree), `rodecaster://channels/{name}`, `rodecaster://protocol` (layout, root runs, hints, allowlist). A redaction test plants sentinel secrets (PSK, SSID, IPs, serial, BT address, show UUID, OAuth user/code) and checks no tool output or resource leaks them.
+- **Subscriptions:** a lifespan poller (100 ms, in a worker thread) applies inbound notifications and publishes `ResourceUpdated` on the server's `InMemorySubscriptionBus`, served by the SDK's `subscriptions/listen` (protocol 2026-07-28). Per-channel URIs fire only for strips whose properties changed; `protocol` fires when the layout changes. Tested by replaying the H3 Mic 1 mute notifications from the mock device.
+- **Prompts:** `podcast-preflight` (`guests`), `troubleshoot-audio` (`symptom`).
+- **Lifecycle:** one long-lived `DeviceSession` in `device.DeviceManager`, **opened lazily** on the first call that needs the device: starting a Claude session must not seize the exclusive HID handle (rule 7) or lock out the RØDE app, and the server starts and lists tools with no console attached. Absent / busy / sync-timeout errors are reported clearly and are not sticky; a dead transport is dropped and the next call reconnects; the session is closed when the server exits.
+- **Config:** `RCD_WRITE_TIER` (default 1) sets the gate's max tier. It never bypasses dry-run, the denylist or the hardware-verified check.
+- README: setup (Claude Code, Claude Desktop, Inspector), tool / resource / prompt reference.
+- Tests: 634 (+1 local-only). New modules: `device.py`, `handlers.py`, `schemas.py`, `domain/channels.py`.
+
+**Deferred, and why**
+- `set_routing`: `MIX.mixMute` is allowlisted (tier 3), but which bus is which output is unverified (H8) and only the first MIX run is addressable. Read-only `get_routing` ships instead.
+- `set_channel_level`: no level property is allowlisted except `OUTPUT.outputMonLevel`, fader positions are refused (rule 6), and strip ↔ fader mapping and value → dB mapping are unverified (H12).
+- `set_processing` amounts: normalized 0–1 values with no verified unit mapping (H12). Toggles only.
+- `list_pads` / `trigger_pad`: `PADBUTTON.padButtonPressed` was removed from the allowlist (review M-3/M-4); the 1.7.7 PADBUTTON split at 43 breaks the prior-art slot formula (H13).
+- `recorder`: `RECORDER.requestRecordState` was removed from the allowlist; `recordState` codes are unmapped (H14). `get_status` reports the raw code only.
+- Output monitor mute (`OUTPUT.outputMonMute`): allowlisted at tier 2 but polarity-sensitive, so it needs its own task tool.
+- Legacy `resources/subscribe` (pre-2026-07-28 clients): `MCPServer` only exposes the modern `subscriptions/listen` path cleanly; the legacy handler would need the SDK's private low-level server.
+- A manual MCP Inspector pass (PLAN §4 exit criterion). A stdio smoke test listed every tool, resource and prompt without opening the device.
+
+## 2026-11-25: Phase 1 hardware discovery, PARTLY DONE (branch `phase-1-hw-findings`)
+
+Scott approved read-only access. The agent opened the Duo (firmware 1.7.7), sent **only** session-open, drained the full sync, watched two Mic 1 mute presses, and closed cleanly. Nothing else was written. Details are in `docs/DUO-PROTOCOL.md`.
+
+**Results**
+- **H1:** session-open alone produced the full sync in 0.43 s (584 report-4s, 0 drops). **Report 1 is not needed.**
+- **H2:** no report-2 ACK ever arrived.
+- **H3: mute polarity verified, true = muted.**
+  - Mic 1 mute sent `SOLOMUTEBUTTON(0,43).mutePressed=true`, then `CHANNEL[26].channelOutputMute=02`, then `mixMute=true` on MIX[55..67] (13 cells, about 20 ms), then `mutePressed=false`.
+  - Unmute was the same with `03`.
+  - Scott updated CLAUDE.md rule 4.
+- **H4:** every inbound report was 256 bytes. The last report of the sync was zero-padded (158 bytes), which is what the head-lookalike check assumes. Not tested: whether a late first read drops the head.
+- **H6:** identity is `boardType=1`, `systemName="RØDECaster Duo"`, `systemFirmwareVersion="1.7.7"`.
+  - Same 702 root children and type counts as 1.7.4. Children 0–365 are reordered, and several families are split into runs (CHANNEL 26-34 + 259; MIX first run 55-210 = 12 × 13; MIXMINUSES 10 + 3).
+  - The old `discover_layout` returned `sources=0, first_mix=None` on this tree.
+- **H16 (part b):** after a clean close, the controls worked normally.
+- **H17:** no input reports arrived before session-open.
+- **H20:** the sync holds the Wi-Fi password, SSID, IP addressing, serials, Bluetooth data, usernames and UUIDs. The redaction list was widened to match.
+
+**Code**
+- **Report 1 removed.** `send_mode_app`, `RCD_SEND_MODE_APP` and `mode_app_report` are gone. The outbound guard refuses every report-1 write, `0x4E` included. The constants and forbidden bytes stay as documentation. The old env flag only logs a warning.
+- **`discover_layout`:**
+  - MIXMINUSES must total 13 over all runs;
+  - `sources` = first MIX run / 13, and that run must follow the first CHANNEL;
+  - all CHANNEL and MIX runs are recorded (`channel_runs`, `mix_runs`), but only the first is addressable.
+  - Results: 1.7.7 gives first_channel 26, first_mix 55, 12 sources; 1.7.4 still gives 28 / 62 / 19.
+- **Mute cascade:** `VerifyPolicy.cascade` declares exact `(path, property, value)` side effects. `channelOutputMute` declares `mixMute = value` on its source row's 13 first-run cells.
+  - `SOLOMUTEBUTTON.mutePressed` is deliberately not volatile: a held button during verification fails.
+  - Tested by replaying the captured presses through `SimulatedDevice`.
+- **Polarity:**
+  - `MUTE_POLARITY_HARDWARE_VERIFIED = True` (fw 1.7.7, 2026-11-25).
+  - `RCD_MUTE_POLARITY` and the per-call override were removed.
+  - `channelOutputMute` stays `hardware_verified=False` until the Phase 3 write.
+- **Redaction:** SSIDs, IP addressing, serials and radio IDs, Bluetooth, usernames and account codes, UUIDs, `recordingContent`, and SIP call details.
+- **Fixture:** `fixtures/duo-fw1.7.7/full-sync-structure.frame` is the full sync with every value zeroed, except `boardType` and the firmware version.
+  - It comes with a manifest and NOTICE, and the 32 H3 notification vectors.
+  - It is built by `model/sanitize.py` and `scripts/make_structure_fixture.py`.
+  - Privacy tests check that every value is neutral, and add a local-only scan against the whole private capture (`RCD_PRIVATE_CAPTURE`).
+  - The raw capture is not committed, and is now in `.gitignore`.
+- Tests: 572 (+1 local-only). Coverage is 98%.
+
+## 2026-11-25: Phase 2b, re-review follow-ups (branch `phase-2b-review-followups`)
+
+No hardware was touched. Each item has a failing test written first (`tests/test_phase2b.py`).
+- **N-1:** `WriteGate(allowlist=...)` accepts only a subset of the built-in `ALLOWLIST` (each entry identical or exactly equal); anything else raises `ValueError`. Tests that need custom entries now monkeypatch `safety.allowlist.ALLOWLIST` explicitly.
+- **N-2:**
+  - The outbound guard applies every deny rule's property pattern regardless of node type, plus the danger words (`deny_property_reason`), and refuses any name not on the allowlist. Session-open is the only other message allowed.
+  - `DeviceSession.transport` is now private (`_transport`).
+- **H-1 follow-up:**
+  - The gate refuses with `partial_inbound` while the reassembler holds a partial message.
+  - `SafeWriter` first pumps up to 10 times (50 ms each) to let a healthy message finish.
+  - The reviewer's case (a lost continuation followed by a plausible length) has a regression test.
+- **N-3:** if the reader doesn't stop within `close_timeout_s`, the transport is marked failed and closed to callers. The handle is closed by the reader itself once its blocked read returns, and `open()` refuses while that orphan exists.
+- **N-4:**
+  - Reports are stamped on arrival: in the HID reader thread, and when queued in the mock, which has an injectable clock.
+  - The reassembler times out using arrival gaps, and `poll()` runs only once the input queue is drained.
+- **N-5:** a multi-report send that fails after its first report marks the transport failed (`is_open` turns false).
+- Tests: 433. Coverage is 98% overall.
+- **Phase 2c (PR #2 review):**
+  - **P2-1:** `close()` decides orphaning by a `_reader_done` flag that the reader sets under `_write_lock`, instead of `thread.is_alive()`, so the handle can't be orphaned forever.
+  - **P2-2:** the session and the transport share one clock (`transport.clock`), and a mismatched clock raises.
+  - Tests: 439.
+
+## 2026-11-25: Phase 2 merged (PR #1, squash 1162942)
+
+The independent review found 2 HIGH and 7 MEDIUM. All were fixed except H-1 and M-1, which are partial by design. The re-review recommends merging with no new HIGH.
+
+## 2026-11-25: Phase 2 review fixes (PR #1)
+
+An independent review found 2 HIGH, 7 MEDIUM and 11 LOW issues. All HIGH and MEDIUM issues are fixed, each with a failing test written first. Most LOW issues are fixed too. No hardware was touched.
+
+These fixes supersede parts of the Phase 2 entry below:
+
+**Report 1 and staleness**
+- `RCD_SEND_MODE_APP` now defaults to **off**, and report 1 is never sent in dry-run.
+- The tree goes **stale** (and writes are refused) on any of the following:
+  - a dropped report;
+  - a reassembly desync or timeout;
+  - a lost-continuation "head lookalike";
+  - a decode error;
+  - a transport failure.
+- A message that spans one of those events is discarded rather than applied.
+- Every delta bumps the generation.
+
+**Reader thread and approvals**
+- The HID reader thread survives transient errors.
+- If the reader dies, it closes the handle and the transport stops being writable.
+- `ApprovedWrite` can only be issued by the gate.
+- The session re-runs the gate at send time.
+- Transports refuse any report-3 message that is not session-open or a non-denylisted propertyChanged frame.
+
+**Allowlist**
+- Ancestor types are checked: `PADEFFECTS`, `FXPRESET*` and other denied subtrees are blocked.
+- `PADBUTTON.padButtonPressed` and `RECORDER.requestRecordState` were removed from the allowlist. They return in Phase 4.
+- Entries carry a `VerifyPolicy` (declared side effects) and `polarity_sensitive`.
+
+**SafeWriter**
+- Real writes require a detected Duo, and warn on firmware other than 1.7.4 or 1.7.7.
+- Real mute writes need approval while polarity is unverified.
+- No-op writes are not sent.
+
+**Tests:** 414; coverage protocol 99%, safety 98%, model 99%, transport 96%, domain 100%. HidTransport's reader, drain, death and close order are now exercised with a fake `hid` module.
+
+**New hardware dependencies**
+- The head-lookalike check assumes the device zero-pads the last report of each message (H4/H5). If it doesn't, the tree goes stale often and writes are refused (fail-safe).
+- The 0.5 s partial-message timeout needs a sanity check against real full-sync pacing (H4).
+
+## 2026-11-25: Phase 2, core library + safety layer — IN REVIEW (PR from `phase-2-core-library`)
+
+No hardware was touched. Every test uses `MockTransport` / `SimulatedDevice`; `hid` is never imported in tests (a guard cold-imports every module in its own process to check this).
+
+**Built**
+- `fixtures/third_party/yeradon/duo-fw1.7.4/`: Yeradon's Duo full sync and manifest, copied unmodified (sha256 verified, MIT `NOTICE.md`). Sanitized; TCP-bridge capture, not USB.
+- `protocol/`: `juce_var` (compressed ints, all var markers, JUCE bools `02` = true and `03` = false), `valuetree`, `change` (all 6 change types), `hid_framing` (report-3 fragmentation, report-4 reassembly with desync drop, session-open builder, `MODE_APP_REPORT` constant, outbound report guard), `tcp_frame` (fixture container). Decoding is lossless: a malformed known type is kept raw as `VUnknown`, and doubles are stored as bits.
+- `model/`: `StateTree` (built from a full sync; applies deltas; stale flag and generation counter; lookup by type/run/index; JSON export with secret redaction), `diff`, `layout` (counts per family), `capabilities` (model from `SYSTEM.boardType`, then `systemName`).
+- `transport/`: `Transport` ABC (its `write()` always runs the outbound guard), `MockTransport` + `SimulatedDevice` (no echo; creates missing properties like the firmware), `HidTransport` (VID + usage page + product name, never PID; tie-break by usage 1, then interface 9; reader thread started inside `open()`; drop-oldest queue; clean close; `DeviceBusyError` naming the RØDE apps; `hid` imported lazily).
+- `session.py`: `DeviceSession`. Handshake is: optional report 1 (`RCD_SEND_MODE_APP`; default changed to **off** in review fixes) + 200 ms pause, then session-open and a wait for the full sync. Pumps deltas; `resync()`; sends property frames only for a gate-issued `ApprovedWrite` of the current generation.
+- `safety/`:
+  - permanent denylist: notes §7.1 + CLAUDE.md rule 5 + case-insensitive danger words;
+  - tiered allowlist: notes §7.2 tiers A/B/C become tiers 1/2/3. Tier 1 = `CHANNEL.channelOutputMute`, `CHANNEL.hpfOn`. All entries `hardware_verified=False`;
+  - `WriteGate`: refuses unless the tree is not stale, the generation matches, the path exists, the property already exists on the node, it is allowlisted at the enabled tier (default 1) and not denylisted, the var type matches and the validator passes. Fader writes are refused;
+  - `SafeWriter`: dry-run by default (logs report hex, never sends); approval hook that by default refuses unverified properties; real writes are verified by resync + diff.
+- `domain/mute.py`: polarity in one function (`_apply_polarity`), configurable via `RCD_MUTE_POLARITY` or per call; default JUCE true = muted; `MUTE_POLARITY_HARDWARE_VERIFIED = False`.
+- Tests: 344, including hypothesis tests for codec round-trip, report 1 is only ever `0x4E`, the fragmenter never emits report 1, fragment/reassemble are inverses, and the gate never permits unknown, denylisted or un-allowlisted paths. The fixture decodes to 870 nodes / 6,923 properties and matches every manifest count. It round-trips byte for byte, and re-chunked as 613 report-4s it reassembles to the same body. Coverage: protocol 99%, safety 98%, model 99%, domain 100%, transport 83% (`hid_transport` 69%: the hardware-only reader/write/close paths are untested by design).
+
+**Unverified (needs hardware)**
+- H1: whether report 1 is needed at all, and the 64-byte padding (rodey uses 24).
+- H2: the report-2 ACK format (the mock's `"ARODECaster Duo"` is synthetic).
+- H3: mute polarity.
+- H4/H16: the drain/freeze behaviour on macOS, including the drop-oldest queue and the close order (stop reader, then close).
+- H6: the 1.7.7 layout vs the 1.7.4 fixture.
+- H7: `channelInputSource` meaning; the strip-mute validator only requires ≥ 0.
+- H8: the second MIX/INPUTSOURCE runs; tier-3 `mixMute` is limited to the first run.
+- H10: no echo, so verification is by resync.
+- H11: the pollution baseline.
+- H13: pad press/release sequencing (not implemented).
+- H14: `recordState == 3`.
+- H15: the busy-device error path and whether the Python `hid` binding seizes. The 0.15.0 wheel exposes no `hid_darwin_set_open_exclusive`.
+- H18: the volatile-property list used by the verification diff.
+- H20: the secret-redaction list.
+- Also: whether macOS hidapi reports `interface_number` (it is only used as a tie-break).
+
+**Deviations from PLAN / notes**
+- `session.py` and `config.py` are new top-level modules. Env parsing moved from `server.py` to `config.py`, and the server behaves the same.
+- Mute polarity lives in `domain/` (per CLAUDE.md rule 4), not `safety/`.
+- Model detection returns `UNKNOWN` instead of Yeradon's default of Pro II.
+- New env flags: `RCD_SEND_MODE_APP`, `RCD_MUTE_POLARITY`.
+- The denylist is broader than §7.1: danger words, INPUTSOURCE gains, physical buttons/encoder, `mixLevelWithAnchor`, and secret-looking names.
+- A duplicate property name in a node is treated as corrupt input, because JUCE cannot produce one.
+- No MCP tools were added (Phase 4). `domain/` is minimal; friendly names and source codes are not guessed.
+
+## 2026-11-25: Phase 1, prior-art research — DONE
+
+Notes: `docs/research/PRIOR-ART-NOTES.md` (11 sections, file:line citations, H1–H20 hardware checklist in §11.2).
+
+Key findings:
+- The protocol is standard JUCE ValueTreeSynchroniser. Yeradon/rodecaster-protocol (Rust, MIT) is the reference implementation; gcdkgrnvle is a port of it; jnbr/rcp2-cli doesn't exist (x1h0 is canonical).
+- **Mute "inversion" is probably a rodey bool-tag bug.** CLAUDE.md rule 4 is pending Scott's review. Verify with H3.
+- "objID" is a JUCE compressed-int child index. Indexes of 256 or more need `02 lo hi`.
+- There's an MIT Duo full-sync fixture (firmware 1.7.4, sanitized, TCP-bridge capture) at Yeradon `tests/fixtures/duo/fw-1.7.4/` (870 nodes, 10 channels, 9 faders, 13 mixes per source, 4 headphones, 21 pads). It shows the Duo tree is Pro II-shaped.
+- The device doesn't echo writes, so verification is re-sync + diff.
+- Model detection should use `SYSTEM.boardType` / `systemName`, not the ACK string.
+
+## 2026-11-25: Phase 0, bootstrap — DONE
+
+No hardware was touched.
+
+Created:
+- `uv` project, Python 3.12 (`.python-version`), hatchling build, MIT, PyPI name
+  `rodecaster-duo-mcp` 0.0.1, console script `rodecaster-duo-mcp`.
+  Runtime deps: `mcp` (2.x), `hidapi`, `pydantic`. Dev deps: pytest,
+  pytest-asyncio, hypothesis, ruff, mypy, pytest-cov. `uv.lock` committed.
+- Package skeleton `src/rodecaster_duo_mcp/` with `transport/`, `protocol/`,
+  `model/`, `safety/`, `domain/` (docstrings only, no protocol implementation)
+  and `server.py`.
+- `server.py`: MCP server "rodecaster-duo" over stdio with one tool,
+  `server_info` (version, `dry_run`, `read_only` from `RCD_DRY_RUN` /
+  `RCD_READ_ONLY`; dry_run defaults true). Mutating tools have their own
+  registration function that is skipped in read-only mode.
+- `protocol/constants.py`: VID/usage page/usage/interface, report IDs,
+  `MODE_APP = 0x4E`, `FORBIDDEN_MODE_BYTES = {0x4D, 0x55}`, `SESSION_OPEN`,
+  documentation-only Duo PIDs.
+- Tests: constants (incl. hypothesis sweep of all byte values), server via the
+  SDK in-memory `Client`, env-flag parsing, and a guard that importing the
+  package never loads `hid`.
+- CI: `.github/workflows/ci.yml` on ubuntu-latest + macos-latest (ruff check,
+  ruff format --check, mypy, pytest).
+- `CLAUDE.md` (safety rules), `README.md` (unofficial disclaimer, credits),
+  `LICENSE`, `.gitignore`, `fixtures/README.md` (redact serials).
+- Private GitHub repo `scottdsauer/rodecaster-duo-mcp`.
+
+Notes / deviations:
+- The current `mcp` SDK is 2.x, where `FastMCP` was renamed to
+  `mcp.server.mcpserver.MCPServer` (same decorator API). We use `MCPServer` and
+  pin `mcp>=2.3,<3`. PLAN.md references to FastMCP mean this class.
+- PLAN.md §3's diagram shows an `mcp/` subpackage; Phase 0 uses a single
+  `server.py` instead. It can grow into a `server/` package in Phase 4.
+
+## 2026-11-25: paused after Phase 4 and PR #6
+- **State of main:** `dcf84af`, 662 tests pass. PRs #1–#6 are merged.
+- **Open decisions for Scott.** None of them block anything; my recommendation is in brackets:
+  - look up channels by source label once H7 confirms the mapping [yes]
+  - keep `RCD_WRITE_TIER` as an env flag [yes]
+  - approve first writes inside Claude, or at the desk only [desk only]
+  - keep the raw bool in the dry-run `frame_hex` (N3) [keep]
+  - add an idle timeout on top of `release_device` [no]
+  - support legacy `resources/subscribe` [only if Claude Desktop needs it]
+- **Next, with Scott at the desk:** read-only checks H7, H8, H9, H12, H13, H14, H15 and H18, using the scratchpad script `hw/discover.py` (already updated for the current session API). Then Phase 3: the first real writes (Mic 1 mute/unmute, HPF on/off), each one approved by Scott.
+- **Before Phase 5 / the first live show:** L3 (a distinct "sent but not verified" error) and L5 (meter-notification filter, after H18).
+- **Before going public (Phase 6):** rewrite or squash git history. 15 older commits still contain the salted hashes from the removed privacy test.

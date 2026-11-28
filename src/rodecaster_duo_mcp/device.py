@@ -1,0 +1,402 @@
+"""The MCP server's one long-lived device connection.
+
+:class:`DeviceManager` owns a single :class:`~.session.DeviceSession` and the
+:class:`~.safety.SafeWriter` built on it. MCP handlers get a tree to read and a
+writer to write through; they never see the transport, and the session's
+outbound path is only reachable through the writer (gate, allowlist, denylist,
+dry-run, approval, verify).
+
+**Lazy connect.** The device is opened on the first tool or resource call that
+needs it, not when the server starts:
+
+* Claude Code / Desktop start every configured MCP server with each session.
+  Opening at startup would hold the console even in sessions that never use
+  it. macOS does not make the handle exclusive (H15): the RØDECaster App can
+  open it too, but the two can't share it and the app hangs. So the manager
+  also refuses, and releases the console, while the app is running
+  (:mod:`~.app_guard`, rule 7, #32).
+* Starting without a device still works: tools and prompts are listed, and a
+  call reports the reason clearly (not connected, busy, sync timeout).
+* A failed open is not sticky. Quit the RØDE app, call again, and it connects.
+
+**Release.** Once open, the session stays open until the server exits or
+:meth:`release` is called (the ``release_device`` tool), which hands the
+console back to the RØDE app. The next call reconnects lazily. An explicit
+tool was chosen over an idle timeout: a timeout would silently end resource
+subscriptions mid-show and reconnect (a full sync) at unpredictable times,
+while the cost of an explicit release is only that the user has to ask.
+
+**One transport for the manager's lifetime** (review L8). Reconnects reopen
+the same transport object, so the HID transport's hung-reader orphan guard
+(review N-3/P2-1) still applies after a reconnect.
+
+**Locking** (review M1, M2, L1, L2). Lock order is always manager lock, then
+session lock, and nothing holding the session lock takes the manager lock.
+
+* Reads run inside :meth:`read`, which pumps and calls the reader *under the
+  session lock*, so the poller cannot mutate the tree mid-read.
+* Writes run inside :meth:`write_txn`: resolve the target from the tree and
+  write it in one critical section (the session lock is an RLock that
+  ``SafeWriter.write`` re-enters).
+* A failure only drops the session that failed, never a newer healthy one.
+* A dropped session is closed for good (``DeviceSession.close``): a call that
+  still holds it is refused at its next pump or write, even though the shared
+  transport may have been reopened for the successor (re-review R-H1).
+* ``release`` holds the manager lock while the session closes, which waits for
+  an in-flight write to finish; other calls queue behind it (re-review R-L1).
+  That is deliberate: releasing outside the lock would let a successor reopen
+  the shared transport under a write that is still verifying.
+
+A background poller (:meth:`poll_changes`, driven by the server lifespan)
+applies inbound notifications so the cache stays current and resource
+subscribers hear about changes. The real transport's reader thread drains the
+device independently of this (rule 3).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+from rodecaster_duo_mcp import app_guard
+from rodecaster_duo_mcp.domain import channels as chans
+from rodecaster_duo_mcp.model.layout import Layout, discover_layout
+from rodecaster_duo_mcp.model.tree import StateTree
+from rodecaster_duo_mcp.protocol import juce_var as jv
+from rodecaster_duo_mcp.safety.allowlist import Tier
+from rodecaster_duo_mcp.safety.approval import OneShotGrants, grants_then
+from rodecaster_duo_mcp.safety.gate import WriteGate
+from rodecaster_duo_mcp.safety.writer import (
+    ApprovalHook,
+    SafeWriter,
+    SentUnverifiedError,
+    refuse_unverified,
+)
+from rodecaster_duo_mcp.session import DeviceSession, SessionNotReadyError, SyncTimeoutError
+from rodecaster_duo_mcp.transport.base import Transport
+from rodecaster_duo_mcp.transport.errors import (
+    DeviceBusyError,
+    DeviceNotFoundError,
+    TransportError,
+)
+
+log = logging.getLogger(__name__)
+
+TransportFactory = Callable[[], Transport]
+
+STATE_URI = "rodecaster://state"
+PROTOCOL_URI = "rodecaster://protocol"
+CHANNEL_URI_PREFIX = "rodecaster://channels/"
+
+
+class DeviceUnavailableError(RuntimeError):
+    """The console could not be reached; the message says why and what to do."""
+
+
+def default_transport_factory() -> Transport:
+    """The real USB HID transport. Imported lazily; tests always inject a mock."""
+    from rodecaster_duo_mcp.transport.hid_transport import HidTransport
+
+    return HidTransport()
+
+
+@dataclass
+class _Snapshot:
+    session: DeviceSession | None = None
+    generation: int = -1
+    layout: Layout | None = None
+    channels: dict[str, str] = field(default_factory=dict)
+
+
+class DeviceManager:
+    def __init__(
+        self,
+        *,
+        dry_run: bool,
+        write_tier: int = 1,
+        transport_factory: TransportFactory | None = None,
+        approval: ApprovalHook = refuse_unverified,
+        sync_timeout_s: float = 10.0,
+    ) -> None:
+        self.dry_run = dry_run
+        self.write_tier = Tier(write_tier)
+        self._factory = transport_factory or default_transport_factory
+        self._approval = approval
+        self.grants = OneShotGrants()
+        """One-shot owner approvals (``RCD_APPROVAL=elicit``), spent before ``approval``."""
+        self._sync_timeout = sync_timeout_s
+        self._lock = threading.RLock()
+        self._transport: Transport | None = None
+        self._session: DeviceSession | None = None
+        self._writer: SafeWriter | None = None
+        self.last_error: str | None = None
+        self.reconnects = 0
+        """Automatic reconnects after a session died under a read or resync (issue #34)."""
+        self.last_reconnect_reason: str | None = None
+        """Why the most recent automatic reconnect happened (kept after it succeeds)."""
+        self._snap = _Snapshot()
+        self._apps_checked_until = 0.0
+
+    # --- rule 7: the RØDECaster App ---------------------------------------------
+
+    def _guard_apps(self, *, fresh: bool) -> None:
+        """Raise (and release the console) if the RØDECaster App is running (#32).
+
+        ``fresh``: always check (opens, writes, resyncs). Otherwise a recent
+        "not running" answer is reused for :data:`~.app_guard.CHECK_INTERVAL_S`.
+        """
+        now = time.monotonic()
+        if not fresh and now < self._apps_checked_until:
+            return
+        running = app_guard.running_conflicting_apps()
+        if not running:
+            self._apps_checked_until = now + app_guard.CHECK_INTERVAL_S
+            return
+        self._apps_checked_until = 0.0
+        with self._lock:
+            if self._session is not None:
+                log.warning("releasing the console: %s is running (rule 7)", ", ".join(running))
+                self._drop()
+            self.last_error = f"{', '.join(running)} is running"
+        raise DeviceUnavailableError(app_guard.APP_RUNNING_MESSAGE)
+
+    # --- lifecycle -------------------------------------------------------------
+
+    @property
+    def connected(self) -> bool:
+        with self._lock:
+            return self._session is not None and self._session.tree is not None
+
+    def _ensure(self) -> tuple[DeviceSession, SafeWriter]:
+        """The open session and its writer, connecting on first use (one lock hold)."""
+        with self._lock:
+            if self._session is not None and self._writer is not None:
+                return self._session, self._writer
+            self._guard_apps(fresh=True)
+            if self._transport is None:
+                self._transport = self._factory()
+            session = DeviceSession(
+                self._transport, dry_run=self.dry_run, sync_timeout_s=self._sync_timeout
+            )
+            try:
+                session.open()
+            except BaseException as exc:
+                # Never leave a half-open, exclusive handle behind (review M3.2).
+                try:
+                    session.close()
+                except Exception:  # pragma: no cover - best effort cleanup
+                    log.exception("closing a session that failed to open")
+                if isinstance(exc, TransportError | OSError | ImportError):
+                    self.last_error = f"{type(exc).__name__}: {exc}"
+                    raise DeviceUnavailableError(_unavailable(exc)) from exc
+                raise
+            writer = SafeWriter(
+                session,
+                gate=WriteGate(max_tier=self.write_tier),
+                dry_run=self.dry_run,
+                approval=grants_then(self.grants, self._approval),
+            )
+            tree = session.require_tree()
+            self._snap = _Snapshot(session, tree.generation, *_fingerprint(tree))
+            self._session, self._writer = session, writer
+            self.last_error = None
+            log.info("connected to the console; dry_run=%s", self.dry_run)
+            return session, writer
+
+    def read[T](self, fn: Callable[[StateTree], T]) -> T:
+        """Pump, then run ``fn`` on a consistent tree under the session lock (M1).
+
+        **Reconnects once** (issue #34). If the session dies under a read, for
+        example hidapi read errors stopped the reader, the dead session is
+        dropped and the read is retried on a fresh one. A read changes no
+        console state, so retrying is safe. Not retried: a session dropped by
+        :meth:`release` (the user handed the console back) and a failure on
+        the fresh session. Writes never retry automatically, because a failure
+        mid-write leaves it unknown whether the frame went out.
+        """
+        for attempt in range(2):
+            self._guard_apps(fresh=False)
+            session, _writer = self._ensure()
+            try:
+                with session.lock:
+                    session.pump()
+                    return fn(session.require_tree())
+            except (TransportError, SessionNotReadyError) as exc:
+                dropped = self._fail(exc, session)
+                if attempt == 0 and dropped:
+                    self.reconnects += 1
+                    self.last_reconnect_reason = f"{type(exc).__name__}: {exc}"
+                    log.warning("reconnecting once after a failed read: %s", exc)
+                    continue
+                raise DeviceUnavailableError(_unavailable(exc)) from exc
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def tree(self) -> StateTree:
+        """The current tree, after applying pending notifications.
+
+        Only for callers that do not iterate it concurrently with the poller
+        (tests, single-threaded use). Handlers use :meth:`read`.
+        """
+        return self.read(lambda tree: tree)
+
+    @contextmanager
+    def write_txn(self) -> Iterator[tuple[StateTree, SafeWriter]]:
+        """Resolve-and-write in one critical section (review M2).
+
+        Yields the pumped tree and the SafeWriter of *that* session while the
+        session lock is held, so a resync or poll cannot shift paths between
+        the lookup and the write.
+        """
+        self._guard_apps(fresh=True)
+        session, writer = self._ensure()
+        try:
+            with session.lock:
+                session.pump()
+                yield session.require_tree(), writer
+        except SentUnverifiedError as exc:
+            # The frame went out; drop the dead session but keep the "sent" error (#47).
+            self._fail(exc.cause, session)
+            raise
+        except (TransportError, SessionNotReadyError) as exc:
+            self._fail(exc, session)
+            raise DeviceUnavailableError(_unavailable(exc)) from exc
+
+    def resync(self) -> StateTree:
+        """Request a fresh full sync (session-open only). Clears a stale tree.
+
+        Reconnects once on a dead session, like :meth:`read`: a resync only
+        sends session-open, which changes no console state (issue #34).
+        """
+        for attempt in range(2):
+            self._guard_apps(fresh=True)
+            session, _writer = self._ensure()
+            try:
+                return session.resync()
+            except TransportError as exc:
+                dropped = self._fail(exc, session)
+                # A sync timeout usually means something else holds the console
+                # (the RØDECaster App): reconnecting would send session-open again
+                # and take it back. Stop instead (#50).
+                if attempt == 0 and dropped and not isinstance(exc, SyncTimeoutError):
+                    self.reconnects += 1
+                    self.last_reconnect_reason = f"{type(exc).__name__}: {exc}"
+                    log.warning("reconnecting once after a failed resync: %s", exc)
+                    continue
+                raise DeviceUnavailableError(_unavailable(exc)) from exc
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def release(self) -> bool:
+        """Close the session and release the console. True if one was open."""
+        with self._lock:
+            was_open = self._session is not None
+            self._drop()
+            return was_open
+
+    def close(self) -> None:
+        self.release()
+
+    def _drop(self) -> None:
+        if self._session is not None:
+            try:
+                self._session.close()
+            except Exception:  # pragma: no cover - best effort cleanup
+                log.exception("error closing the device session")
+        self._session = None
+        self._writer = None
+        self._snap = _Snapshot()
+
+    def _fail(self, exc: BaseException, session: DeviceSession) -> bool:
+        """Drop ``session`` after a failure, but only if it is still the current one (L1).
+
+        True if this call dropped it; False if it was already gone (released, or
+        replaced by a newer session), in which case nothing should reconnect.
+        """
+        with self._lock:
+            if self._session is not session:
+                return False
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            log.warning("device session failed; it will reconnect on the next call: %s", exc)
+            self._drop()
+            return True
+
+    # --- change polling (resource subscriptions) ------------------------------
+
+    def poll_changes(self) -> list[str]:
+        """Apply pending notifications; return the resource URIs whose content changed.
+
+        Never connects: subscriptions start reporting once something has opened
+        the device. Safe to call from a worker thread. The manager lock is not
+        held while pumping, so a long write never blocks other callers here.
+        """
+        with self._lock:
+            session = self._session
+        if session is None or session.closed:
+            return []
+        try:
+            # Hand the console back if the app was opened while we hold it (#32).
+            self._guard_apps(fresh=False)
+        except DeviceUnavailableError:
+            return [STATE_URI]
+        try:
+            with session.lock:
+                if session.closed:  # released while we waited: never pump a dropped session
+                    return []
+                session.pump()
+                tree = session.tree
+                if tree is None:
+                    return []
+                return self._changed_uris(session, tree)
+        except TransportError as exc:
+            if session.closed:
+                return []
+            self._fail(exc, session)
+            return [STATE_URI]
+
+    def _changed_uris(self, session: DeviceSession, tree: StateTree) -> list[str]:
+        snap = self._snap
+        if snap.session is not session or tree.generation == snap.generation:
+            return []
+        layout, current = _fingerprint(tree)
+        uris = [STATE_URI]
+        if layout != snap.layout:
+            uris.append(PROTOCOL_URI)
+        for cid, fp in current.items():
+            if snap.channels.get(cid) != fp:
+                uris.append(CHANNEL_URI_PREFIX + cid)
+        self._snap = _Snapshot(session, tree.generation, layout, current)
+        return uris
+
+
+def _fingerprint(tree: StateTree) -> tuple[Layout, dict[str, str]]:
+    layout = discover_layout(tree)
+    return layout, {c.id: _channel_fingerprint(tree, c.path) for c in chans.channels(tree)}
+
+
+def _channel_fingerprint(tree: StateTree, path: tuple[int, ...]) -> str:
+    node = tree.node_at(path)
+    if node is None:
+        return ""
+    props = {k: jv.to_python(v) for k, v in node.properties.items()}
+    return json.dumps([tree.stale, props], sort_keys=True, default=str)
+
+
+def _unavailable(exc: BaseException) -> str:
+    """A message that matches the actual cause (review L8)."""
+    head = "The RØDECaster console is not available"
+    if isinstance(exc, ImportError):
+        return f"{head}: the hidapi Python binding could not be loaded ({exc}). Run `uv sync`."
+    if isinstance(exc, DeviceBusyError):
+        return (
+            f"{head}: {exc} If another Claude session is using this server, call "
+            "release_device there."
+        )
+    if isinstance(exc, DeviceNotFoundError):
+        return f"{head}: {exc}"
+    if isinstance(exc, SyncTimeoutError):
+        return f"{head}: {exc}"
+    return f"{head}: {exc} Call the tool again to reconnect."

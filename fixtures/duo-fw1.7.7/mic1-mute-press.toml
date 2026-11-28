@@ -1,0 +1,333 @@
+# Mic 1 mute press and release on Scott's Duo, firmware 1.7.7, 2026-11-25 (checklist H3).
+#
+# Source: the maintainer's watch log of two physical presses of the Mic 1 mute button
+# (mute, then unmute). The log printed each notification's decoded path, property and
+# value plus the last 12 body bytes (`logged_tail`). `body` is the full propertyChanged
+# body re-encoded with our codec from (path, name, value); tests check it ends with
+# `logged_tail`. No unit-specific data: only paths, names and bools.
+#
+# `t_ms` is milliseconds after the first event.
+
+firmware = "1.7.7"
+capture_date = "2026-11-25"
+checklist = "H3"
+
+[[event]]
+press = "mute"
+t_ms = 0
+path = [0, 43]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = true
+body = "01010200012b6d7574655072657373656400010102"
+logged_tail = "655072657373656400010102"
+
+[[event]]
+press = "mute"
+t_ms = 150
+path = [26]
+node = "CHANNEL"
+name = "channelOutputMute"
+value = true
+body = "010101011a6368616e6e656c4f75747075744d75746500010102"
+logged_tail = "747075744d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 150
+path = [55]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101376d69784d75746500010102"
+logged_tail = "376d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 150
+path = [56]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101386d69784d75746500010102"
+logged_tail = "386d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 150
+path = [57]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101396d69784d75746500010102"
+logged_tail = "396d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 150
+path = [58]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101013a6d69784d75746500010102"
+logged_tail = "3a6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [59]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101013b6d69784d75746500010102"
+logged_tail = "3b6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [60]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101013c6d69784d75746500010102"
+logged_tail = "3c6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [61]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101013d6d69784d75746500010102"
+logged_tail = "3d6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [62]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101013e6d69784d75746500010102"
+logged_tail = "3e6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [63]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101013f6d69784d75746500010102"
+logged_tail = "3f6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [64]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101406d69784d75746500010102"
+logged_tail = "406d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [65]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101416d69784d75746500010102"
+logged_tail = "416d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 160
+path = [66]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101426d69784d75746500010102"
+logged_tail = "426d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 170
+path = [67]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101436d69784d75746500010102"
+logged_tail = "436d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 210
+path = [0, 43]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = false
+body = "01010200012b6d7574655072657373656400010103"
+logged_tail = "655072657373656400010103"
+
+[[event]]
+press = "unmute"
+t_ms = 1950
+path = [0, 43]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = true
+body = "01010200012b6d7574655072657373656400010102"
+logged_tail = "655072657373656400010102"
+
+[[event]]
+press = "unmute"
+t_ms = 1990
+path = [26]
+node = "CHANNEL"
+name = "channelOutputMute"
+value = false
+body = "010101011a6368616e6e656c4f75747075744d75746500010103"
+logged_tail = "747075744d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 1990
+path = [55]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101376d69784d75746500010103"
+logged_tail = "376d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 1990
+path = [56]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101386d69784d75746500010103"
+logged_tail = "386d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 1990
+path = [57]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101396d69784d75746500010103"
+logged_tail = "396d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 1990
+path = [58]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101013a6d69784d75746500010103"
+logged_tail = "3a6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 1990
+path = [59]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101013b6d69784d75746500010103"
+logged_tail = "3b6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2000
+path = [60]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101013c6d69784d75746500010103"
+logged_tail = "3c6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2000
+path = [61]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101013d6d69784d75746500010103"
+logged_tail = "3d6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2000
+path = [62]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101013e6d69784d75746500010103"
+logged_tail = "3e6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2000
+path = [63]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101013f6d69784d75746500010103"
+logged_tail = "3f6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2010
+path = [64]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101406d69784d75746500010103"
+logged_tail = "406d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2010
+path = [65]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101416d69784d75746500010103"
+logged_tail = "416d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2010
+path = [66]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101426d69784d75746500010103"
+logged_tail = "426d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2010
+path = [67]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101436d69784d75746500010103"
+logged_tail = "436d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 2130
+path = [0, 43]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = false
+body = "01010200012b6d7574655072657373656400010103"
+logged_tail = "655072657373656400010103"
