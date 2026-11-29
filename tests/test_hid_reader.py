@@ -222,3 +222,71 @@ def test_reopen_after_failure() -> None:
         assert t.is_open and t.failure is None
     finally:
         t.close()
+
+
+# --- #56: the reader thread fails to start -----------------------------------------------
+
+
+def _failing_start(monkeypatch: pytest.MonkeyPatch, times: int = 1) -> None:
+    real_start = threading.Thread.start
+    left = [times]
+
+    def start(self: threading.Thread) -> None:
+        if self.name == "rcd-hid-reader" and left[0] > 0:
+            left[0] -= 1
+            raise RuntimeError("can't start new thread")
+        real_start(self)
+
+    monkeypatch.setattr(threading.Thread, "start", start)
+
+
+def test_reader_start_failure_closes_the_handle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rule 3: never leave the handle open with nothing draining it."""
+    dev = FakeDevice()
+    t = _transport(dev)
+    _failing_start(monkeypatch)
+    with pytest.raises(TransportError, match="reader"):
+        t.open()
+    assert dev.closed and dev.events[-1] == "close"
+    assert not t.is_open and t._dev is None and t._orphan is None
+    t.close()  # idempotent, and never joins an unstarted thread
+
+
+def test_open_after_a_reader_start_failure_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    dev = FakeDevice()
+    t = _transport(dev)
+    _failing_start(monkeypatch)
+    with pytest.raises(TransportError):
+        t.open()
+    dev.closed = False
+    t.open()
+    assert t.is_open and t.reader_alive
+    t.close()
+
+
+def test_close_never_joins_an_unstarted_reader() -> None:
+    """If state ever holds an unstarted thread, close() still closes the handle."""
+    dev = FakeDevice()
+    t = _transport(dev)
+    t._dev = dev
+    t._reader_done = False
+    t._thread = threading.Thread(target=lambda: None, name="rcd-hid-reader")
+    t.close()
+    assert dev.closed and t._orphan is None
+
+
+def test_open_rechecks_for_an_orphan_after_recovery_close() -> None:
+    """open()'s recovery close() can orphan a handle; open() must then refuse,
+    not open a second handle next to it."""
+    dev = FakeDevice()
+    t = _transport(dev)
+    t._dev = dev  # a half-open state whose recovery close orphans the handle
+    t._thread = None
+
+    def orphaning_close() -> None:
+        t._orphan, t._dev = dev, None
+
+    t.close = orphaning_close  # type: ignore[method-assign]
+    with pytest.raises(TransportError, match="still held"):
+        t.open()
+    assert dev.events.count("open") == 0
