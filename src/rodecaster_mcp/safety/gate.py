@@ -21,15 +21,25 @@ A write is permitted only if ALL of these hold (checked in this order):
 (review M-1); constructing one directly, or via ``dataclasses.replace``,
 raises ``TypeError``. A custom ``allowlist`` may only be a subset of the
 built-in ``ALLOWLIST`` (review N-1).
+
+Sending needs more than an approval (#51): :class:`SendClearance`, issued by
+:func:`clear_for_send`, which only ``SafeWriter`` calls, after its dry-run,
+model and owner-approval checks (a test pins that). A clearance carries the
+writer's gate, so the send re-checks at the writer's tier, and it is
+single-use. :data:`REAL_WRITE_MODELS` lives here so the session can enforce
+it too.
 """
 
 from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
+from typing import Final
 
+from rodecaster_mcp.model.capabilities import DeviceModel
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.errors import UnsafeFrameError
 from rodecaster_mcp.safety import allowlist as _allowlist
 from rodecaster_mcp.safety.allowlist import AllowEntry, Tier, WriteContext, index_entries
 from rodecaster_mcp.safety.denylist import deny_node_reason, deny_reason
@@ -38,6 +48,15 @@ Path = tuple[int, ...]
 
 _ISSUING = threading.local()
 """Set only while WriteGate.check is constructing an ApprovedWrite."""
+
+_CLEARING = threading.local()
+"""Set only while clear_for_send is constructing a SendClearance."""
+
+REAL_WRITE_MODELS: Final[frozenset[DeviceModel]] = frozenset({DeviceModel.DUO})
+"""Models that may receive real (non-dry-run) writes at all. The Pro II joins
+only after its discovery (PLAN.md Phase 1b: P-H1, fixture, P-H3) and a PR
+both owners approve. Until then a Pro II write is refused even if approved.
+Enforced by SafeWriter and again by DeviceSession.send_approved (#51)."""
 
 
 class WriteRefusedError(Exception):
@@ -84,6 +103,49 @@ def _issue(
         return ApprovedWrite(request, entry, node_type, previous, generation)
     finally:
         _ISSUING.active = False
+
+
+class SendClearance:
+    """Permission to send one approved write, issued only by :func:`clear_for_send`.
+
+    Single-use: :meth:`spend` succeeds once. Not a dataclass, so
+    ``dataclasses.replace`` cannot copy it (#51).
+    """
+
+    __slots__ = ("_spent", "approved", "gate")
+
+    def __init__(self, approved: ApprovedWrite, gate: WriteGate) -> None:
+        if not getattr(_CLEARING, "active", False):
+            raise TypeError("SendClearance is issued only by SafeWriter (clear_for_send)")
+        self.approved = approved
+        self.gate = gate
+        self._spent = False
+
+    def spend(self) -> None:
+        if self._spent:
+            raise UnsafeFrameError("this send clearance was already used")
+        self._spent = True
+
+    def __copy__(self) -> SendClearance:
+        raise TypeError("a SendClearance cannot be copied")
+
+    def __deepcopy__(self, memo: object) -> SendClearance:
+        raise TypeError("a SendClearance cannot be copied")
+
+    def __reduce__(self) -> str | tuple[object, ...]:
+        raise TypeError("a SendClearance cannot be pickled or copied")
+
+
+def clear_for_send(approved: ApprovedWrite, gate: WriteGate) -> SendClearance:
+    """Clear one approved write for sending. **Only SafeWriter calls this**, after
+    its dry-run, model and owner-approval checks (a test pins the caller)."""
+    if not isinstance(approved, ApprovedWrite):
+        raise UnsafeFrameError("only gate-approved propertyChanged writes are sent")
+    _CLEARING.active = True
+    try:
+        return SendClearance(approved, gate)
+    finally:
+        _CLEARING.active = False
 
 
 def _is_fader(node_type: str, name: str) -> bool:

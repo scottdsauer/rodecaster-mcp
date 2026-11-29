@@ -147,7 +147,7 @@ def test_verification_error_redacts_when_children_shift() -> None:
         root.children[14].children.insert(0, Node("WIFISCANRESULT", {}))
 
     dev.side_effect = scan_result_appears
-    session = DeviceSession(MockTransport(dev), sync_timeout_s=1.0)
+    session = DeviceSession(MockTransport(dev), sync_timeout_s=1.0, dry_run=False)
     session.open()
     w = SafeWriter(session, dry_run=False, approval=lambda _a, _i: True)
     with pytest.raises(WriteVerificationError) as info:
