@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: a reader thread that fails to start no longer leaves the handle open (#56)
+
+- If `threading.Thread.start()` raised in `HidTransport.open()` (for example "can't start new thread"), the handle stayed open with nothing draining reports 2/4 (rule 3). The cleanup `close()` then raised on `join()` of the unstarted thread before closing the handle, and the next `open()` orphaned it and opened a second one.
+- `open()` now closes the handle itself when the reader can't start, and raises `TransportError` (the server reports the console as unavailable). `close()` never joins a never-started thread and treats it as done, so the handle is closed, not orphaned. `open()` re-checks for an orphan after its recovery `close()`, so it can't open a second handle next to a held one.
+- Tests: four in `tests/test_hid_reader.py`, against the fake `hid` module. Rule 3 (safety label): needs both.
+
 ## 2026-11-29: send_approved enforces its own checks; sends need a single-use clearance (#51)
 
 - `DeviceSession.send_approved`, the only method that writes property frames, accepted any gate-issued `ApprovedWrite`, including one from a DRY-RUN write or an `ApprovalRequiredError`, and re-checked it with a caller-supplied gate. `DeviceSession.dry_run` was never read.

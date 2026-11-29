@@ -214,6 +214,12 @@ class HidTransport(Transport):
             )
         if self._dev is not None or self._thread is not None:
             self.close()  # recover from a failed/half-open state
+            if self._orphan is not None:  # that close could orphan the old handle (#56)
+                raise TransportError(
+                    "a previous HID handle is still held by a hung reader thread; it "
+                    "will be closed when that read returns. Try again shortly, or "
+                    "replug the console."
+                )
         hid = self._module()
         info = select_device(
             hid.enumerate(VENDOR_ID, 0), product_match=self._product_match, path=self._path
@@ -235,16 +241,29 @@ class HidTransport(Transport):
         self._stop.clear()
         self._dev = dev
         self._reader_done = False
-        self._thread = threading.Thread(
+        thread = threading.Thread(
             target=self._reader, args=(dev,), name="rcd-hid-reader", daemon=True
         )
-        self._thread.start()  # draining starts before open() returns, so before any write
+        try:
+            thread.start()  # draining starts before open() returns, so before any write
+        except BaseException as exc:
+            # No reader means nothing drains reports 2/4 (rule 3): close the handle
+            # now rather than leave it open and undrained (#56).
+            self._dev, self._reader_done = None, True
+            with contextlib.suppress(Exception):
+                dev.close()
+            raise TransportError(f"could not start the HID reader thread: {exc!r}") from exc
+        self._thread = thread
         self.open_epoch += 1
 
     def close(self) -> None:
         self._stop.set()
         thread, self._thread = self._thread, None
-        if thread is not None and thread is not threading.current_thread():
+        if thread is not None and thread.ident is None:
+            # Never started: join() would raise before the handle is closed, and
+            # no reader will ever set _reader_done (#56).
+            self._reader_done = True
+        elif thread is not None and thread is not threading.current_thread():
             thread.join(timeout=self._close_timeout)
         with self._write_lock:  # never close the handle under an in-flight write (L-2)
             dev, self._dev = self._dev, None
