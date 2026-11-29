@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: Duo health-check example (docs/examples/duo-health-check)
+
+- Adds a worked example: a read-only health check of Scott's Duo (fw 1.7.7) through the MCP tools, 26 read calls and 0 writes, with six findings (pads and Bluetooth through the voice chain, 48V on Mic 1, Mic 2 not on a strip, stacked processing, USB chat echo test).
+- GitHub-safe visuals: `health-check-summary.svg` (light/dark aware) and `signal-board.svg` (chalkboard signal-flow sketch), both with subset fonts embedded; HTML versions in `html/`.
+- Records the four prompts used and the full ordered tool-call trail so others can reproduce it. README links the example under "See it in action".
+- Docs only; no code or safety changes.
+
 ## 2026-11-28: deep code review of `src/` (docs/reviews/2026-11-28-deep-code-review.md)
 
 - A whole-codebase `/code-review max` of `src/`: about 10 finder angles, then verification and a gap sweep. Mock-only repros, no hardware.

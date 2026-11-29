@@ -28,6 +28,18 @@ for the roadmap and [STATUS.md](STATUS.md) for progress.
 
 **Why it exists and where it's going:** see [MISSION.md](MISSION.md).
 
+### See it in action
+
+One sentence to an AI assistant ("run a health check on my RØDECaster Duo")
+became a full console review: 26 read calls, 0 writes, six findings. The
+prompts and every tool call are in the example, so you can run it yourself.
+
+<p align="center">
+  <a href="docs/examples/duo-health-check/"><img src="docs/examples/duo-health-check/health-check-summary.svg" alt="RØDECaster Duo Health Check summary: 26 read calls, 0 writes, nine channel strips with fader positions" width="100%"></a>
+</p>
+
+More in [docs/examples](docs/examples/).
+
 ## Setup
 
 Requirements: macOS (Linux should work), [uv](https://docs.astral.sh/uv/), and

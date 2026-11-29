@@ -1,0 +1,319 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RØDECaster Duo Health Check</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a spec-sheet column with one full-width "console" band of channel strips; findings read like a service ticket. */
+:root {
+  --bg: #eef0f2;
+  --panel: #ffffff;
+  --ink: #18212b;
+  --muted: #5a6573;
+  --rule: #d3d8de;
+  --accent: #c7701a;      /* amber signal LED */
+  --accent-soft: #f6e5d2;
+  --strip: #232c37;
+  --strip-ink: #e8ecf0;
+  --strip-dim: #8a96a4;
+  --fix: #b8322a;
+  --check: #b7791f;
+  --ok: #2f7d4f;
+  --fix-bg: #f8e3e1;
+  --check-bg: #f7ecd9;
+  --ok-bg: #e0efe5;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: "Public Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171d; --panel: #1a2129; --ink: #e6eaee; --muted: #9aa5b1; --rule: #2c3540;
+    --accent: #eb9a46; --accent-soft: #3a2a19; --strip: #0c1015; --strip-ink: #e6eaee; --strip-dim: #7d8995;
+    --fix: #f07a70; --check: #e7b35a; --ok: #6cc08d; --fix-bg: #3a1f1d; --check-bg: #362a17; --ok-bg: #18301f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171d; --panel: #1a2129; --ink: #e6eaee; --muted: #9aa5b1; --rule: #2c3540;
+  --accent: #eb9a46; --accent-soft: #3a2a19; --strip: #0c1015; --strip-ink: #e6eaee; --strip-dim: #7d8995;
+  --fix: #f07a70; --check: #e7b35a; --ok: #6cc08d; --fix-bg: #3a1f1d; --check-bg: #362a17; --ok-bg: #18301f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.6; }
+.wrap { max-width: 980px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); line-height: 1.05; text-wrap: balance; margin: 0; }
+h2 { font-size: 2rem; font-weight: 700; letter-spacing: .01em; }
+h3 { font-size: 1.3rem; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--mono); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+
+/* Hero */
+header { padding-block: 56px 32px; }
+header .wrap { display: grid; gap: 18px; }
+h1 { font-size: clamp(2.6rem, 7vw, 4.4rem); font-weight: 700; letter-spacing: -.005em; }
+h1 .led { display: inline-block; width: .32em; height: .32em; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); vertical-align: .32em; margin-right: .28em; }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 10px 28px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.meta div { display: grid; }
+.meta b { font-family: var(--display); font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.meta span { font-size: .8rem; color: var(--muted); }
+
+section { padding-block: 40px; }
+section > .wrap { display: grid; gap: 20px; }
+
+/* Console band */
+.console { background: var(--strip); color: var(--strip-ink); padding-block: 36px; }
+.console .wrap { display: grid; gap: 18px; }
+.console .eyebrow { color: var(--strip-dim); }
+.console p { color: var(--strip-dim); }
+.strips-scroll { overflow-x: auto; padding-bottom: 6px; }
+.strips { display: grid; grid-template-columns: repeat(9, minmax(84px, 1fr)); gap: 8px; min-width: 780px; }
+.strip { border: 1px solid #ffffff1a; border-radius: 6px; padding: 10px 8px; display: grid; gap: 8px; justify-items: center; background: #ffffff08; }
+.strip.flag { border-color: var(--accent); }
+.strip .num { font-family: var(--mono); font-size: .72rem; color: var(--strip-dim); }
+.strip .src { font-family: var(--display); font-size: 1.05rem; font-weight: 600; text-align: center; min-height: 2.3em; line-height: 1.1; }
+.strip .src.none { color: var(--strip-dim); font-weight: 500; }
+.fader { position: relative; width: 14px; height: 120px; border-radius: 7px; background: #ffffff14; }
+.fader i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 7px; background: var(--accent); }
+.fader.unk i { background: transparent; }
+.lvl { font-family: var(--mono); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.proc { font-family: var(--mono); font-size: .65rem; letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; }
+.proc.on { background: var(--accent); color: #1b1208; }
+.proc.off { border: 1px solid #ffffff33; color: var(--strip-dim); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: .82rem; color: var(--strip-dim); }
+
+/* Findings */
+.findings { display: grid; gap: 14px; }
+.finding { background: var(--panel); border: 1px solid var(--rule); border-left: 4px solid var(--sev); border-radius: 4px; padding: 18px 20px; display: grid; gap: 10px; }
+.finding.fix { --sev: var(--fix); --sev-bg: var(--fix-bg); }
+.finding.check { --sev: var(--check); --sev-bg: var(--check-bg); }
+.finding-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.pill { font-family: var(--mono); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--sev-bg); color: var(--sev); font-weight: 600; }
+.evidence { font-family: var(--mono); font-size: .78rem; color: var(--muted); background: var(--bg); padding: 8px 10px; border-radius: 3px; overflow-x: auto; white-space: pre; }
+.finding ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; max-width: 68ch; }
+.action { font-size: .92rem; }
+.action b { color: var(--sev); }
+
+.oklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.oklist div { background: var(--ok-bg); border-radius: 4px; padding: 12px 14px; font-size: .93rem; }
+.oklist b { color: var(--ok); }
+
+/* How it works */
+.flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--panel); }
+.flow div { padding: 16px; border-right: 1px solid var(--rule); display: grid; gap: 4px; align-content: start; min-width: 0; }
+.flow div:last-child { border-right: 0; }
+.flow h3 { font-size: 1.15rem; }
+.flow p { font-size: .88rem; color: var(--muted); }
+@media (max-width: 720px) { .flow { grid-template-columns: 1fr; } .flow div { border-right: 0; border-bottom: 1px solid var(--rule); } .flow div:last-child { border-bottom: 0; } }
+
+.tbl-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: .92rem; background: var(--panel); border: 1px solid var(--rule); }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+td .tag { font-family: var(--mono); font-size: .72rem; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.tag.read { background: var(--ok-bg); color: var(--ok); }
+.tag.ask { background: var(--check-bg); color: var(--check); }
+.tag.no { background: var(--fix-bg); color: var(--fix); }
+
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
+.idea { border-top: 2px solid var(--accent); padding-top: 12px; display: grid; gap: 6px; align-content: start; }
+.idea p { font-size: .93rem; color: var(--muted); }
+.idea .eyebrow { color: var(--accent); }
+
+.caveats { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 18px 22px; }
+.caveats ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 72ch; }
+footer { padding-block: 28px 56px; color: var(--muted); font-size: .85rem; }
+footer .wrap { border-top: 1px solid var(--rule); padding-top: 16px; display: grid; gap: 6px; }
+</style>
+
+<header>
+  <div class="wrap">
+    <span class="eyebrow">Console health check · 29 Nov 2026</span>
+    <h1><span class="led" aria-hidden="true"></span>RØDECaster Duo Health Check</h1>
+    <p class="lede">An AI assistant read the live state of a RØDECaster Duo over USB through <a href="https://github.com/scottdsauer/rodecaster-mcp">rodecaster-mcp</a>, an open-source MCP server, and reviewed it against podcast-mixing best practice. It only read settings. Nothing on the console was changed.</p>
+    <div class="meta">
+      <div><b>26</b><span>read calls</span></div>
+      <div><b>0</b><span>writes</span></div>
+      <div><b>1.7.7</b><span>firmware (tested)</span></div>
+      <div><b>9</b><span>channel strips</span></div>
+      <div><b>2 / 4</b><span>fix / check items</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="console">
+  <div class="wrap">
+    <span class="eyebrow">The console as the MCP sees it</span>
+    <h2>Channel strips</h2>
+    <p>Fader positions are the raw value out of 127 that the console reports. "Chain on" means the full voice chain is active: high-pass, noise gate, compressor, de-esser, Aphex and EQ. Amber outlines mark the strips with findings.</p>
+    <div class="strips-scroll">
+      <div class="strips">
+        <div class="strip"><span class="num">CH 1</span><span class="src">Mic 1</span><div class="fader"><i style="height:62.2%"></i></div><span class="lvl">79/127</span><span class="proc on">chain on</span></div>
+        <div class="strip"><span class="num">CH 2</span><span class="src">Source code 19</span><div class="fader unk"><i></i></div><span class="lvl">not read</span><span class="proc on">chain on</span></div>
+        <div class="strip flag"><span class="num">CH 3</span><span class="src">Sound pads</span><div class="fader"><i style="height:29.1%"></i></div><span class="lvl">37/127</span><span class="proc on">chain on</span></div>
+        <div class="strip"><span class="num">CH 4</span><span class="src">USB chat</span><div class="fader"><i style="height:31.5%"></i></div><span class="lvl">40/127</span><span class="proc off">bypass</span></div>
+        <div class="strip"><span class="num">CH 5</span><span class="src">USB 2</span><div class="fader"><i style="height:0%"></i></div><span class="lvl">0/127</span><span class="proc off">bypass</span></div>
+        <div class="strip"><span class="num">CH 6</span><span class="src none">Unassigned</span><div class="fader unk"><i></i></div><span class="lvl">—</span><span class="proc off">—</span></div>
+        <div class="strip flag"><span class="num">CH 7</span><span class="src">Bluetooth</span><div class="fader"><i style="height:13.4%"></i></div><span class="lvl">17/127</span><span class="proc on">chain on</span></div>
+        <div class="strip"><span class="num">CH 8</span><span class="src none">Unassigned</span><div class="fader unk"><i></i></div><span class="lvl">—</span><span class="proc off">—</span></div>
+        <div class="strip"><span class="num">CH 9</span><span class="src none">Master strip</span><div class="fader unk"><i></i></div><span class="lvl">—</span><span class="proc off">bypass</span></div>
+      </div>
+    </div>
+    <div class="legend"><span>Inputs: Mic 1 at 45 dB gain with 48V on · Mic 2 at 50 dB gain with 48V off</span><span>Master compressor on · Ducking off · Multitrack recording on</span></div>
+  </div>
+</div>
+
+<section>
+  <div class="wrap">
+    <span class="eyebrow">Findings</span>
+    <h2>What to change, and what to look at</h2>
+    <div class="findings">
+
+      <article class="finding fix">
+        <div class="finding-head"><span class="pill">Fix</span><h3>Sound pads run through the full voice chain</h3></div>
+        <p>Channel 3 carries music and sound effects, but it has the same gate, compressor, de-esser, Aphex and EQ boost as a voice mic. The gate can cut quiet tails and fades, the compressor flattens music, and the de-esser dulls cymbals and hi-hats.</p>
+        <div class="evidence">Channel 3  source=SMART pads  channelBypassProcessing=false
+           noiseGateOn=true  compressorOn=true  deesserOn=true  aphexOn=true</div>
+        <p class="action"><b>Action:</b> bypass processing on Channel 3, the same way the two USB channels are already set.</p>
+      </article>
+
+      <article class="finding fix">
+        <div class="finding-head"><span class="pill">Fix</span><h3>Bluetooth callers get voice processing and a low fader</h3></div>
+        <ul>
+          <li>Phone audio arrives already compressed and narrow-band. A gate can clip the first syllable of each phrase, and Aphex or a treble boost mostly adds hiss.</li>
+          <li>The fader sits at 17 of 127. The host mic is at 79 and USB chat is at 40, so a phone guest would be far quieter than everyone else.</li>
+        </ul>
+        <div class="evidence">Channel 7  source=Bluetooth  channelBypassProcessing=false
+           fader 0.133858 (17/127)</div>
+        <p class="action"><b>Action:</b> bypass processing, or keep only the high-pass filter. Raise the fader to roughly match USB chat.</p>
+      </article>
+
+      <article class="finding check">
+        <div class="finding-head"><span class="pill">Check</span><h3>Mic 1 has phantom power on</h3></div>
+        <p>Input 1 has 48V on with 45 dB of gain. A passive dynamic mic (SM7B, PodMic, RE20) doesn't need phantom power, so best practice is to turn it off. For a condenser, 45 dB is a lot of gain and picks up room noise, which would explain why the gate on this channel is set more aggressively than on the USB channels.</p>
+        <div class="evidence">INPUTSOURCE 0  inputPower=1  inputMicrophoneGain=45  inputMicrophoneType=10</div>
+        <p class="action"><b>Action:</b> confirm which mic is on input 1, then set 48V and gain on the console.</p>
+      </article>
+
+      <article class="finding check">
+        <div class="finding-head"><span class="pill">Check</span><h3>Mic 2 may not be on any fader</h3></div>
+        <p>Input 2 is set up like a dynamic mic (50 dB gain, no phantom power), but Channel 2's source is code 19, not Mic 2's code. No strip lists Mic 2 as its source.</p>
+        <div class="evidence">INPUTSOURCE 1  inputMicrophoneGain=50  inputPower=0
+Channel 2  channelInputSource=19   (Mic 2 = source 1)</div>
+        <p class="action"><b>Action:</b> if a second mic gets used, confirm on the console that it reaches a fader. If not, ignore this.</p>
+      </article>
+
+      <article class="finding check">
+        <div class="finding-head"><span class="pill">Check</span><h3>The host voice may be over-processed</h3></div>
+        <p>Channel 1 uses a custom chain: compressor with makeup gain, de-esser, Aphex set fairly high, and boosts on the low and high EQ. The master compressor is also on. That is two compression stages and two "enhancement" stages in a row.</p>
+        <div class="evidence">Channel 1  aphexAEMix=0.72  aphexBBDrive=0.675  eqLowGain=0.594  eqHighGain=0.594  (0.5 = flat)
+MASTER     masterCompellorOn=true</div>
+        <p class="action"><b>Action:</b> if recordings sound pumpy or tiring, lower Aphex first, then set EQ back to flat, and let the master compressor be the only one doing real work.</p>
+      </article>
+
+      <article class="finding check">
+        <div class="finding-head"><span class="pill">Check</span><h3>Confirm callers don't hear themselves on USB chat</h3></div>
+        <p>In the routing matrix, USB chat audio is sent back to the USB chat output at the same level as its fader. Mix-minus is on the automatic setting, which normally removes the caller's own voice. The USB 2 return, by comparison, is explicitly unlinked.</p>
+        <div class="evidence">MIX source 8 (USB chat) → bus 8 (USB chat)  level 0.314961  mixMute=false
+MIXMINUSES  outputMixMinus=0</div>
+        <p class="action"><b>Action:</b> on the next Zoom or Meet call, ask the other person if they hear an echo of themselves.</p>
+      </article>
+    </div>
+
+    <h3 style="margin-top:12px">Already set well</h3>
+    <div class="oklist">
+      <div><b>High-pass filter</b> is on for every channel.</div>
+      <div><b>Voice effects</b> (reverb, echo, pitch, robot) are off on Mic 1, and master delay is off.</div>
+      <div><b>USB channels</b> bypass processing, which is right for computer audio.</div>
+      <div><b>Multitrack recording</b> is on.</div>
+      <div><b>Routing</b> has no stray mutes on any of the 13 output buses.</div>
+      <div><b>Ducking</b> is off, which is fine unless music should dip under speech.</div>
+    </div>
+
+    <h3 style="margin-top:12px">Smaller tweaks</h3>
+    <div class="oklist">
+      <div style="background:var(--accent-soft)"><b style="color:var(--accent)">Record a dry copy.</b> Recordings currently include processing. If you edit afterward, bypassing it keeps a clean track in case the gate or compressor misbehaves.</div>
+      <div style="background:var(--accent-soft)"><b style="color:var(--accent)">Speaker level is fixed.</b> If the volume knob doesn't change the speakers, this setting is why.</div>
+      <div style="background:var(--accent-soft)"><b style="color:var(--accent)">USB 2 is fully down.</b> Channel 5 sits at 0 of 127. That's fine if nothing plays on that USB device.</div>
+    </div>
+  </div>
+</section>
+
+<section style="background:var(--panel); border-block:1px solid var(--rule)">
+  <div class="wrap">
+    <span class="eyebrow">How it worked</span>
+    <h2>From a question to a reviewed console</h2>
+    <p>The request was one sentence: "run a healthcheck on my rodecaster duo, look for best practices not followed, configuration tweaks, levels, filters, effects." Everything above came from the assistant using the MCP server's tools.</p>
+    <div class="flow">
+      <div><span class="eyebrow">1 · Ask</span><h3>Plain-language request</h3><p>The user asks the AI assistant in Claude Code for a health check.</p></div>
+      <div><span class="eyebrow">2 · Connect</span><h3>MCP server</h3><p>rodecaster-mcp opens the Duo over USB and reports model, firmware and whether that firmware has been tested.</p></div>
+      <div><span class="eyebrow">3 · Read</span><h3>Device tree</h3><p>The assistant walks channels, inputs, routing, master bus, outputs, effects and recorder: 26 read calls.</p></div>
+      <div><span class="eyebrow">4 · Review</span><h3>Findings</h3><p>Settings are compared with mixing practice and with each other, then sorted into fix, check and healthy.</p></div>
+    </div>
+
+    <h3>Built-in safety</h3>
+    <p>A mixing console is live audio, so the server stops anything that could put a hot mic on air or blow out someone's ears. Writes go through an allowlist, run as dry runs unless configured otherwise, and ask the console's owner to approve anything not yet verified on real hardware.</p>
+    <div class="tbl-scroll">
+      <table>
+        <thead><tr><th>Area</th><th>Read</th><th>Change</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Channel mute</td><td><span class="tag read">yes</span></td><td><span class="tag read">yes</span></td><td>Verified on Duo firmware 1.7.7</td></tr>
+          <tr><td>High-pass filter on/off</td><td><span class="tag read">yes</span></td><td><span class="tag read">yes</span></td><td>Verified on Duo firmware 1.7.7</td></tr>
+          <tr><td>Gate, compressor, de-esser, EQ, Aphex, processing bypass</td><td><span class="tag read">yes</span></td><td><span class="tag ask">with approval</span></td><td>Allowlisted, not yet verified on hardware</td></tr>
+          <tr><td>Voice effects (reverb, echo, pitch, robot)</td><td><span class="tag read">yes</span></td><td><span class="tag ask">with approval</span></td><td>Allowlisted, not yet verified on hardware</td></tr>
+          <tr><td>Mic gain, 48V phantom, input type</td><td><span class="tag read">yes</span></td><td><span class="tag no">blocked</span></td><td>Hardware risk to mics and ears</td></tr>
+          <tr><td>Source assignment, talkback</td><td><span class="tag read">yes</span></td><td><span class="tag no">blocked</span></td><td>Could send ungated audio to air</td></tr>
+          <tr><td>Fader levels, mix links, mix-minus mode</td><td><span class="tag read">yes</span></td><td><span class="tag no">blocked</span></td><td>Level plumbing not yet mapped safely</td></tr>
+          <tr><td>USB mode, recording format</td><td><span class="tag read">yes</span></td><td><span class="tag no">blocked</span></td><td>Forces the USB device to reconnect</td></tr>
+          <tr><td>Wireless serials, secrets</td><td><span class="tag no">redacted</span></td><td><span class="tag no">blocked</span></td><td>Never shown to the assistant</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <span class="eyebrow">The art of the possible</span>
+    <h2>What else this opens up</h2>
+    <p>The health check is one use. With a console that an assistant can read, and partly control, a few other workflows become a sentence away. These are ideas built on the same tools, not shipped features.</p>
+    <div class="ideas">
+      <div class="idea"><span class="eyebrow">Before recording</span><h3>Pre-show checklist</h3><p>"Are we ready to record?" checks for muted mics, faders at zero, phantom power on the wrong input, and processing on music channels.</p></div>
+      <div class="idea"><span class="eyebrow">During a show</span><h3>Hands-free mutes</h3><p>Mute or unmute a guest's channel by asking, using the one write that is already verified on hardware.</p></div>
+      <div class="idea"><span class="eyebrow">Between shows</span><h3>Show-to-show diff</h3><p>Compare tonight's settings with last week's and explain what changed and why it might sound different.</p></div>
+      <div class="idea"><span class="eyebrow">Troubleshooting</span><h3>"Why does my caller echo?"</h3><p>Walk the routing matrix and mix-minus settings and point at the exact bus that is feeding audio back.</p></div>
+      <div class="idea"><span class="eyebrow">Teaching</span><h3>Explain the console</h3><p>New co-hosts can ask what each strip does and get an answer from the real settings instead of the manual.</p></div>
+      <div class="idea"><span class="eyebrow">Home automation</span><h3>Studio scenes</h3><p>Pair it with other MCP servers so "start the show" sets lights, closes the blinds and checks the console in one step.</p></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="caveats">
+      <h3>Limits of this review</h3>
+      <ul>
+        <li>The console reports most processing values on a 0–1 scale. The mapping to dB and Hz hasn't been worked out yet, so findings compare settings to each other and to defaults rather than quoting exact dB.</li>
+        <li>Source and bus names (Mic 1, USB chat, Headphone 1) are labels from earlier community research and are not yet hardware-verified.</li>
+        <li>Fader levels are positions out of 127, not dB. Channel 2's level was not read.</li>
+        <li>The server can't share the console with the RØDE desktop app. Close the app first.</li>
+        <li>rodecaster-mcp is an unofficial project and is not affiliated with RØDE.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Source: <a href="https://github.com/scottdsauer/rodecaster-mcp">github.com/scottdsauer/rodecaster-mcp</a> · server v0.0.1 · RØDECaster Duo firmware 1.7.7</span>
+    <span>Generated from a read-only session on 29 November 2026. No settings were changed.</span>
+  </div>
+</footer>
