@@ -82,7 +82,8 @@ class Status(BaseModel):
     connected: bool
     error: str | None = Field(None, description="Why the device is not available, if it is not")
     reconnects: int = Field(
-        0, description="Automatic reconnects after the connection died under a read (issue #34)"
+        0,
+        description="Automatic reconnects after the connection died (#34, #53)",
     )
     last_reconnect_reason: str | None = Field(
         None, description="What caused the most recent automatic reconnect"

@@ -2,6 +2,14 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: reconnect-once survives the poller race; reconnects are always counted (#53)
+
+- `DeviceManager._fail` returned False both for a session that `release()` dropped and for one the 100 ms poller had already dropped after a failure. So in the common race a read on the dead session failed ("this device session was closed") instead of reconnecting, and when the poller won outright, `get_status` showed `reconnects=0` after exactly the #34 incident.
+- The manager now remembers the session dropped by a failure. `_fail` returns True for it even when another caller dropped it first. `release()` and the app guard clear that memory, so a handed-back console is never reopened automatically.
+- `reconnects` / `last_reconnect_reason` are counted in `_ensure`, when a reconnect after a failure starts, however the failure was noticed: by this call, another call or the poller.
+- `write_txn` retries its **pre-send** pump once on a fresh session, because nothing has been sent at that point. A failure inside the write body is still never retried (#47). The old `test_write_does_not_auto_retry` asserted the opposite for the pre-send case and is replaced.
+- Tests: the poller-first race, poller-wins counting, release-after-failure, pre-send write retry, and no retry after the pump. Not in `safety/`; one reviewer.
+
 ## 2026-11-29: framing round-trip property no longer fails at random (#66)
 
 - `test_property_fragment_and_reassemble_are_inverses` claimed any body round-trips, but a body whose continuation report is itself a valid one-report message (exact length, decodable change frame, zero padding), such as `bytes(251) + 0300000004`, trips the deliberate lost-continuation check (`_looks_like_head`). The reassembler is right to treat it as a drop, the safe direction.
