@@ -2,6 +2,15 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: checkup engine and run_checkup tool (#25)
+
+- `checkup/profile.py`: `CheckupProfile` (show type) and `ChannelUse` (in use, who, mic type). A channel the profile doesn't list is unknown, not unused. Profile channel names resolve like `list_channels` names; an unknown or repeated channel is refused (`bad_profile`).
+- `checkup/rules.py`: the `Rule` type. A rule cites a knowledge-base entry (`kb_id`; why and citation come from the entry) or a console-behaviour `source` with its own `why`. Also `ToolFix` / `ManualFix`, `CheckContext`, and the `RULES` registry. The registry is **empty**: the rules come in #26 and #23.
+- `checkup/engine.py`: runs the rules and skips each one with a reason (`wrong_model`, `pending`, `no_profile`, `error`; a rule that raises never aborts the checkup). Findings are numbered F1… in order blocker, warning, tip. Evidence values are redacted, and mute bools read `muted`/`unmuted`, never the wire bool (rule 4). `fix_status` follows the writer's checks in the writer's order: `live`, `dry_run_only`, `needs_owner_approval`, or `unavailable` (read-only server, not allowlisted, tier too high, or a model that refuses real writes). A test checks that a `live` fix is accepted by the real writer with the default hook and a `needs_owner_approval` fix is refused.
+- The report carries `advice`: knowledge-base entries for the model and show type whose rule didn't run (#73, step 2). An unidentified console gets only advice that holds on every model, and only rules that opt in to `UNKNOWN` run on it.
+- Read-only tool `run_checkup(profile?)`, also present when `RCD_READ_ONLY` is set. It resyncs once if the tree is stale (`resynced` in the report) and never writes. The server instructions point at it.
+- No `safety/` change; tests use test-only rules on the 1.7.7 fixture.
+
 ## 2026-11-29: RØDE best-practice knowledge base, step 1 (#73)
 
 - `src/rodecaster_mcp/checkup/best_practices.yaml`: the 58 research-doc entries (G1…F5) as data. Each has our paraphrase, a severity, the models it applies to, an optional show-type scope, a guide citation (page and heading), the checkup rule that will cite it, and `pending` for rules blocked by an unmapped property (L2 listen state, H4 monitor auto-mute).

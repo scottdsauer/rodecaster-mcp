@@ -18,7 +18,9 @@ from typing import Any
 from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError, ToolError
 
 from rodecaster_mcp import __version__
+from rodecaster_mcp.checkup import engine as checkup_engine
 from rodecaster_mcp.checkup import kb
+from rodecaster_mcp.checkup.profile import CheckupProfile
 from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import mute
@@ -26,7 +28,6 @@ from rodecaster_mcp.model.capabilities import (
     TESTED_FIRMWARE,
     DeviceIdentity,
     detect_model,
-    firmware_tested,
     identity_label,
 )
 from rodecaster_mcp.model.layout import KNOWN_BUS_COUNTS, Layout, discover_layout
@@ -50,6 +51,7 @@ from rodecaster_mcp.schemas import (
     AllowInfo,
     ChannelList,
     ChannelOut,
+    CheckupReport,
     ChildRun,
     DeviceIdentityOut,
     LayoutSummary,
@@ -104,13 +106,7 @@ def _identity(tree: StateTree) -> DeviceIdentity:
 
 
 def _identity_out(ident: DeviceIdentity) -> DeviceIdentityOut:
-    return DeviceIdentityOut(
-        model=ident.model.value,
-        board_type=ident.board_type,
-        system_name=ident.system_name,
-        firmware=ident.firmware,
-        firmware_tested=firmware_tested(ident),
-    )
+    return DeviceIdentityOut.from_identity(ident)
 
 
 def _singleton(tree: StateTree, node_type: str) -> Node | None:
@@ -367,6 +363,27 @@ def resync(mgr: DeviceManager) -> TreeState:
     except DeviceUnavailableError as exc:
         raise ToolError(str(exc)) from exc
     return TreeState(generation=tree.generation, stale=tree.stale, stale_reason=tree.stale_reason)
+
+
+def run_checkup(
+    mgr: DeviceManager, profile: CheckupProfile | None, *, read_only: bool
+) -> CheckupReport:
+    """Audit the console's settings (read-only). Resyncs once first if the tree is stale."""
+    policy = checkup_engine.FixPolicy(
+        dry_run=mgr.dry_run, read_only=read_only, write_tier=int(mgr.write_tier)
+    )
+    try:
+        resynced = False
+        if mgr.read(lambda tree: tree.stale):
+            mgr.resync()  # session-open only; changes no console state
+            resynced = True
+        return mgr.read(
+            lambda tree: checkup_engine.run_checkup(tree, profile, policy, resynced=resynced)
+        )
+    except DeviceUnavailableError as exc:
+        raise ToolError(str(exc)) from exc
+    except checkup_engine.ProfileError as exc:
+        raise ToolError(f"refused [bad_profile]: {exc}") from exc
 
 
 def release_device(mgr: DeviceManager) -> ReleaseOut:

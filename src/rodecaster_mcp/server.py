@@ -39,6 +39,7 @@ from mcp.types import (
 from pydantic import Field, StrictBool, StrictFloat, StrictInt
 
 from rodecaster_mcp import __version__, handlers
+from rodecaster_mcp.checkup.profile import CheckupProfile
 from rodecaster_mcp.config import (
     ENV_DRY_RUN,
     ENV_READ_ONLY,
@@ -59,6 +60,7 @@ from rodecaster_mcp.safety import approval as appr
 from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
 from rodecaster_mcp.schemas import (
     ChannelList,
+    CheckupReport,
     NodeOut,
     PropertyOut,
     ReleaseOut,
@@ -100,6 +102,8 @@ RØDE's own recommendations for this console (paraphrased from its user
 guides, with links) are in rodecaster://best-practices/duo and
 rodecaster://best-practices/pro2. Read the one for the detected model before
 advising on setup, troubleshooting or a pre-show check, and cite the entry.
+For a settings audit, ask the user about their show, then call run_checkup with
+that profile. It is read-only; apply a fix only after the user says yes to it.
 """
 
 
@@ -224,6 +228,27 @@ def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager)
         stale. Changes no console state.
         """
         return handlers.resync(mgr)
+
+    @mcp.tool(annotations=_READ)
+    def run_checkup(
+        profile: Annotated[
+            CheckupProfile | None,
+            Field(
+                description="The user's setup: show type and, per channel, whether it is in "
+                "use, by whom, and the mic type. Ask for it first; without it only "
+                "profile-free rules run"
+            ),
+        ] = None,
+    ) -> CheckupReport:
+        """Audit the console's settings for problems and RØDE best-practice gaps. Read-only.
+
+        Findings come blocker first, each with evidence, why, a citation and a fix:
+        a tool call (with fix.status saying whether it would be sent, dry-run only,
+        or need the owner's approval) or manual steps. Never apply a fix without the
+        user's explicit yes to that fix. 'advice' holds RØDE recommendations the
+        checkup can't verify from settings. Resyncs once first if the tree is stale.
+        """
+        return handlers.run_checkup(mgr, profile, read_only=settings.read_only)
 
     @mcp.tool(annotations=_RELEASE)
     def release_device() -> ReleaseOut:

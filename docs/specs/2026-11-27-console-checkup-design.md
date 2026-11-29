@@ -168,6 +168,26 @@ check or protocol doc that established the behaviour.
   instructions only.
 - Pro II-specific rules until the Pro II fixture and P-H3 land.
 
+## Implementation notes (2026-11-29, #25)
+
+Where the engine differs from the text above:
+
+- `fix_status` has a fourth value, `unavailable`, with `status_reason`: the
+  server is read-only, the property isn't allowlisted or is above
+  `RCD_WRITE_TIER`, or the model refuses real writes. The other three values
+  are as specified.
+- The report adds `resynced` (the checkup resynced a stale tree first) and
+  `rules_run`, so an empty `findings` list can't be mistaken for a clean bill
+  of health when few rules ran.
+- `Rule.source` is split: `kb_id` (a best-practice entry, which supplies `why`
+  and the citation) or `source` plus `why` for console-behaviour rules. A
+  finding's `source` is `{kind, citation, kb_id, url}`.
+- Evidence values of mute bools read `muted` / `unmuted` (rule 4).
+- A rule runs on an unidentified console only if its `models` include
+  `DeviceModel.UNKNOWN`.
+- `advice` (addendum, decision 7) ships with the engine: entries for the model
+  and show type whose rule didn't run.
+
 ## Addendum (2026-11-29): RØDE best-practice knowledge base and advisories
 
 Status: proposed. Builds on
