@@ -435,6 +435,7 @@ def test_poller_skips_a_dropped_session_quietly(rig: Rig) -> None:
     assert s1 is not None
     mgr.release()
     mgr.tree()  # S2
+    assert mgr.poll_changes() == ["rodecaster://state"]  # the release notice (#52)
     rig.transport.queue_message(
         ch.encode_change(ch.PropertyChanged((26,), "channelOutputMute", jv.VBool(True)))
     )

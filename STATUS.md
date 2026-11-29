@@ -2,6 +2,14 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: subscribers hear about changes made while released or after a reconnect (#52)
+
+- `_ensure` used to reset the subscription baseline on every (re)connect, so a change made while the console was released (for example Mic 1 muted in the RØDE app), or while the session was dead (#34), was never published. Resource subscribers kept showing the old state.
+- `_drop` now keeps the last snapshot (layout, per-channel fingerprints, `stale`, and a hash of the whole tree), taken before `close()`. The next connect diffs the fresh tree against it and queues the changed URIs, and `poll_changes()` returns them on its next call.
+- `release()` and every drop queue `rodecaster://state`. A stale flip now also publishes `rodecaster://protocol`, which shows `stale`. A reconnect where nothing changed publishes nothing.
+- The whole-tree hash is computed only at drop and connect time, from the unredacted export (redaction costs about 100 ms a tree). It's held in memory, never published or logged.
+- Tests: `tests/test_subscriber_gaps.py` (7). `test_poller_skips_a_dropped_session_quietly` now drains the release notice first. Not in `safety/`; one reviewer. Stacked on #72.
+
 ## 2026-11-29: reconnect-once survives the poller race; reconnects are always counted (#53)
 
 - `DeviceManager._fail` returned False both for a session that `release()` dropped and for one the 100 ms poller had already dropped after a failure. So in the common race a read on the dead session failed ("this device session was closed") instead of reconnecting, and when the poller won outright, `get_status` showed `reconnects=0` after exactly the #34 incident.
