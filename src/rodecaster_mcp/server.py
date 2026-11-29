@@ -47,6 +47,7 @@ from rodecaster_mcp.config import (
     write_tier_from_env,
 )
 from rodecaster_mcp.device import (
+    BEST_PRACTICES_URI_PREFIX,
     CHANNEL_URI_PREFIX,
     PROTOCOL_URI,
     STATE_URI,
@@ -95,6 +96,10 @@ write is refused, even with approval. On those models, a real write of a
 property not yet hardware-verified on this model and firmware is refused
 until the console's owner approves it. If a write is refused as stale, call
 resync.
+RØDE's own recommendations for this console (paraphrased from its user
+guides, with links) are in rodecaster://best-practices/duo and
+rodecaster://best-practices/pro2. Read the one for the detected model before
+advising on setup, troubleshooting or a pre-show check, and cite the entry.
 """
 
 
@@ -452,6 +457,18 @@ def _register_resources(mcp: MCPServer, mgr: DeviceManager) -> None:
     def protocol() -> str:
         return handlers.protocol_json(mgr)
 
+    @mcp.resource(
+        BEST_PRACTICES_URI_PREFIX + "{model}",
+        name="best-practices",
+        description=(
+            'RØDE\'s user-guide recommendations for a model ("duo" or "pro2"), most '
+            "severe first, each with a citation. Static: never opens the device."
+        ),
+        mime_type="application/json",
+    )
+    def best_practices(model: str) -> str:
+        return handlers.best_practices_json(model)
+
 
 def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
     @mcp.prompt(name="podcast-preflight", title="Podcast preflight check")
@@ -473,6 +490,9 @@ def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
             "3. Call get_routing for the channels in use and flag any bus where a used "
             "source is muted or disabled (bus labels are unverified hints).\n"
             "4. Report the recorder's raw record_state (its meaning is not mapped yet).\n"
+            "Before the checklist, read rodecaster://best-practices/<duo|pro2> for the "
+            "detected model and add the RØDE advice that fits this session (the blockers "
+            "and warnings first), citing each entry's id and guide page.\n"
             + (
                 "5. The server is read-only: report what should change and tell the user "
                 "to make it on the console.\n"
@@ -501,6 +521,9 @@ def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
             "3. get_routing for that channel: is its source muted or disabled in the bus "
             "the listener uses (headphones, USB, Bluetooth)? Labels are unverified hints.\n"
             "4. If needed, inspect raw nodes with list_properties / get_property.\n"
+            "5. Read rodecaster://best-practices/<duo|pro2> for the detected model: many "
+            "symptoms have a known cause there (mix-minus off, a muted or soloed channel, "
+            "phone volume, output delay, the playback screen). Cite the entry you rely on.\n"
             "Explain the most likely cause and the fix. Do not write anything without the "
             "user's go-ahead; writes are dry-run unless the server says otherwise, and "
             "physical faders and gain knobs cannot be changed from here."

@@ -276,6 +276,10 @@ src/rodecaster_mcp/checkup/
 ### Rollout
 
 1. KB file, loader, ID-sync test, resource. Can land before the engine (#25).
+   **Done** (`scott/best-practices-kb`): `url` is optional and defaults to the
+   asked model's guide front page; `kb_version` is a content hash; until the
+   engine exists, `rule:` names are checked against the research doc's mapping
+   table instead of a rule registry.
 2. Rules cite KB IDs; `advice` in the report (with #25, #23, #26).
 3. Write-time advisories on `mute_channel`, `unmute_channel`, `set_processing`.
 4. Prompt updates (#27).

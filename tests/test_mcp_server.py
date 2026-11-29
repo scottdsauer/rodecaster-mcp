@@ -688,6 +688,42 @@ async def test_resources_listed_and_readable(rig: Rig) -> None:
             assert doc["name"] == "Channel 3" and doc["path"] == [28]
 
 
+async def test_best_practices_resource_is_static_and_per_model(rig: Rig) -> None:
+    server, mgr = make_server(rig)
+    async with Client(server) as client:
+        templates = {
+            t.uri_template for t in (await client.list_resource_templates()).resource_templates
+        }
+        assert "rodecaster://best-practices/{model}" in templates
+        duo = json.loads(
+            (await client.read_resource("rodecaster://best-practices/duo")).contents[0].text  # type: ignore[union-attr]
+        )
+        pro2 = json.loads(
+            (await client.read_resource("rodecaster://best-practices/pro2")).contents[0].text  # type: ignore[union-attr]
+        )
+        assert duo["model"] == "duo" and pro2["model"] == "pro2"
+        assert "H6" in {e["id"] for e in duo["entries"]}
+        assert "H6" not in {e["id"] for e in pro2["entries"]}
+        with pytest.raises(Exception, match="unknown model"):
+            await client.read_resource("rodecaster://best-practices/pro3")
+    # Static data: reading it never opens the console.
+    assert rig.transports == [] and not mgr.connected
+
+
+async def test_instructions_and_prompts_point_at_best_practices(rig: Rig) -> None:
+    from rodecaster_mcp import server as server_module
+
+    assert "rodecaster://best-practices/duo" in server_module.INSTRUCTIONS
+    assert "rodecaster://best-practices/pro2" in server_module.INSTRUCTIONS
+    server, _ = make_server(rig)
+    async with Client(server) as client:
+        pre = await client.get_prompt("podcast-preflight", {})
+        ts = await client.get_prompt("troubleshoot-audio", {"symptom": "no audio"})
+        for prompt in (pre, ts):
+            text = prompt.messages[0].content.text  # type: ignore[union-attr]
+            assert "rodecaster://best-practices/" in text
+
+
 async def test_unknown_channel_resource_errors(rig: Rig) -> None:
     server, _ = make_server(rig)
     async with Client(server) as client:
