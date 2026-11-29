@@ -597,6 +597,25 @@ def _coerce(current: jv.Var, value: bool | int | float) -> jv.Var:
     )
 
 
+_STRIP_MUTE = ("CHANNEL", "channelOutputMute")
+"""The one raw mute that has a task tool (mute_channel / unmute_channel)."""
+
+
+def _mute_refusal(node_type: str, name: str, tier: int) -> str:
+    """The refusal for a raw mute write. Only the strip mute has a task tool; for
+    a bus-send or monitor mute, pointing at mute_channel would silence the whole
+    strip on every bus, the recording mix included (#65)."""
+    head = f"{node_type}.{name} is a mute (tier {tier}); raw mute writes are refused because "
+    head += "the domain layer owns mute polarity."
+    if (node_type, name) == _STRIP_MUTE:
+        return f"write refused [use_task_tool]: {head} Use mute_channel / unmute_channel instead."
+    return (
+        f"write refused [no_task_tool]: {head} There is no task tool for this mute yet. "
+        "Do not substitute mute_channel: it mutes the whole channel strip on every bus, "
+        "the recording mix included. Tell the user this change isn't supported yet."
+    )
+
+
 def set_property(
     mgr: DeviceManager, path: list[int], name: str, value: bool | int | float
 ) -> WriteOutcome:
@@ -608,11 +627,7 @@ def set_property(
         if node is not None:
             entry = find_entry(node.type, name)
             if entry is not None and entry.polarity_sensitive:
-                raise ToolError(
-                    f"write refused [use_task_tool]: {node.type}.{name} is a mute; its "
-                    "polarity is handled by the domain layer. Use mute_channel / "
-                    "unmute_channel instead."
-                )
+                raise ToolError(_mute_refusal(node.type, name, int(entry.tier)))
         if node is None or current is None:
             # Let the gate produce the authoritative refusal (unknown_path, not_on_node...).
             var: jv.Var = jv.VBool(value) if isinstance(value, bool) else jv.VUndefined()

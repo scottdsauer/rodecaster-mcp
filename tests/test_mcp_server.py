@@ -495,7 +495,8 @@ async def test_set_property_allowlisted_dry_run(rig: Rig) -> None:
         ({"path": [9999], "name": "hpfOn", "value": True}, "unknown_path"),
         ({"path": [], "name": "hpfOn", "value": True}, "root"),
         ({"path": [26], "name": "channelOutputMute", "value": True}, "use_task_tool"),
-        ({"path": [55], "name": "mixMute", "value": True}, "use_task_tool"),
+        ({"path": [55], "name": "mixMute", "value": True}, "no_task_tool"),
+        ({"path": [11], "name": "outputMonMute", "value": True}, "no_task_tool"),
     ],
 )
 async def test_set_property_refusals(rig: Rig, args: dict[str, Any], code: str) -> None:
@@ -503,6 +504,21 @@ async def test_set_property_refusals(rig: Rig, args: dict[str, Any], code: str) 
     async with Client(server) as client:
         msg = await call_error(client, "set_property", args)
         assert f"[{code}]" in msg
+        assert rig.property_writes() == []
+
+
+@pytest.mark.parametrize(("path", "name"), [([55], "mixMute"), ([11], "outputMonMute")])
+async def test_bus_mute_refusal_does_not_point_at_mute_channel(
+    rig: Rig, path: list[int], name: str
+) -> None:
+    """#65: a bus-send or monitor mute has no task tool, and mute_channel would
+    silence the whole strip on every bus, so the refusal must not suggest it."""
+    server, _ = make_server(rig)
+    async with Client(server) as client:
+        msg = await call_error(client, "set_property", {"path": path, "name": name, "value": True})
+        assert "Use mute_channel" not in msg
+        assert "whole" in msg and "every bus" in msg
+        assert "tier" in msg  # the real tier reason is still shown
         assert rig.property_writes() == []
 
 

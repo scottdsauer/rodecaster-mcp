@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: bus and monitor mute refusals no longer point at mute_channel (#65)
+
+- `set_property` still refuses every raw mute (the domain layer owns polarity), but only `CHANNEL.channelOutputMute` now says "use mute_channel / unmute_channel" (`[use_task_tool]`). `MIX.mixMute` and `OUTPUT.outputMonMute` have no task tool, so they're refused as `[no_task_tool]`, with an explicit "do not substitute mute_channel: it mutes the whole strip on every bus" so an AI asked to mute one headphone send doesn't silence the recording mix.
+- Every mute refusal now names the entry's tier, which was hidden because this check runs before the gate.
+- Tests: the refusal table covers both bus mutes, plus a regression test that the hint is gone. Not in `safety/`; one reviewer.
+
 ## 2026-11-29: reconnect-once survives the poller race; reconnects are always counted (#53)
 
 - `DeviceManager._fail` returned False both for a session that `release()` dropped and for one the 100 ms poller had already dropped after a failure. So in the common race a read on the dead session failed ("this device session was closed") instead of reconnecting, and when the poller won outright, `get_status` showed `reconnects=0` after exactly the #34 incident.
