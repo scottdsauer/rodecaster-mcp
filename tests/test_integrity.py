@@ -211,3 +211,34 @@ def test_pump_is_bounded() -> None:
 def test_non_canonical_compressed_int_rejected(raw: str) -> None:
     with pytest.raises(DecodeError, match="canonical"):
         jv.Reader(bytes.fromhex(raw)).compressed_int()
+
+
+class TickingClock(Clock):
+    """Advances a little on every read, so a stalled resync times out instead of hanging."""
+
+    def __call__(self) -> float:
+        self.now += 0.01
+        return self.now
+
+
+@pytest.mark.parametrize("multi_report", [False, True], ids=["single", "multi"])
+def test_resync_after_a_timed_out_partial_keeps_the_full_sync(multi_report: bool) -> None:
+    """#64: a stale partial is still 'in progress' when the full sync's head
+    arrives, so push() abandons it. That drop happened *before* the full sync
+    started, so the intact full sync must be applied, not discarded."""
+    clock = TickingClock()
+    root = _root()
+    if multi_report:
+        root.children[0].properties["systemName"] = jv.VString("y" * 600)
+    t = MockTransport(SimulatedDevice(root), clock=clock)
+    s = DeviceSession(t, sync_timeout_s=0.5, clock=clock)
+    s.open()
+    head, _lost = _two_report_delta()
+    t.queue_report(head)
+    s.pump()  # the head is in progress; poll() ran too early to judge it
+    assert s.partial_inbound
+    clock.now += 1.0  # the continuation is now long overdue, but no pump has run
+    tree = s.resync()  # raised SyncTimeoutError before the fix
+    assert s.discarded_messages == 0
+    assert not tree.stale
+    assert not s.partial_inbound

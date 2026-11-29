@@ -189,14 +189,21 @@ class DeviceSession:
     def _handle(self, report: bytes, at: float) -> tuple[int, bool]:
         """Process one report; return (frames applied, saw a full sync)."""
         self._check_integrity()
-        if not self._reassembler.in_progress:
+        continuing = self._reassembler.in_progress
+        if not continuing:
             self._head_integrity = self._integrity_total()
+        abandoned_before = self._reassembler.integrity_errors
         try:
             items = self._reassembler.push(report, at=at)
         except DecodeError as exc:
             self.decode_errors += 1
             log.warning("dropping bad input report: %s", exc)
             items = []
+        if continuing and self._reassembler.integrity_errors != abandoned_before:
+            # push() dropped the stale partial and started a new message from this
+            # report. That drop happened before the new message began, so it must
+            # not count against it (#64): re-baseline here, after the drop.
+            self._head_integrity = self._integrity_total()
         applied, synced = 0, False
         for item in items:
             if isinstance(item, hf.Ack):
