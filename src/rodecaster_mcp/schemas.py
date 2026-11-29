@@ -12,6 +12,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from rodecaster_mcp.model.capabilities import DeviceIdentity, firmware_tested
+
 JsonValue = Any
 """A JSON-compatible value as produced by ``juce_var.to_python`` (already redacted)."""
 
@@ -33,6 +35,16 @@ class DeviceIdentityOut(BaseModel):
     system_name: str | None
     firmware: str | None
     firmware_tested: bool = Field(description="True for firmware this server was tested on")
+
+    @classmethod
+    def from_identity(cls, ident: DeviceIdentity) -> DeviceIdentityOut:
+        return cls(
+            model=ident.model.value,
+            board_type=ident.board_type,
+            system_name=ident.system_name,
+            firmware=ident.firmware,
+            firmware_tested=firmware_tested(ident),
+        )
 
 
 class TreeState(BaseModel):
@@ -212,3 +224,83 @@ class ReleaseOut(BaseModel):
 
     released: bool = Field(description="True if an open connection was closed")
     message: str
+
+
+# --- checkup (#25) ------------------------------------------------------------------
+
+
+class EvidenceOut(BaseModel):
+    path: list[int]
+    node_type: str | None
+    property: str
+    value: JsonValue = Field(
+        description='The setting\'s value (redacted). Mute bools read "muted"/"unmuted", '
+        "never the raw wire bool"
+    )
+
+
+class CitationOut(BaseModel):
+    kind: str = Field(description='"rode_guide" (a best-practice entry) or "console_behaviour"')
+    citation: str = Field(description="Where the claim comes from, e.g. a guide page > heading")
+    kb_id: str | None = Field(default=None, description="Best-practice entry id, e.g. L1")
+    url: str | None = None
+
+
+class FixOut(BaseModel):
+    kind: str = Field(description='"tool" (call the named tool) or "manual" (steps for the user)')
+    tool: str | None = None
+    args: dict[str, JsonValue] | None = None
+    steps: list[str] | None = None
+    status: str | None = Field(
+        default=None,
+        description="For tool fixes, what the server would do with the call now: live "
+        "(sent and verified), dry_run_only (nothing sent), needs_owner_approval (first real "
+        "write on this model and firmware), or unavailable (status_reason says why)",
+    )
+    status_reason: str | None = None
+
+
+class FindingOut(BaseModel):
+    id: str = Field(description="Finding id within this report, e.g. F1")
+    rule: str
+    severity: str = Field(description="blocker, warning or tip")
+    title: str
+    channel: str | None = None
+    evidence: list[EvidenceOut]
+    why: str
+    source: CitationOut
+    fix: FixOut | None = None
+
+
+class SkippedRule(BaseModel):
+    rule: str
+    reason: str = Field(description="no_profile, wrong_model, pending or error")
+    detail: str
+
+
+class AdviceOut(BaseModel):
+    kb_id: str
+    title: str
+    summary: str
+    severity: str
+    citation: str
+    url: str
+
+
+class CheckupReport(BaseModel):
+    """Result of ``run_checkup``: read-only; nothing was changed on the console."""
+
+    device: DeviceIdentityOut
+    stale: bool = Field(description="The tree was still stale after one resync attempt")
+    resynced: bool = Field(description="The checkup resynced first because the tree was stale")
+    profile_used: dict[str, JsonValue] | None
+    findings: list[FindingOut] = Field(description="Ordered blocker, then warning, then tip")
+    skipped: list[SkippedRule]
+    rules_run: list[str]
+    rules_version: str
+    advice: list[AdviceOut] = Field(
+        description="RØDE recommendations the checkup can't verify from settings, for this "
+        "model and show type, most severe first"
+    )
+    kb_version: str
+    note: str

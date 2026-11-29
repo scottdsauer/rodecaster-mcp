@@ -41,6 +41,7 @@ READ = {
     "list_properties",
     "get_property",
     "resync",
+    "run_checkup",
 }
 
 
