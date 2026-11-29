@@ -1,0 +1,578 @@
+"""MCP server entry point (``MCPServer``, formerly FastMCP, over stdio).
+
+Tool registration is split into read-only and mutating groups. When
+``RCD_READ_ONLY`` is set, the mutating group is never registered, so a
+read-only server cannot expose a write tool even by accident. Every tool that
+changes device state MUST be added in :func:`_register_mutating_tools`, and
+must write only through the manager's :class:`~.safety.SafeWriter`.
+
+The server owns one :class:`~.device.DeviceManager` (one long-lived, lazily
+opened device session; see :mod:`.device` for why lazy). The lifespan runs a
+poller that applies inbound notifications and publishes
+``notifications/resources/updated`` events to ``subscriptions/listen``
+streams for ``rodecaster://state``, ``rodecaster://protocol`` and
+``rodecaster://channels/{id}``.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+import anyio
+import anyio.to_thread
+from mcp.server.elicitation import render_elicitation_schema
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated
+from mcp.types import (
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitResult,
+    InputRequiredResult,
+    ToolAnnotations,
+)
+from pydantic import Field, StrictBool, StrictFloat, StrictInt
+
+from rodecaster_mcp import __version__, handlers
+from rodecaster_mcp.config import (
+    ENV_DRY_RUN,
+    ENV_READ_ONLY,
+    approval_from_env,
+    env_flag,
+    write_tier_from_env,
+)
+from rodecaster_mcp.device import (
+    CHANNEL_URI_PREFIX,
+    PROTOCOL_URI,
+    STATE_URI,
+    DeviceManager,
+    TransportFactory,
+)
+from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
+from rodecaster_mcp.safety import approval as appr
+from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
+from rodecaster_mcp.schemas import (
+    ChannelList,
+    NodeOut,
+    PropertyOut,
+    ReleaseOut,
+    RoutingOut,
+    ServerInfo,
+    Status,
+    TreeState,
+    WriteOutcome,
+)
+
+SERVER_NAME = "rodecaster"
+POLL_INTERVAL_S = 0.1
+"""How often the lifespan poller applies inbound notifications."""
+
+log = logging.getLogger(__name__)
+
+
+def _instructions() -> str:
+    """The text every client reads, built from the safety constants so it can't
+    drift from them when a model gains tested firmware or real writes (#20 review)."""
+    tested = "; ".join(
+        f"{model.value}: {', '.join(sorted(fws)) or 'none yet'}"
+        for model, fws in TESTED_FIRMWARE.items()
+    )
+    writable = ", ".join(sorted(m.value for m in REAL_WRITE_MODELS))
+    return f"""\
+Unofficial MCP server for RØDECaster consoles (not affiliated with RØDE).
+Tested firmware: {tested}.
+Start with get_status (it reports the detected model and firmware), then
+list_channels. Channels are named "Channel N" by strip position; source/bus
+labels are unverified hints. Writes go through a safety allowlist and are
+DRY-RUN by default (nothing is sent; you get the frame that would be sent).
+Real writes are only possible on: {writable}. On any other model every real
+write is refused, even with approval. On those models, a real write of a
+property not yet hardware-verified on this model and firmware is refused
+until the console's owner approves it. If a write is refused as stale, call
+resync.
+"""
+
+
+INSTRUCTIONS = _instructions()
+
+ChannelArg = Annotated[
+    str,
+    Field(description='Channel by strip position: "Channel 1", "channel-1" or "1" (1-based)'),
+]
+PathArg = Annotated[
+    list[int],
+    Field(description="Child-index path from the root, e.g. [26] (from list_properties)"),
+]
+Processor = Literal[
+    "hpf", "noise_gate", "compressor", "deesser", "aphex", "eq", "bypass_processing"
+]
+
+_READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
+_TOGGLE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
+_RAW_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True)
+_RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
+"""release_device changes no console state, but it does change the server's (it closes
+the connection and ends change notifications until the next call), so it is not
+read-only. Repeating it is harmless."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Runtime flags. Read from the environment once, at server construction."""
+
+    dry_run: bool = True  # Dry-run is the safe default.
+    read_only: bool = False
+    write_tier: int = 1
+    approval: str = "off"
+    """``off`` or ``elicit`` (``RCD_APPROVAL``); see :mod:`.safety.approval`."""
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
+        env = os.environ if env is None else env
+        return cls(
+            dry_run=env_flag(env, ENV_DRY_RUN, default=True),
+            read_only=env_flag(env, ENV_READ_ONLY, default=False),
+            write_tier=write_tier_from_env(env),
+            approval=approval_from_env(env),
+        )
+
+
+def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager) -> None:
+    """Tools that never change device state. Always registered."""
+
+    @mcp.tool(annotations=_READ)
+    def server_info() -> ServerInfo:
+        """Report the server version and its safety flags (dry_run, read_only, approval)."""
+        return ServerInfo(
+            name=SERVER_NAME,
+            version=__version__,
+            dry_run=settings.dry_run,
+            read_only=settings.read_only,
+            approval=settings.approval,
+        )
+
+    @mcp.tool(annotations=_READ)
+    def get_status() -> Status:
+        """Connection and device status: model, firmware, tree freshness, layout, recorder.
+
+        Opens the console on first use; release_device hands it back. If it is
+        unavailable (unplugged, or the RØDECaster App is running, which can't
+        share it), connected is false and error says why.
+        """
+        return handlers.get_status(mgr, read_only=settings.read_only)
+
+    @mcp.tool(annotations=_READ)
+    def list_channels() -> ChannelList:
+        """List every channel strip with its mute, cue, source and processing state.
+
+        Names are strip positions ("Channel 1".."Channel N"). source_hint is a
+        prior-art label for the strip's input source and is NOT hardware-verified
+        (mapping_verified=false): confirm with the user before acting on it.
+        """
+        return handlers.list_channels(mgr)
+
+    @mcp.tool(annotations=_READ)
+    def get_routing(
+        channel: Annotated[
+            str | None, Field(description="Only this channel's source row (optional)")
+        ] = None,
+        source: Annotated[
+            int | None, Field(description="Only this MIX source row index (optional)")
+        ] = None,
+    ) -> RoutingOut:
+        """Read the mix matrix: for each source, which output buses it is muted in.
+
+        Bus labels (Headphone 1, USB 1, ...) are unverified prior-art hints.
+        """
+        return handlers.get_routing(mgr, channel, source)
+
+    @mcp.tool(annotations=_READ)
+    def list_properties(
+        path: Annotated[list[int], Field(description="Child-index path; [] is the root")] = [],  # noqa: B006 - pydantic copies defaults
+    ) -> NodeOut:
+        """Raw escape hatch: one node's properties (secrets redacted) and its child runs.
+
+        Each property shows whether it is allowlisted (tier, hardware_verified on this
+        model and firmware, verified_on) or
+        permanently denylisted. Start from [] and follow child runs.
+        """
+        return handlers.list_properties(mgr, path)
+
+    @mcp.tool(annotations=_READ)
+    def get_property(
+        path: PathArg,
+        name: Annotated[str, Field(description="Property name, e.g. hpfOn")],
+    ) -> PropertyOut:
+        """Raw escape hatch: read one property at a path (secrets redacted)."""
+        return handlers.get_property(mgr, path, name)
+
+    @mcp.tool(annotations=_READ)
+    def resync() -> TreeState:
+        """Ask the console for a fresh full state sync (sends session-open only).
+
+        Opens the console if needed. Use after a write is refused because the tree is
+        stale. Changes no console state.
+        """
+        return handlers.resync(mgr)
+
+    @mcp.tool(annotations=_RELEASE)
+    def release_device() -> ReleaseOut:
+        """Close the connection and release the console's USB control interface.
+
+        Only one program can hold it, so call this before using the RØDECaster App /
+        RØDE Central (or another Claude session). The next tool or resource call
+        reconnects. Changes no console state. If a write is in progress, this waits
+        for it to finish (and verify) first.
+        """
+        return handlers.release_device(mgr)
+
+
+def _register_mutating_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager) -> None:
+    """Tools that change device state. Never registered in read-only mode.
+
+    Each one resolves its path from the live tree and writes only through the
+    manager's SafeWriter (gate: allowlist, denylist, tier, type, validator;
+    then dry-run, approval of unverified properties, send, verify).
+    """
+
+    pending = appr.PendingApprovals()
+
+    async def run(
+        ctx: Context, fn: Callable[[], WriteOutcome]
+    ) -> WriteOutcome | InputRequiredResult:
+        return await _write_with_approval(ctx, settings, mgr, pending, fn)
+
+    @mcp.tool(annotations=_TOGGLE)
+    async def mute_channel(channel: ChannelArg, ctx: Context) -> WriteOutcome | InputRequiredResult:
+        """Mute one channel strip (all of its output mixes follow).
+
+        Dry-run by default: returns the frame that would be sent and sends nothing.
+        """
+        return await run(ctx, lambda: handlers.set_mute(mgr, channel, muted=True))
+
+    @mcp.tool(annotations=_TOGGLE)
+    async def unmute_channel(
+        channel: ChannelArg, ctx: Context
+    ) -> WriteOutcome | InputRequiredResult:
+        """Unmute one channel strip. Dry-run by default."""
+        return await run(ctx, lambda: handlers.set_mute(mgr, channel, muted=False))
+
+    @mcp.tool(annotations=_TOGGLE)
+    async def set_processing(
+        channel: ChannelArg,
+        processor: Annotated[Processor, Field(description="Which processing block")],
+        enabled: Annotated[bool, Field(description="true = on, false = off")],
+        ctx: Context,
+    ) -> WriteOutcome | InputRequiredResult:
+        """Turn a channel's processing block on or off (HPF, gate, compressor, ...).
+
+        Only on/off toggles: amounts have no verified unit mapping yet. hpf is tier 1;
+        the others are tier 2 and are refused unless RCD_WRITE_TIER >= 2. Dry-run
+        by default.
+        """
+        return await run(ctx, lambda: handlers.set_processing(mgr, channel, processor, enabled))
+
+    @mcp.tool(annotations=_RAW_WRITE)
+    async def set_property(
+        path: PathArg,
+        name: Annotated[str, Field(description="Property name (must already exist there)")],
+        value: Annotated[
+            StrictBool | StrictInt | StrictFloat,
+            Field(description="New value; JSON bool, integer or number matching the property"),
+        ],
+        ctx: Context,
+    ) -> WriteOutcome | InputRequiredResult:
+        """Raw escape hatch: write one allowlisted property at a path.
+
+        Refused unless (node type, property) is on the allowlist at the enabled tier,
+        not denylisted, already present on that node, and the value type matches.
+        Mutes are refused here (use mute_channel). Fader positions are never written.
+        Dry-run by default.
+        """
+        return await run(ctx, lambda: handlers.set_property(mgr, path, name, value))
+
+
+APPROVAL_INPUT_KEY = "owner_approval"
+"""The input-request key of the approval question (protocol >= 2026-07-28)."""
+_INPUT_REQUIRED_VERSION = "2026-07-28"
+
+
+async def _write_with_approval(
+    ctx: Context,
+    settings: Settings,
+    mgr: DeviceManager,
+    pending: appr.PendingApprovals,
+    fn: Callable[[], WriteOutcome],
+) -> WriteOutcome | InputRequiredResult:
+    """Run a write; if it needs owner approval and ``RCD_APPROVAL=elicit``, ask for it.
+
+    The handler runs in a worker thread, as sync tools did before (it blocks on
+    the device). A refused-for-approval write sends nothing, so asking and then
+    running the handler again is safe.
+
+    * Protocol >= 2026-07-28 (what Claude Code negotiates): return an
+      ``InputRequiredResult`` carrying the question; the client retries the same
+      call with the answer, handled by :func:`_resume_approval`.
+    * Older protocols: ask mid-call with ``ctx.elicit``.
+
+    On approval a one-shot grant bound to that exact write (path, property,
+    value, model, firmware) is created, the handler runs once more, and the
+    grant is revoked afterwards whether or not it was spent.
+    """
+    if ctx.request_state is not None:
+        return await _resume_approval(ctx, mgr, pending, fn)
+    try:
+        return await anyio.to_thread.run_sync(fn)
+    except handlers.ApprovalNeededError as need:
+        if settings.approval != appr.APPROVAL_ELICIT:
+            raise
+        cause = need.cause
+
+    caps = ctx.client_capabilities
+    if caps is None or caps.elicitation is None:
+        raise ToolError(
+            "write refused [approval_unavailable]: this write needs the console owner's "
+            "approval, but the MCP client does not support elicitation prompts. Nothing "
+            "was sent."
+        )
+    code = appr.new_confirm_code()
+    message = appr.approval_message(cause.approved, cause.ident, cause.reasons, cause.reports, code)
+    key = appr.grant_key(cause.approved, cause.ident)
+
+    version = ctx.protocol_version
+    # Revisions are ISO dates, so string order is release order.
+    if version is not None and version >= _INPUT_REQUIRED_VERSION:
+        token = pending.issue(key, code)
+        request = ElicitRequest(
+            params=ElicitRequestFormParams(
+                message=message,
+                requested_schema=appr.approval_schema(
+                    render_elicitation_schema(appr.ApprovalForm), cause.approved, code
+                ),
+            )
+        )
+        return InputRequiredResult(
+            input_requests={APPROVAL_INPUT_KEY: request}, request_state=token
+        )
+
+    result = await ctx.elicit(message, appr.ApprovalForm)
+    if result.action != "accept":
+        raise ToolError(f"write not approved ({result.action}): nothing was sent.")
+    if result.data.confirm_code.strip() != code:
+        raise ToolError(
+            "write not approved: the confirmation code did not match. Nothing was sent."
+        )
+    return await _grant_and_run(mgr, key, fn)
+
+
+async def _resume_approval(
+    ctx: Context,
+    mgr: DeviceManager,
+    pending: appr.PendingApprovals,
+    fn: Callable[[], WriteOutcome],
+) -> WriteOutcome:
+    state = ctx.request_state
+    assert state is not None
+    entry = pending.take(state)
+    if entry is None:
+        raise ToolError(
+            "write not approved: the approval request expired or was already used. "
+            "Nothing was sent; call the tool again to be asked again."
+        )
+    key, code = entry
+    response = (ctx.input_responses or {}).get(APPROVAL_INPUT_KEY)
+    if not isinstance(response, ElicitResult):
+        raise ToolError("write not approved: no approval answer was returned. Nothing was sent.")
+    if response.action != "accept":
+        raise ToolError(f"write not approved ({response.action}): nothing was sent.")
+    typed = str((response.content or {}).get("confirm_code", "")).strip()
+    if typed != code:
+        raise ToolError(
+            "write not approved: the confirmation code did not match. Nothing was sent."
+        )
+    return await _grant_and_run(mgr, key, fn)
+
+
+async def _grant_and_run(
+    mgr: DeviceManager, key: appr.GrantKey, fn: Callable[[], WriteOutcome]
+) -> WriteOutcome:
+    log.warning(
+        "owner approved a first write: %s.%s = %s on %s %s",
+        list(key.path),
+        key.name,
+        key.value,
+        key.model,
+        key.firmware,
+    )
+    mgr.grants.grant(key)
+    try:
+        outcome = await anyio.to_thread.run_sync(fn)
+    finally:
+        mgr.grants.revoke(key)
+    if outcome.sent:
+        outcome = outcome.model_copy(
+            update={"message": outcome.message + " Sent with the owner's approval (one time)."}
+        )
+    return outcome
+
+
+def _register_resources(mcp: MCPServer, mgr: DeviceManager) -> None:
+    @mcp.resource(
+        STATE_URI,
+        name="state",
+        description="The console's full state tree as JSON (secrets redacted).",
+        mime_type="application/json",
+    )
+    def state() -> str:
+        return handlers.state_json(mgr)
+
+    @mcp.resource(
+        CHANNEL_URI_PREFIX + "{name}",
+        name="channel",
+        description=(
+            'One channel strip as JSON. Read it as "channel-N" (or "N"); change '
+            'notifications are published only for the canonical "channel-N" URI.'
+        ),
+        mime_type="application/json",
+    )
+    def channel(name: str) -> str:
+        return handlers.channel_json(mgr, name)
+
+    @mcp.resource(
+        PROTOCOL_URI,
+        name="protocol",
+        description="The discovered layout map for this device and firmware, and the allowlist.",
+        mime_type="application/json",
+    )
+    def protocol() -> str:
+        return handlers.protocol_json(mgr)
+
+
+def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
+    @mcp.prompt(name="podcast-preflight", title="Podcast preflight check")
+    def podcast_preflight(
+        guests: Annotated[
+            str, Field(description="Who is on which mic, e.g. 'host on Mic 1, guest on Mic 2'")
+        ] = "",
+    ) -> str:
+        """Check the console is ready to record: connected, mics unmuted, routing, recorder."""
+        who = f" The session plan: {guests}." if guests else ""
+        return (
+            "Run a pre-recording check on the RØDECaster console." + who + "\n"
+            "1. Call get_status. If connected is false, report the error and stop. Note the "
+            "model and firmware, whether it is a tested version, and whether the tree is "
+            "stale (if so, call resync).\n"
+            "2. Call list_channels. For each strip in use, report muted, cue and processing. "
+            "source_hint labels are unverified: ask the user to confirm which channel is "
+            "which person before changing anything.\n"
+            "3. Call get_routing for the channels in use and flag any bus where a used "
+            "source is muted or disabled (bus labels are unverified hints).\n"
+            "4. Report the recorder's raw record_state (its meaning is not mapped yet).\n"
+            + (
+                "5. The server is read-only: report what should change and tell the user "
+                "to make it on the console.\n"
+                if settings.read_only
+                else "5. Propose, but do not make, any mute/unmute changes. If the user "
+                "agrees, use unmute_channel / mute_channel and report whether it was a dry "
+                f"run (the server is in {'dry-run' if settings.dry_run else 'live'} mode).\n"
+            )
+            + "Finish with a short go / no-go checklist."
+        )
+
+    @mcp.prompt(name="troubleshoot-audio", title="Troubleshoot audio")
+    def troubleshoot_audio(
+        symptom: Annotated[
+            str, Field(description="What is wrong, e.g. 'guest can't hear me in headphones'")
+        ],
+    ) -> str:
+        """Walk through the console state to find why audio is missing or wrong."""
+        return (
+            f"Troubleshoot this RØDECaster problem: {symptom}\n"
+            "Use only read tools first:\n"
+            "1. get_status: is the console connected, which model and firmware, is the "
+            "firmware tested, is the tree fresh?\n"
+            "2. list_channels: is the affected strip muted, cued, bypassed, or unassigned "
+            "(input_source -1)?\n"
+            "3. get_routing for that channel: is its source muted or disabled in the bus "
+            "the listener uses (headphones, USB, Bluetooth)? Labels are unverified hints.\n"
+            "4. If needed, inspect raw nodes with list_properties / get_property.\n"
+            "Explain the most likely cause and the fix. Do not write anything without the "
+            "user's go-ahead; writes are dry-run unless the server says otherwise, and "
+            "physical faders and gain knobs cannot be changed from here."
+        )
+
+
+def build_server(
+    settings: Settings | None = None,
+    *,
+    transport_factory: TransportFactory | None = None,
+    manager: DeviceManager | None = None,
+) -> MCPServer:
+    """Construct the MCP server with tools registered according to ``settings``.
+
+    ``transport_factory`` / ``manager`` are for tests (a MockTransport). The
+    default opens the real console lazily, on the first call that needs it.
+    """
+    settings = Settings.from_env() if settings is None else settings
+    mgr = manager or DeviceManager(
+        dry_run=settings.dry_run,
+        write_tier=settings.write_tier,
+        transport_factory=transport_factory,
+    )
+    if mgr.dry_run != settings.dry_run:
+        raise ValueError("the manager's dry_run must match the settings")
+    bus = InMemorySubscriptionBus()
+
+    @asynccontextmanager
+    async def lifespan(_: MCPServer) -> AsyncIterator[None]:
+        try:
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(_poll_loop, mgr, bus)
+                try:
+                    yield None
+                finally:
+                    tg.cancel_scope.cancel()
+        finally:
+            # Release the exclusive handle even when the host cancels us (review M3.3).
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(mgr.close)
+
+    mcp: MCPServer = MCPServer(
+        SERVER_NAME,
+        version=__version__,
+        instructions=INSTRUCTIONS,
+        lifespan=lifespan,
+        subscriptions=bus,
+    )
+    _register_read_tools(mcp, settings, mgr)
+    if not settings.read_only:
+        _register_mutating_tools(mcp, settings, mgr)
+    _register_resources(mcp, mgr)
+    _register_prompts(mcp, settings)
+    return mcp
+
+
+async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus) -> None:
+    while True:
+        await anyio.sleep(POLL_INTERVAL_S)
+        try:
+            uris = await anyio.to_thread.run_sync(mgr.poll_changes)
+        except Exception:  # keep polling: a crash here would stop subscriptions
+            log.exception("polling the device failed")
+            continue
+        for uri in uris:
+            await bus.publish(ResourceUpdated(uri=uri))
+
+
+def main() -> None:
+    """Console-script entry point: run the server over stdio."""
+    build_server().run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,13 @@
-# STATUS: rodecaster-duo-mcp progress log
+# STATUS: rodecaster-mcp progress log
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
+
+## 2026-11-29: rename to rodecaster-mcp, and registry metadata for 0.1.0
+
+- Redoes private PR #30 on the public repo: distribution and console script `rodecaster-duo-mcp` → `rodecaster-mcp`, import package `rodecaster_duo_mcp` → `rodecaster_mcp`, MCP server name `rodecaster-duo` → `rodecaster`. No behaviour change; the `RCD_*` env flags keep their names. Historical STATUS entries and review docs keep the old names, as written at the time.
+- Version 0.1.0. `server.json` (`io.github.scottdsauer/rodecaster-mcp`, PyPI package, stdio, `RCD_DRY_RUN`/`RCD_READ_ONLY`) validates against the 2025-12-11 registry schema. The README carries the hidden `mcp-name` ownership marker. `tests/test_registry_metadata.py` keeps the versions, marker and description length in line.
+- `docs/RELEASING.md` has the PyPI → registry → directories steps. **Nothing is published yet**: `uv publish` and `mcp-publisher publish` wait for Scott.
+- Local clients need re-registering: `claude mcp remove rodecaster-duo`, then `claude mcp add rodecaster -- uv run --directory ~/Projects/rodecaster-mcp rodecaster-mcp`.
 
 ## 2026-11-29: Duo health-check example (docs/examples/duo-health-check)
 

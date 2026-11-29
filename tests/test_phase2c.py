@@ -10,12 +10,12 @@ from types import TracebackType
 
 import pytest
 
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport import HidTransport, MockTransport, SimulatedDevice
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport import HidTransport, MockTransport, SimulatedDevice
 from tests.test_hid_reader import FakeDevice, FakeHid, wait_for
 from tests.test_phase2b import Clock, HangingDevice
 

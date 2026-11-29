@@ -1,0 +1,42 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.scottdsauer/rodecaster-mcp",
+  "title": "RØDECaster",
+  "description": "Unofficial: read and control RØDECaster Duo / Pro II consoles over USB, writes dry-run by default.",
+  "repository": {
+    "url": "https://github.com/scottdsauer/rodecaster-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/scottdsauer/rodecaster-mcp/tree/main/docs/examples/duo-health-check",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "rodecaster-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "RCD_DRY_RUN",
+          "description": "1 (default): writes are simulated and nothing is sent to the console. 0: real writes, still gated by the allowlist and owner approval.",
+          "format": "string",
+          "default": "1",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "RCD_READ_ONLY",
+          "description": "1: don't register any write tools at all. Default 0.",
+          "format": "string",
+          "default": "0",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

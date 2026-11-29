@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rodecaster_duo_mcp import app_guard, device
-from rodecaster_duo_mcp.transport.base import Transport
+from rodecaster_mcp import app_guard, device
+from rodecaster_mcp.transport.base import Transport
 
 
 def _no_hardware() -> Transport:

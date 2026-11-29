@@ -15,12 +15,12 @@ non-Duo base, not tests of the change. The reported-count tests are new.
 
 from __future__ import annotations
 
-from rodecaster_duo_mcp.domain.channels import BUS_HINTS
-from rodecaster_duo_mcp.model.layout import KNOWN_BUS_COUNTS, discover_layout
-from rodecaster_duo_mcp.model.tree import StateTree
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety.allowlist import find_entry
+from rodecaster_mcp.domain.channels import BUS_HINTS
+from rodecaster_mcp.model.layout import KNOWN_BUS_COUNTS, discover_layout
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety.allowlist import find_entry
 
 PRO2_FIRST_CHANNEL = 20
 PRO2_FIRST_MIX = 76
@@ -98,7 +98,7 @@ def test_routing_on_an_unrecognised_layout_says_so() -> None:
     import pytest
     from mcp.server.mcpserver.exceptions import ToolError
 
-    from rodecaster_duo_mcp import handlers
+    from rodecaster_mcp import handlers
 
     tree = tree_with(buses=12, sources=PRO2_SOURCES, first_mix=PRO2_FIRST_MIX)
     out = handlers._routing(tree, None, None)

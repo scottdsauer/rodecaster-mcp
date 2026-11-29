@@ -6,28 +6,27 @@ import pkgutil
 import subprocess
 import sys
 
-import rodecaster_duo_mcp
+import rodecaster_mcp
 
 
 def _all_modules() -> list[str]:
     return sorted(
-        m.name
-        for m in pkgutil.walk_packages(rodecaster_duo_mcp.__path__, prefix="rodecaster_duo_mcp.")
+        m.name for m in pkgutil.walk_packages(rodecaster_mcp.__path__, prefix="rodecaster_mcp.")
     )
 
 
 def test_every_module_is_covered() -> None:
     mods = _all_modules()
     for expected in (
-        "rodecaster_duo_mcp.transport.hid_transport",
-        "rodecaster_duo_mcp.safety.writer",
-        "rodecaster_duo_mcp.session",
+        "rodecaster_mcp.transport.hid_transport",
+        "rodecaster_mcp.safety.writer",
+        "rodecaster_mcp.session",
     ):
         assert expected in mods
 
 
 def test_import_does_not_load_hid() -> None:
-    imports = ", ".join(["rodecaster_duo_mcp", *_all_modules()])
+    imports = ", ".join(["rodecaster_mcp", *_all_modules()])
     code = f"import sys, {imports}; assert 'hid' not in sys.modules, 'hid was imported'"
     subprocess.run([sys.executable, "-c", code], check=True)
 

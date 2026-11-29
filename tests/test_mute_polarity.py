@@ -11,15 +11,15 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-import rodecaster_duo_mcp
-from rodecaster_duo_mcp import config
-from rodecaster_duo_mcp.domain import mute
-from rodecaster_duo_mcp.model.capabilities import DeviceModel
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import find_entry
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport import MockTransport, SimulatedDevice
+import rodecaster_mcp
+from rodecaster_mcp import config
+from rodecaster_mcp.domain import mute
+from rodecaster_mcp.model.capabilities import DeviceModel
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import find_entry
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 from tests import fixture_data as fx
 
 
@@ -95,7 +95,7 @@ def test_polarity_decision_is_in_one_function() -> None:
 
 
 def test_nothing_else_in_the_package_decides_polarity() -> None:
-    pkg = Path(rodecaster_duo_mcp.__file__).parent
+    pkg = Path(rodecaster_mcp.__file__).parent
     offenders = [
         p.relative_to(pkg).as_posix()
         for p in pkg.rglob("*.py")

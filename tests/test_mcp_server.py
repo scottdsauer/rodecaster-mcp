@@ -15,18 +15,18 @@ import anyio
 import pytest
 from mcp.client import Client
 
-from rodecaster_duo_mcp import handlers
-from rodecaster_duo_mcp.device import DeviceManager
-from rodecaster_duo_mcp.domain import channels as chans
-from rodecaster_duo_mcp.model.capabilities import DeviceModel
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.constants import REPORT_PROPERTY_OUT, SESSION_OPEN_BODY
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import allowlist as allowlist_module
-from rodecaster_duo_mcp.server import Settings, build_server
-from rodecaster_duo_mcp.transport import MockTransport, SimulatedDevice
-from rodecaster_duo_mcp.transport.errors import DeviceBusyError, DeviceNotFoundError
+from rodecaster_mcp import handlers
+from rodecaster_mcp.device import DeviceManager
+from rodecaster_mcp.domain import channels as chans
+from rodecaster_mcp.model.capabilities import DeviceModel
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.constants import REPORT_PROPERTY_OUT, SESSION_OPEN_BODY
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import allowlist as allowlist_module
+from rodecaster_mcp.server import Settings, build_server
+from rodecaster_mcp.transport import MockTransport, SimulatedDevice
+from rodecaster_mcp.transport.errors import DeviceBusyError, DeviceNotFoundError
 from tests import fixture_data as fx
 
 MIC1 = (26,)
@@ -770,7 +770,7 @@ async def test_prompts(rig: Rig) -> None:
 async def test_prompts_and_instructions_are_device_neutral(rig: Rig) -> None:
     # Issue #12: the server serves the Duo and (soon) the Pro II, so the text an
     # assistant reads must not assume a Duo. get_status reports the real model.
-    from rodecaster_duo_mcp import server as server_module
+    from rodecaster_mcp import server as server_module
 
     assert "for RØDECaster consoles" in server_module.INSTRUCTIONS  # not "a Duo console"
     assert "Pro II" in server_module.INSTRUCTIONS
@@ -791,9 +791,9 @@ Naming the Duo in a factual list ("Tested firmware: RØDECaster Duo: 1.7.7") is 
 
 def test_assistant_facing_text_does_not_assume_a_duo() -> None:
     """#20 review: every fixed string an assistant reads, not just the prompts."""
-    from rodecaster_duo_mcp import handlers as handlers_module
-    from rodecaster_duo_mcp import schemas as schemas_module
-    from rodecaster_duo_mcp import server as server_module
+    from rodecaster_mcp import handlers as handlers_module
+    from rodecaster_mcp import schemas as schemas_module
+    from rodecaster_mcp import server as server_module
 
     texts = [server_module.INSTRUCTIONS, handlers_module.UNVERIFIED_NOTE]
     for model in vars(schemas_module).values():
@@ -804,7 +804,7 @@ def test_assistant_facing_text_does_not_assume_a_duo() -> None:
 
 
 def test_instructions_say_other_models_refuse_every_real_write() -> None:
-    from rodecaster_duo_mcp import server as server_module
+    from rodecaster_mcp import server as server_module
 
     assert "only possible on: RØDECaster Duo" in server_module.INSTRUCTIONS
     assert "every real\nwrite is refused, even with approval" in server_module.INSTRUCTIONS
@@ -812,7 +812,7 @@ def test_instructions_say_other_models_refuse_every_real_write() -> None:
 
 
 def test_unavailable_message_does_not_name_a_model() -> None:
-    from rodecaster_duo_mcp.device import _unavailable
+    from rodecaster_mcp.device import _unavailable
 
     msg = _unavailable(DeviceNotFoundError("no RØDECaster HID control interface found"))
     assert "RØDECaster Duo" not in msg and msg.startswith("The RØDECaster console is not available")
@@ -824,7 +824,7 @@ def test_unavailable_message_does_not_name_a_model() -> None:
 def test_handlers_never_expose_the_transport() -> None:
     import inspect
 
-    from rodecaster_duo_mcp import server as server_module
+    from rodecaster_mcp import server as server_module
 
     for mod in (handlers, server_module):
         src = inspect.getsource(mod)

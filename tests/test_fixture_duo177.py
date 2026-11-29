@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from rodecaster_duo_mcp.model import capabilities as caps
-from rodecaster_duo_mcp.model import sanitize as sz
-from rodecaster_duo_mcp.model.layout import discover_layout
-from rodecaster_duo_mcp.model.tree import StateTree
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
+from rodecaster_mcp.model import capabilities as caps
+from rodecaster_mcp.model import sanitize as sz
+from rodecaster_mcp.model.layout import discover_layout
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
 from tests import fixture_data as fx
 
 

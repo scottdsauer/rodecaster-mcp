@@ -7,14 +7,14 @@ from __future__ import annotations
 import pytest
 from mcp.client import Client
 
-from rodecaster_duo_mcp.domain.channels import UnknownChannelError, resolve_channel
-from rodecaster_duo_mcp.model.tree import StateTree
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import writer as writer_module
-from rodecaster_duo_mcp.safety.verify import VerificationResult, verify_write
-from rodecaster_duo_mcp.session import SyncTimeoutError
+from rodecaster_mcp.domain.channels import UnknownChannelError, resolve_channel
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import writer as writer_module
+from rodecaster_mcp.safety.verify import VerificationResult, verify_write
+from rodecaster_mcp.session import SyncTimeoutError
 from tests.test_mcp_server import MIC1, Rig, call, call_error, make_server
 from tests.test_safety import _approve
 
@@ -133,9 +133,9 @@ def test_channel_names_still_resolve(rig: Rig, name: str) -> None:
 def test_verification_error_redacts_when_children_shift() -> None:
     """A Wi-Fi scan result added under NETWORK during verification moves PROXY
     from (14, 15) to (14, 16). The error text must not print its address."""
-    from rodecaster_duo_mcp.safety import SafeWriter, WriteVerificationError
-    from rodecaster_duo_mcp.session import DeviceSession
-    from rodecaster_duo_mcp.transport import MockTransport, SimulatedDevice
+    from rodecaster_mcp.safety import SafeWriter, WriteVerificationError
+    from rodecaster_mcp.session import DeviceSession
+    from rodecaster_mcp.transport import MockTransport, SimulatedDevice
     from tests import fixture_data as fx
 
     dev = SimulatedDevice.from_full_sync_body(fx.duo177_body())

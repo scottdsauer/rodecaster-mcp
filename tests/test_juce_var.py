@@ -9,8 +9,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.errors import DecodeError
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.errors import DecodeError
 from tests.strategies import vars_
 
 # --- compressed int ----------------------------------------------------------

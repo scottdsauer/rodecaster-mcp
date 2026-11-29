@@ -8,7 +8,7 @@ Usage (offline; never touches the device)::
 one full sync. It holds secrets (the Wi-Fi password among them) and must never
 be committed. This script reassembles it, decodes it with our codec, replaces
 every value with a type-preserving neutral value
-(:func:`rodecaster_duo_mcp.model.sanitize.sanitize_structure`), re-encodes the
+(:func:`rodecaster_mcp.model.sanitize.sanitize_structure`), re-encodes the
 tree and writes ``u32le body_len | body`` (one HID message, unchunked).
 It prints the manifest numbers for the result.
 """
@@ -19,11 +19,11 @@ import hashlib
 import sys
 from pathlib import Path
 
-from rodecaster_duo_mcp.model.sanitize import is_sanitized, sanitize_structure
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol.constants import REPORT_SIZE
-from rodecaster_duo_mcp.protocol.valuetree import Node
+from rodecaster_mcp.model.sanitize import is_sanitized, sanitize_structure
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol.constants import REPORT_SIZE
+from rodecaster_mcp.protocol.valuetree import Node
 
 
 def _size(node: Node) -> tuple[int, int]:

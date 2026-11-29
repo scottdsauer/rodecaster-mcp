@@ -8,10 +8,10 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.errors import DecodeError
-from rodecaster_duo_mcp.protocol.valuetree import Node, decode_node, encode_node
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.errors import DecodeError
+from rodecaster_mcp.protocol.valuetree import Node, decode_node, encode_node
 from tests.strategies import names, nodes, paths, vars_
 
 

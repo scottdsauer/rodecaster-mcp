@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import pytest
 
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.errors import DecodeError
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import SafeWriter, WriteRefusedError
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport import MockTransport, SimulatedDevice
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.errors import DecodeError
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import SafeWriter, WriteRefusedError
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 
 
 def _root() -> Node:

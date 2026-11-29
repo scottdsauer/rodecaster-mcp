@@ -8,7 +8,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from rodecaster_duo_mcp.protocol import tcp_frame
+from rodecaster_mcp.protocol import tcp_frame
 
 FIXTURE_DIR = Path(__file__).resolve().parent.parent / "fixtures/third_party/yeradon/duo-fw1.7.4"
 FRAME_PATH = FIXTURE_DIR / "full-sync.frame"

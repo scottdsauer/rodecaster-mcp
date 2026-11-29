@@ -7,8 +7,8 @@ import json
 import pytest
 from mcp.client import Client
 
-from rodecaster_duo_mcp import __version__
-from rodecaster_duo_mcp.server import SERVER_NAME, Settings, build_server
+from rodecaster_mcp import __version__
+from rodecaster_mcp.server import SERVER_NAME, Settings, build_server
 
 
 async def _call_server_info(settings: Settings) -> tuple[list[str], dict[str, object]]:
@@ -48,7 +48,7 @@ async def test_read_only_flag_reported() -> None:
 
 
 def test_server_name() -> None:
-    assert build_server(Settings()).name == "rodecaster-duo"
+    assert build_server(Settings()).name == "rodecaster"
 
 
 def test_settings_defaults_from_empty_env() -> None:
@@ -84,4 +84,4 @@ def test_settings_rejects_bad_write_tier(raw: str) -> None:
 
 
 def test_version() -> None:
-    assert __version__ == "0.0.1"
+    assert __version__ == "0.1.0"

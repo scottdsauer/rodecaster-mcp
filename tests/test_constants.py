@@ -5,7 +5,7 @@ from __future__ import annotations
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rodecaster_duo_mcp.protocol import constants as c
+from rodecaster_mcp.protocol import constants as c
 
 
 def test_device_matching_constants() -> None:

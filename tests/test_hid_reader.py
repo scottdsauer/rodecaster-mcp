@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.transport import HidTransport, TransportClosedError, TransportError
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.transport import HidTransport, TransportClosedError, TransportError
 
 INFO = {
     "path": b"/dev/fake",

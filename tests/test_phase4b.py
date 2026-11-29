@@ -14,18 +14,18 @@ import anyio
 import pytest
 from mcp.client import Client
 
-from rodecaster_duo_mcp import config, handlers
-from rodecaster_duo_mcp.device import DeviceManager
-from rodecaster_duo_mcp.model.diff import Difference, DiffKind
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.constants import SESSION_OPEN_BODY
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import allowlist as allowlist_module
-from rodecaster_duo_mcp.safety.gate import WriteRefusedError
-from rodecaster_duo_mcp.server import Settings
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport.errors import TransportClosedError
+from rodecaster_mcp import config, handlers
+from rodecaster_mcp.device import DeviceManager
+from rodecaster_mcp.model.diff import Difference, DiffKind
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.constants import SESSION_OPEN_BODY
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import allowlist as allowlist_module
+from rodecaster_mcp.safety.gate import WriteRefusedError
+from rodecaster_mcp.server import Settings
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport.errors import TransportClosedError
 from tests.test_mcp_server import (
     Rig,
     _verified_allowlist,
@@ -267,8 +267,8 @@ def test_reconnects_reuse_one_transport(rig: Rig) -> None:
 
 
 def test_busy_message_names_both_holders() -> None:
-    from rodecaster_duo_mcp.device import _unavailable
-    from rodecaster_duo_mcp.transport.errors import DeviceBusyError, TransportError
+    from rodecaster_mcp.device import _unavailable
+    from rodecaster_mcp.transport.errors import DeviceBusyError, TransportError
 
     msg = _unavailable(DeviceBusyError("could not open it"))
     assert "release_device" in msg

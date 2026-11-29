@@ -1,4 +1,4 @@
-# CLAUDE.md: rodecaster-duo-mcp
+# CLAUDE.md: rodecaster-mcp
 
 Unofficial, open-source MCP server for the **RØDECaster Duo** and **RØDECaster
 Pro II** podcast consoles.
@@ -94,7 +94,7 @@ Practical consequences:
 ## Layout
 
 ```
-src/rodecaster_duo_mcp/
+src/rodecaster_mcp/
   server.py      MCP server (mcp 2.x MCPServer, formerly FastMCP), stdio
   device.py      DeviceManager: one lazy, long-lived session + its SafeWriter
   handlers.py    tool/resource logic; schemas.py: pydantic outputs
@@ -114,12 +114,12 @@ skipped when `RCD_READ_ONLY` is set.
 
 ```sh
 uv sync                       # Python 3.12 (.python-version) + deps
-uv run pytest                 # tests (add --cov=rodecaster_duo_mcp for coverage)
+uv run pytest                 # tests (add --cov=rodecaster_mcp for coverage)
 uv run ruff check             # lint
 uv run ruff format --check    # format check (uv run ruff format to fix)
 uv run mypy src               # strict type check
-uv run rodecaster-duo-mcp     # run the server over stdio
-npx @modelcontextprotocol/inspector uv run rodecaster-duo-mcp   # manual testing
+uv run rodecaster-mcp     # run the server over stdio
+npx @modelcontextprotocol/inspector uv run rodecaster-mcp   # manual testing
 ```
 
 Env flags: `RCD_DRY_RUN` (default on), `RCD_READ_ONLY` (default off).
@@ -152,7 +152,7 @@ chat history and scratchpads stay on each person's machine. So:
 ## Git
 
 - Work on feature branches (`scott/…`, `yash/…`); `main` must stay green in CI (ubuntu + macOS).
-- The GitHub repo `scottdsauer/rodecaster-mcp` is **public** (since 2026-11-28), started fresh from the private development repo, now `rodecaster-mcp-private` and archived, so no earlier history is published (#17). Issue numbers carry over: #1–#66 match the private tracker, and closed ones are placeholders. The package rename is PR #30.
+- The GitHub repo `scottdsauer/rodecaster-mcp` is **public** (since 2026-11-28), started fresh from the private development repo, now `rodecaster-mcp-private` and archived, so no earlier history is published (#17). Issue numbers carry over: #1–#66 match the private tracker, and closed ones are placeholders. The package, command and MCP server were renamed to `rodecaster-mcp` / `rodecaster_mcp` / `rodecaster` on 2026-11-29 (redoing private PR #30).
 - **Every commit made with Claude ends with a Co-Authored-By trailer** naming the
   Claude model that helped, for example:
 
