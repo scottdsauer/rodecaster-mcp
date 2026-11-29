@@ -32,7 +32,6 @@ from rodecaster_mcp.domain.mute import mute_polarity_verified
 from rodecaster_mcp.model.capabilities import (
     TESTED_FIRMWARE,
     DeviceIdentity,
-    DeviceModel,
     detect_model,
     firmware_tested,
     identity_label,
@@ -42,7 +41,16 @@ from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import hid_framing as hf
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
-from rodecaster_mcp.safety.gate import ApprovedWrite, WriteGate, WriteRefusedError, WriteRequest
+from rodecaster_mcp.safety.gate import (
+    REAL_WRITE_MODELS as REAL_WRITE_MODELS,
+)
+from rodecaster_mcp.safety.gate import (
+    ApprovedWrite,
+    WriteGate,
+    WriteRefusedError,
+    WriteRequest,
+    clear_for_send,
+)
 from rodecaster_mcp.safety.verify import VOLATILE, VerificationResult, verify_write
 from rodecaster_mcp.transport.errors import TransportError
 
@@ -158,11 +166,6 @@ PARTIAL_INBOUND_PUMPS: Final[int] = 10
 """How many short pumps a write waits for a partial inbound message to finish
 before the gate refuses it with ``partial_inbound`` (review H-1 follow-up)."""
 
-REAL_WRITE_MODELS: Final[frozenset[DeviceModel]] = frozenset({DeviceModel.DUO})
-"""Models that may receive real (non-dry-run) writes at all. The Pro II joins
-only after its discovery (PLAN.md Phase 1b: P-H1, fixture, P-H3) and a PR
-both owners approve. Until then a Pro II write is refused even if approved."""
-
 
 class SafeWriter:
     def __init__(
@@ -253,7 +256,7 @@ class SafeWriter:
 
         before = tree.root.copy()
         log.warning("WRITE %s", approved)
-        self.session.send_approved(approved, self.gate)
+        self.session.send_approved(clear_for_send(approved, self.gate))
         try:
             after = self.session.resync()
         except TransportError as exc:

@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: send_approved enforces its own checks; sends need a single-use clearance (#51)
+
+- `DeviceSession.send_approved`, the only method that writes property frames, accepted any gate-issued `ApprovedWrite`, including one from a DRY-RUN write or an `ApprovalRequiredError`, and re-checked it with a caller-supplied gate. `DeviceSession.dry_run` was never read.
+- Now `send_approved(clearance)` takes a `SendClearance` (`safety/gate.py`), issued by `clear_for_send()`, which only `SafeWriter` calls, after its dry-run, model and owner-approval checks. A source-scan test pins that caller. The clearance carries the writer's gate, so the re-check runs at the writer's tier. It's single-use and can't be constructed, copied or pickled.
+- `send_approved` also refuses on its own when the session is dry-run (`[dry_run]`) or the model isn't in `REAL_WRITE_MODELS` (`[model]`). So real sends need **both** switches off: the writer's and the session's. `REAL_WRITE_MODELS` moved to `safety/gate.py`, and `writer.py` re-exports it.
+- Tests: `tests/test_send_clearance.py` (10). Tests that do real writes now build their session with `dry_run=False`. **Safety change: needs both Scott and Yash.**
+
 ## 2026-11-29: subscribers hear about changes made while released or after a reconnect (#52)
 
 - `_ensure` used to reset the subscription baseline on every (re)connect, so a change made while the console was released (for example Mic 1 muted in the RØDE app), or while the session was dead (#34), was never published. Resource subscribers kept showing the old state.

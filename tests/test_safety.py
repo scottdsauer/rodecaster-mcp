@@ -301,7 +301,7 @@ def make_writer(**kw: object) -> tuple[SafeWriter, MockTransport, SimulatedDevic
     dev = SimulatedDevice.from_full_sync_body(fx.full_sync_body())
     dev.root.children[28].properties["channelInputSource"] = jv.VInt(0)
     t = MockTransport(dev)
-    session = DeviceSession(t, sync_timeout_s=1.0)
+    session = DeviceSession(t, sync_timeout_s=1.0, dry_run=False)
     session.open()
     return SafeWriter(session, **kw), t, dev  # type: ignore[arg-type]
 

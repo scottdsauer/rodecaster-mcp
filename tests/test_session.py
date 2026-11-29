@@ -10,7 +10,7 @@ from rodecaster_mcp.protocol import hid_framing as hf
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.errors import UnsafeFrameError
 from rodecaster_mcp.protocol.valuetree import Node
-from rodecaster_mcp.safety.gate import WriteGate, WriteRequest
+from rodecaster_mcp.safety.gate import WriteGate, WriteRequest, clear_for_send
 from rodecaster_mcp.session import DeviceSession, SessionNotReadyError, SyncTimeoutError
 from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 from tests import fixture_data as fx
@@ -91,14 +91,17 @@ def test_send_approved_requires_a_gate_approval() -> None:
         [Node("CHANNEL", {"channelInputSource": jv.VInt(0), "hpfOn": jv.VBool(False)})],
     )
     dev = SimulatedDevice(root)
-    s = DeviceSession(MockTransport(dev), sync_timeout_s=0.2)
+    root.children.insert(0, Node("SYSTEM", {"boardType": jv.VInt(1)}))  # a Duo (#51)
+    s = DeviceSession(MockTransport(dev), sync_timeout_s=0.2, dry_run=False)
     tree = s.open()
     gate = WriteGate()
-    ok = gate.check(tree, WriteRequest((0,), "hpfOn", jv.VBool(True)))
-    s.send_approved(ok, gate)
-    assert dev.received[-1] == ch.PropertyChanged((0,), "hpfOn", jv.VBool(True))
-    with pytest.raises(UnsafeFrameError, match="gate-approved"):
-        s.send_approved(ch.ChildRemoved((), 0), gate)  # type: ignore[arg-type]
+    ok = gate.check(tree, WriteRequest((1,), "hpfOn", jv.VBool(True)))
+    s.send_approved(clear_for_send(ok, gate))
+    assert dev.received[-1] == ch.PropertyChanged((1,), "hpfOn", jv.VBool(True))
+    with pytest.raises(UnsafeFrameError, match="cleared by SafeWriter"):
+        s.send_approved(ch.ChildRemoved((), 0))  # type: ignore[arg-type]
+    with pytest.raises(UnsafeFrameError, match="cleared by SafeWriter"):
+        s.send_approved(ok)  # type: ignore[arg-type]
 
 
 def test_tree_required_before_use() -> None:

@@ -36,6 +36,7 @@ from rodecaster_mcp.safety import (
     find_entry,
 )
 from rodecaster_mcp.safety import allowlist as allowlist_module
+from rodecaster_mcp.safety.gate import clear_for_send
 from rodecaster_mcp.session import DeviceSession
 from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 from tests import fixture_data as fx
@@ -71,9 +72,10 @@ def setup(
 ) -> tuple[SafeWriter, MockTransport, SimulatedDevice]:
     dev = SimulatedDevice(node or root())
     t = MockTransport(dev)
-    s = DeviceSession(t, sync_timeout_s=0.5)
-    s.open()
     writer_kw.setdefault("dry_run", False)
+    # The session's own dry-run switch must be off too for real sends (#51).
+    s = DeviceSession(t, sync_timeout_s=0.5, dry_run=bool(writer_kw["dry_run"]))
+    s.open()
     return SafeWriter(s, **writer_kw), t, dev  # type: ignore[arg-type]
 
 
@@ -106,7 +108,7 @@ def test_send_approved_reruns_the_gate() -> None:
     ok = w.gate.check(tree, WriteRequest(STRIP, "channelOutputMute", jv.VBool(True)))
     tree.root.children[3].properties["channelInputSource"] = jv.VInt(-1)  # silent change
     with pytest.raises(WriteRefusedError):
-        w.session.send_approved(ok, w.gate)
+        w.session.send_approved(clear_for_send(ok, w.gate))
     assert dev.received == []
 
 
@@ -290,7 +292,7 @@ def test_every_delta_bumps_generation_and_invalidates_approvals() -> None:
     w.session.pump()
     assert tree.generation == gen + 1
     with pytest.raises(WriteRefusedError) as info:
-        w.session.send_approved(ok, w.gate)
+        w.session.send_approved(clear_for_send(ok, w.gate))
     assert info.value.code == "stale_generation"
     assert dev.received == []
 

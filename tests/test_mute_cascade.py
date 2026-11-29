@@ -131,7 +131,7 @@ def _writer(
     for (index,), (name, value) in (preset or {}).items():
         dev.root.children[index].properties[name] = jv.VBool(value)
     dev.side_effect = _replayer(events)
-    session = DeviceSession(MockTransport(dev), sync_timeout_s=1.0)
+    session = DeviceSession(MockTransport(dev), sync_timeout_s=1.0, dry_run=False)
     session.open()
     return SafeWriter(session, dry_run=False, approval=lambda _a, _i: True), dev
 

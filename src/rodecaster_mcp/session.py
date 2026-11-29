@@ -41,11 +41,12 @@ from types import TracebackType
 
 from rodecaster_mcp.config import dry_run_from_env, removed_flags_set
 from rodecaster_mcp.domain import mute
+from rodecaster_mcp.model.capabilities import detect_model
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import hid_framing as hf
 from rodecaster_mcp.protocol.errors import DecodeError, UnsafeFrameError
-from rodecaster_mcp.safety.gate import ApprovedWrite, WriteGate
+from rodecaster_mcp.safety.gate import REAL_WRITE_MODELS, SendClearance, WriteRefusedError
 from rodecaster_mcp.transport.base import Transport
 from rodecaster_mcp.transport.errors import TransportClosedError, TransportError
 
@@ -278,20 +279,41 @@ class DeviceSession:
 
     # --- outbound (safety layer only) -----------------------------------------------
 
-    def send_approved(self, approved: ApprovedWrite, gate: WriteGate) -> None:
-        """Re-run the gate on the current tree, then send the propertyChanged frame.
+    def send_approved(self, clearance: SendClearance) -> None:
+        """Re-check a cleared write on the current tree, then send its frame.
 
-        Only ``safety.SafeWriter`` calls this, holding :attr:`lock`. The re-check
-        pins the approval's generation, so any change since the first check
-        (even a property delta) refuses the send (review M-1, M-6).
+        Only ``safety.SafeWriter`` calls this, holding :attr:`lock`, with a
+        clearance it issued after its own dry-run, model and owner-approval
+        checks (#51). This method still enforces, on its own:
+
+        * the clearance is real and unused (an ApprovedWrite alone is refused);
+        * this session is not dry-run (a second, independent switch);
+        * the device model may receive real writes (``REAL_WRITE_MODELS``);
+        * the gate re-check, with the **writer's** gate from the clearance,
+          pinned to the approval's generation, so any change since the first
+          check (even a property delta) refuses the send (review M-1, M-6).
         """
-        if not isinstance(approved, ApprovedWrite):
-            raise UnsafeFrameError("only gate-approved propertyChanged writes are sent")
+        if not isinstance(clearance, SendClearance):
+            raise UnsafeFrameError(
+                "only writes cleared by SafeWriter are sent (got "
+                f"{type(clearance).__name__}; an ApprovedWrite alone is not enough)"
+            )
         with self.lock:
             self._check_alive()
+            if self.dry_run:
+                raise WriteRefusedError(
+                    "dry_run", "this device session is dry-run; nothing is sent (#51)"
+                )
             tree = self.require_tree()
+            ident = detect_model(tree.root)
+            if ident.model not in REAL_WRITE_MODELS:
+                raise WriteRefusedError(
+                    "model", f"real writes are not allowed on {ident.model.value} (#51)"
+                )
+            clearance.spend()
+            approved = clearance.approved
             request = dataclasses.replace(approved.request, generation=approved.generation)
-            fresh = gate.check(tree, request, partial_inbound=self.partial_inbound)
+            fresh = clearance.gate.check(tree, request, partial_inbound=self.partial_inbound)
             if fresh.entry != approved.entry:
                 raise UnsafeFrameError("approval no longer matches the allowlist entry")
             r = fresh.request
