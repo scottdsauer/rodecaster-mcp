@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: an intact full sync is no longer discarded after a timed-out partial (#64)
+
+- `DeviceSession._handle` took the integrity baseline for a new message only when nothing was in progress. When a stale partial was still pending, `push()` abandoned it and started the new message from the same report, and that drop was blamed on the new message. So an intact full sync, the one `resync()` waits for, was discarded and resync timed out (about 10 s in the server, then a reconnect).
+- Fix: when `push()` abandons a partial **because it timed out** (new `Reassembler.timed_out_on_push`), the baseline is taken again after the drop. A head-lookalike abandon keeps the old behaviour (the recovered frame is discarded), because it can be a false positive whose "message" is really the old message's tail (#66). A drop *inside* a message is still caught (`test_full_sync_spanning_a_drop_is_not_trusted` unchanged).
+- Test: `test_resync_after_a_timed_out_partial_keeps_the_full_sync` for single- and multi-report full syncs. It raised `SyncTimeoutError` before the fix. Not in `safety/`; one reviewer.
+
 ## 2026-11-29: checkup console-state rules, first set (#26)
 
 - `checkup/console_rules.py`, registered through the new `checkup/catalog.py`:

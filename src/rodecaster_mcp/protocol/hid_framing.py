@@ -194,6 +194,9 @@ class Reassembler:
         self.desyncs = 0
         self.integrity_errors = 0
         self.ignored = 0
+        self.timed_out_on_push = False
+        """Whether the last :meth:`push` abandoned a partial because it had timed
+        out (the drop happened before this report, which starts a new message)."""
 
     @property
     def in_progress(self) -> bool:
@@ -221,6 +224,7 @@ class Reassembler:
 
     def push(self, report: bytes, *, at: float | None = None) -> list[Inbound]:
         """Feed one report. ``at`` is its arrival time (review N-4); default: now."""
+        self.timed_out_on_push = False
         if not report:
             self.ignored += 1
             return []
@@ -239,6 +243,7 @@ class Reassembler:
         arrived = at if at is not None else (self._clock() if self._clock is not None else 0.0)
         if self._pieces and self._clock is not None and arrived - self._last > self._timeout:
             self._abandon()  # this continuation arrived too long after the last one
+            self.timed_out_on_push = True
         self._last = arrived
         piece = bytes(report[1:]) + bytes(REPORT_SIZE - len(report))
         if self._pieces and _looks_like_head(piece):

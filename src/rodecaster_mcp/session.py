@@ -189,7 +189,8 @@ class DeviceSession:
     def _handle(self, report: bytes, at: float) -> tuple[int, bool]:
         """Process one report; return (frames applied, saw a full sync)."""
         self._check_integrity()
-        if not self._reassembler.in_progress:
+        continuing = self._reassembler.in_progress
+        if not continuing:
             self._head_integrity = self._integrity_total()
         try:
             items = self._reassembler.push(report, at=at)
@@ -197,6 +198,14 @@ class DeviceSession:
             self.decode_errors += 1
             log.warning("dropping bad input report: %s", exc)
             items = []
+        if continuing and self._reassembler.timed_out_on_push:
+            # push() dropped a timed-out partial and started a new message from
+            # this report. That drop happened before the new message began, so it
+            # must not count against it (#64): re-baseline here, after the drop.
+            # Only for a timeout: a head-lookalike abandon (#66) can be a false
+            # positive whose "message" is really the old message's tail, so that
+            # case keeps discarding it.
+            self._head_integrity = self._integrity_total()
         applied, synced = 0, False
         for item in items:
             if isinstance(item, hf.Ack):
