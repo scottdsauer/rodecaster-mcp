@@ -242,3 +242,30 @@ def test_resync_after_a_timed_out_partial_keeps_the_full_sync(multi_report: bool
     assert s.discarded_messages == 0
     assert not tree.stale
     assert not s.partial_inbound
+
+
+def test_head_lookalike_recovery_is_still_discarded_by_the_session() -> None:
+    """#64 re-baselines only after a *timeout* abandon. A head-lookalike abandon
+    can be a false positive (#66) whose 'message' is really the old message's
+    tail, so the session keeps discarding it: the tree is not changed by it."""
+    s, t = _open()
+    head, _lost = _two_report_delta()
+    t.queue_report(head)
+    t.queue_message(ch.encode_change(ch.ChildRemoved((), 0)))
+    s.pump()
+    tree = s.require_tree()
+    assert tree.stale
+    assert s.discarded_messages == 1
+    assert len(tree.root.children) == 5  # ChildRemoved was not applied
+
+
+def test_timed_out_on_push_resets_on_every_push() -> None:
+    clock = Clock()
+    r = hf.Reassembler(clock=clock, timeout_s=0.5)
+    head, _ = _two_report_delta()
+    r.push(head)
+    clock.now = 2.0
+    r.push(head)
+    assert r.timed_out_on_push
+    r.push(b"")
+    assert not r.timed_out_on_push
