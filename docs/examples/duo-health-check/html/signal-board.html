@@ -1,0 +1,383 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Duo Signal Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Kalam:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one chalkboard in an aluminum whiteboard frame, signal flowing left to right; a marker tray and sticky-note key sit below. Single deliberate dark look. */
+:root {
+  --room: #161a19;
+  --slate: #24302c;
+  --slate-2: #1d2724;
+  --chalk: #eef0e6;
+  --chalk-dim: #a7b2aa;
+  --red: #ff6f61;
+  --orange: #ffb44d;
+  --blue: #86c8ff;
+  --green: #8fe0a3;
+  --sticky: #ffe27a;
+  --sticky-ink: #2a2618;
+  --frame-1: #d9dde0;
+  --frame-2: #8d959b;
+  --marker: "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;
+  --hand: "Kalam", "Bradley Hand", "Segoe Print", cursive;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--room); color: var(--chalk); font-family: var(--hand); font-size: 17px; line-height: 1.5; }
+.wrap { max-width: 1480px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; display: grid; gap: 22px; }
+a { color: var(--blue); }
+a:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+.head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+h1 { font-family: var(--marker); font-weight: 400; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+h1 span { color: var(--orange); }
+.sub { margin: 6px 0 0; color: var(--chalk-dim); max-width: 62ch; }
+.stamp { font-family: var(--mono); font-size: .75rem; color: var(--chalk-dim); border: 1px dashed var(--chalk-dim); padding: 6px 10px; border-radius: 3px; transform: rotate(-1.5deg); }
+
+/* Board + frame */
+.frame { border-radius: 10px; padding: 12px; background: linear-gradient(145deg, var(--frame-1), var(--frame-2) 45%, var(--frame-1) 70%, var(--frame-2)); box-shadow: 0 18px 40px #0008; }
+.board { border-radius: 4px; overflow-x: auto; background:
+    radial-gradient(ellipse 40% 30% at 22% 30%, #ffffff0d, transparent 70%),
+    radial-gradient(ellipse 35% 25% at 70% 75%, #ffffff0a, transparent 70%),
+    radial-gradient(ellipse 25% 18% at 85% 18%, #ffffff08, transparent 70%),
+    linear-gradient(180deg, var(--slate), var(--slate-2)); }
+.board svg { display: block; width: 100%; min-width: 1120px; height: auto; }
+.tray { height: 16px; margin: 10px 6% 0; border-radius: 0 0 8px 8px; background: linear-gradient(180deg, var(--frame-2), var(--frame-1)); position: relative; }
+.tray i { position: absolute; top: -9px; height: 11px; width: 74px; border-radius: 6px; }
+.tray i::after { content: ""; position: absolute; right: -10px; top: 2px; width: 12px; height: 7px; border-radius: 0 4px 4px 0; background: inherit; filter: brightness(.7); }
+.tray .m1 { left: 8%; background: var(--red); } .tray .m2 { left: 18%; background: var(--blue); }
+.tray .m3 { left: 28%; background: var(--green); } .tray .m4 { left: 38%; background: var(--orange); }
+.tray .ch { left: 62%; width: 46px; height: 9px; background: var(--chalk); border-radius: 2px; top: -7px; }
+.tray .ch::after { display: none; }
+
+/* SVG text roles */
+.t-col { font-family: var(--marker); font-size: 19px; fill: var(--chalk-dim); letter-spacing: .04em; }
+.t-box { font-family: var(--hand); font-weight: 700; font-size: 17px; fill: var(--chalk); }
+.t-sm { font-family: var(--hand); font-size: 14.5px; fill: var(--chalk-dim); }
+.t-val { font-family: var(--mono); font-size: 12.5px; fill: var(--chalk); }
+.t-dim { font-family: var(--mono); font-size: 11.5px; fill: var(--chalk-dim); }
+.t-red { font-family: var(--hand); font-weight: 700; font-size: 15px; fill: var(--red); }
+.t-org { font-family: var(--hand); font-weight: 700; font-size: 16px; fill: var(--orange); }
+.t-grn { font-family: var(--hand); font-weight: 700; font-size: 16px; fill: var(--green); }
+.t-grn-sm { font-family: var(--mono); font-size: 11.5px; fill: var(--green); }
+.t-blu { font-family: var(--mono); font-size: 12px; fill: var(--blue); }
+.t-num { font-family: var(--marker); font-size: 14px; fill: var(--slate); }
+
+/* Sticky notes */
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.note { background: var(--sticky); color: var(--sticky-ink); padding: 14px 16px 16px; border-radius: 2px; box-shadow: 0 8px 16px #0007; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.note:nth-child(odd) { transform: rotate(-1.2deg); } .note:nth-child(even) { transform: rotate(1deg); }
+.note b { font-family: var(--marker); font-weight: 400; font-size: 1.05rem; display: flex; gap: 8px; align-items: center; }
+.note .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fff; font-size: .85rem; flex: none; }
+.note p { margin: 0; font-size: .95rem; line-height: 1.35; }
+.note .fix { font-family: var(--mono); font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 26px; color: var(--chalk-dim); font-size: .95rem; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend i { display: inline-block; width: 30px; height: 0; border-top: 3px solid; }
+.lg-chalk { border-color: var(--chalk) !important; } .lg-org { border-color: var(--orange) !important; border-top-style: dashed !important; }
+.lg-red { border-color: var(--red) !important; } .lg-grn { border-color: var(--green) !important; } .lg-blu { border-color: var(--blue) !important; }
+h2 { font-family: var(--marker); font-weight: 400; font-size: 1.6rem; margin: 8px 0 0; }
+footer { color: var(--chalk-dim); font-size: .9rem; border-top: 1px dashed #ffffff26; padding-top: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .draw { stroke-dasharray: 1400; stroke-dashoffset: 0; animation: draw 1.6s ease-out both; }
+  @keyframes draw { from { stroke-dashoffset: 1400; } to { stroke-dashoffset: 0; } }
+}
+</style>
+
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>RØDECaster Duo <span>signal board</span></h1>
+      <p class="sub">The console as an AI assistant actually found it on 29 Nov 2026, read live over USB through the open-source rodecaster-mcp server. Every level and setting on this board came from the device. No settings were changed.</p>
+    </div>
+    <div class="stamp">firmware 1.7.7 · show "Scott" · 26 reads · 0 writes</div>
+  </div>
+
+  <div class="frame">
+    <div class="board">
+      <svg viewBox="0 0 1400 990" role="img" aria-label="Signal flow of the RØDECaster Duo: five inputs feed nine channel strips with their fader positions and processing state, which sum into the master bus and out to thirteen output buses. Red markers flag six findings; an orange loop shows the USB chat return to callers; a green lane shows how the MCP server read the console.">
+        <defs>
+          <filter id="chalk" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 1.35" result="mask"/>
+            <feComposite in="SourceGraphic" in2="mask" operator="in" result="t"/>
+            <feDisplacementMap in="t" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+          <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="2" seed="4" result="w"/>
+            <feDisplacementMap in="SourceGraphic" in2="w" scale="3.5" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+          <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#eef0e6"/></marker>
+          <marker id="ah-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffb44d"/></marker>
+          <marker id="ah-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8fe0a3"/></marker>
+          <marker id="ah-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff6f61"/></marker>
+        </defs>
+
+        <!-- Column headers -->
+        <text class="t-col" x="40" y="44">INPUTS</text>
+        <text class="t-col" x="380" y="44">CHANNEL STRIPS · fader /127</text>
+        <text class="t-col" x="960" y="44">MASTER</text>
+        <text class="t-col" x="1200" y="44">OUTPUT BUSES</text>
+
+        <!-- ===== Chalk shapes ===== -->
+        <g filter="url(#chalk)" fill="none" stroke="#eef0e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <g filter="url(#wobble)">
+            <!-- inputs -->
+            <rect x="40" y="70" width="220" height="82" rx="6"/>
+            <rect x="40" y="170" width="220" height="80" rx="6"/>
+            <rect x="40" y="270" width="220" height="150" rx="6"/>
+            <rect x="40" y="440" width="220" height="80" rx="6"/>
+            <rect x="40" y="540" width="220" height="80" rx="6"/>
+            <!-- strips -->
+            <rect x="380" y="72" width="480" height="50" rx="4"/>
+            <rect x="380" y="134" width="480" height="50" rx="4"/>
+            <rect x="380" y="196" width="480" height="50" rx="4"/>
+            <rect x="380" y="258" width="480" height="50" rx="4"/>
+            <rect x="380" y="320" width="480" height="50" rx="4"/>
+            <rect x="380" y="382" width="480" height="50" rx="4" stroke="#a7b2aa" stroke-dasharray="6 7"/>
+            <rect x="380" y="444" width="480" height="50" rx="4"/>
+            <rect x="380" y="506" width="480" height="50" rx="4" stroke="#a7b2aa" stroke-dasharray="6 7"/>
+            <rect x="380" y="568" width="480" height="50" rx="4" stroke="#a7b2aa" stroke-dasharray="6 7"/>
+            <!-- master -->
+            <rect x="960" y="255" width="180" height="180" rx="8" stroke-width="3"/>
+            <!-- outputs -->
+            <rect x="1200" y="60" width="178" height="30" rx="4"/>
+            <rect x="1200" y="100" width="178" height="30" rx="4"/>
+            <rect x="1200" y="140" width="178" height="30" rx="4"/>
+            <rect x="1200" y="180" width="178" height="30" rx="4"/>
+            <rect x="1200" y="220" width="178" height="30" rx="4"/>
+            <rect x="1200" y="260" width="178" height="30" rx="4"/>
+            <rect x="1200" y="300" width="178" height="30" rx="4"/>
+            <rect x="1200" y="340" width="178" height="30" rx="4"/>
+            <rect x="1200" y="380" width="178" height="30" rx="4" stroke="#ffb44d"/>
+            <rect x="1200" y="420" width="178" height="30" rx="4"/>
+            <rect x="1200" y="460" width="178" height="30" rx="4"/>
+            <rect x="1200" y="500" width="178" height="30" rx="4"/>
+            <rect x="1200" y="540" width="178" height="30" rx="4"/>
+            <!-- CH1 chain -->
+            <rect x="380" y="680" width="70" height="64" rx="4"/>
+            <rect x="462" y="680" width="70" height="64" rx="4"/>
+            <rect x="544" y="680" width="70" height="64" rx="4"/>
+            <rect x="626" y="680" width="70" height="64" rx="4"/>
+            <rect x="708" y="680" width="70" height="64" rx="4"/>
+            <rect x="790" y="680" width="70" height="64" rx="4"/>
+          </g>
+
+          <!-- fader tracks -->
+          <g stroke="#a7b2aa" stroke-width="5" opacity=".45">
+            <line x1="580" y1="97" x2="730" y2="97"/><line x1="580" y1="159" x2="730" y2="159"/>
+            <line x1="580" y1="221" x2="730" y2="221"/><line x1="580" y1="283" x2="730" y2="283"/>
+            <line x1="580" y1="345" x2="730" y2="345"/><line x1="580" y1="469" x2="730" y2="469"/>
+          </g>
+          <!-- fader fills (level/127 × 150) -->
+          <g stroke="#86c8ff" stroke-width="7">
+            <line x1="580" y1="97" x2="673.3" y2="97"/>
+            <line x1="580" y1="221" x2="623.7" y2="221"/>
+            <line x1="580" y1="283" x2="627.2" y2="283"/>
+            <line x1="580" y1="469" x2="600.1" y2="469"/>
+          </g>
+          <!-- fader caps -->
+          <g stroke="#eef0e6" stroke-width="3">
+            <line x1="673.3" y1="87" x2="673.3" y2="107"/><line x1="623.7" y1="211" x2="623.7" y2="231"/>
+            <line x1="627.2" y1="273" x2="627.2" y2="293"/><line x1="580" y1="335" x2="580" y2="355"/>
+            <line x1="600.1" y1="459" x2="600.1" y2="479"/>
+          </g>
+
+          <!-- input → strip connections -->
+          <path class="draw" d="M260 111 C 320 111, 320 97, 376 97" marker-end="url(#ah)"/>
+          <path class="draw" d="M260 355 C 320 355, 320 283, 376 283" marker-end="url(#ah)"/>
+          <path class="draw" d="M260 390 C 325 390, 315 345, 376 345" marker-end="url(#ah)"/>
+          <path class="draw" d="M260 480 C 320 480, 320 469, 376 469" marker-end="url(#ah)"/>
+          <path class="draw" d="M260 580 C 345 580, 300 221, 376 221" marker-end="url(#ah)"/>
+          <path d="M260 210 C 320 210, 320 159, 376 159" stroke="#a7b2aa" stroke-dasharray="5 7"/>
+          <path d="M260 320 L 296 320" stroke="#a7b2aa" stroke-dasharray="5 7"/>
+
+          <!-- strips sum into master -->
+          <path d="M866 97 Q 890 97 890 120 L 890 322 Q 890 345 912 345 Q 890 345 890 368 L 890 570 Q 890 593 866 593"/>
+          <path class="draw" d="M912 345 L 954 345" stroke-width="3" marker-end="url(#ah)"/>
+          <!-- master fans to outputs -->
+          <path class="draw" d="M1140 345 L 1178 345" stroke-width="3" marker-end="url(#ah)"/>
+          <path d="M1194 75 L 1186 75 L 1186 555 L 1194 555"/>
+          <!-- chain arrows -->
+          <g stroke-width="1.8">
+            <line x1="451" y1="712" x2="459" y2="712" marker-end="url(#ah)"/><line x1="533" y1="712" x2="541" y2="712" marker-end="url(#ah)"/>
+            <line x1="615" y1="712" x2="623" y2="712" marker-end="url(#ah)"/><line x1="697" y1="712" x2="705" y2="712" marker-end="url(#ah)"/>
+            <line x1="779" y1="712" x2="787" y2="712" marker-end="url(#ah)"/>
+          </g>
+          <path d="M400 124 C 330 300, 330 600, 378 668" stroke="#a7b2aa" stroke-dasharray="3 8" stroke-width="1.6"/>
+        </g>
+
+        <!-- ===== Marker: orange return loop ===== -->
+        <g filter="url(#wobble)" fill="none" stroke="#ffb44d" stroke-width="2.6" stroke-dasharray="10 8" stroke-linecap="round">
+          <path d="M1378 395 L 1392 395 L 1392 815 L 22 815 L 22 356 L 36 356" marker-end="url(#ah-o)"/>
+        </g>
+        <text class="t-org" x="470" y="808">USB chat return → your Zoom / Meet guest · mix-minus AUTO · test: do they hear their own echo?</text>
+
+        <!-- ===== Marker: red findings ===== -->
+        <g filter="url(#wobble)" fill="none" stroke="#ff6f61" stroke-width="2.6" stroke-linecap="round">
+          <ellipse cx="200" cy="135" rx="56" ry="15"/>
+          <ellipse cx="810" cy="221" rx="48" ry="20"/>
+          <ellipse cx="810" cy="469" rx="48" ry="20"/>
+          <ellipse cx="760" cy="469" rx="38" ry="16" stroke-width="2"/>
+          <path d="M311 176 L 327 192 M327 176 L 311 192" stroke-width="3"/>
+        </g>
+        <g fill="#ff6f61">
+          <circle cx="258" cy="72" r="12"/><circle cx="336" cy="170" r="12"/><circle cx="866" cy="205" r="12"/>
+          <circle cx="866" cy="453" r="12"/><circle cx="866" cy="664" r="12"/><circle cx="452" cy="802" r="12"/>
+        </g>
+        <g class="t-num" text-anchor="middle">
+          <text x="258" y="77">3</text><text x="336" y="175">4</text><text x="866" y="210">1</text>
+          <text x="866" y="458">2</text><text x="866" y="669">5</text><text x="452" y="807">6</text>
+        </g>
+
+        <!-- ===== Input labels ===== -->
+        <text class="t-box" x="56" y="98">MIC 1 · XLR</text>
+        <text class="t-val" x="56" y="120">gain 45 dB · type 10</text>
+        <text class="t-red" x="152" y="140">48V ON</text>
+
+        <text class="t-box" x="56" y="198">MIC 2 · XLR</text>
+        <text class="t-val" x="56" y="220">gain 50 dB · type 4</text>
+        <text class="t-val" x="56" y="238">48V off</text>
+
+        <text class="t-box" x="56" y="298">COMPUTER · USB-C</text>
+        <text class="t-sm" x="56" y="325">USB 1 (main)</text>
+        <text class="t-sm" x="56" y="360">USB chat</text>
+        <text class="t-sm" x="56" y="395">USB 2</text>
+        <text class="t-dim" x="300" y="324">no fader</text>
+
+        <text class="t-box" x="56" y="468">PHONE · Bluetooth</text>
+        <text class="t-sm" x="56" y="492">calls, wireless audio</text>
+
+        <text class="t-box" x="56" y="568">SMART PADS</text>
+        <text class="t-sm" x="56" y="592">music · SFX · 16 pads</text>
+
+        <!-- ===== Strip labels ===== -->
+        <g>
+          <text class="t-dim" x="392" y="101">CH1</text><text class="t-box" x="432" y="103">Mic 1</text>
+          <text class="t-val" x="742" y="101">79</text>
+          <text class="t-sm" x="810" y="102" text-anchor="middle">chain·custom</text>
+
+          <text class="t-dim" x="392" y="163">CH2</text><text class="t-box" x="432" y="165">src #19</text>
+          <text class="t-dim" x="580" y="163">level not read</text>
+          <text class="t-sm" x="810" y="164" text-anchor="middle">chain·preset</text>
+
+          <text class="t-dim" x="392" y="225">CH3</text><text class="t-box" x="432" y="227">Pads</text>
+          <text class="t-val" x="742" y="225">37</text>
+          <text class="t-red" x="810" y="226" text-anchor="middle">CHAIN ON</text>
+
+          <text class="t-dim" x="392" y="287">CH4</text><text class="t-box" x="432" y="289">USB chat</text>
+          <text class="t-val" x="742" y="287">40</text>
+          <text class="t-sm" x="810" y="288" text-anchor="middle">bypass ✓</text>
+
+          <text class="t-dim" x="392" y="349">CH5</text><text class="t-box" x="432" y="351">USB 2</text>
+          <text class="t-val" x="742" y="349">0</text>
+          <text class="t-sm" x="810" y="350" text-anchor="middle">bypass ✓</text>
+
+          <text class="t-dim" x="392" y="411">CH6</text><text class="t-sm" x="432" y="412">unassigned</text>
+
+          <text class="t-dim" x="392" y="473">CH7</text><text class="t-box" x="432" y="475">Bluetooth</text>
+          <text class="t-red" x="742" y="474">17</text>
+          <text class="t-red" x="810" y="474" text-anchor="middle">CHAIN ON</text>
+
+          <text class="t-dim" x="392" y="535">CH8</text><text class="t-sm" x="432" y="536">unassigned</text>
+          <text class="t-dim" x="392" y="597">CH9</text><text class="t-sm" x="432" y="598">master strip · bypass</text>
+        </g>
+
+        <!-- ===== Master ===== -->
+        <text class="t-col" x="1050" y="288" text-anchor="middle" style="fill:#eef0e6">MASTER BUS</text>
+        <text class="t-sm" x="978" y="322">Compellor</text><text class="t-val" x="1124" y="322" text-anchor="end">ON</text>
+        <text class="t-sm" x="978" y="350">Delay</text><text class="t-val" x="1124" y="350" text-anchor="end">off</text>
+        <text class="t-sm" x="978" y="378">Ducker</text><text class="t-val" x="1124" y="378" text-anchor="end">0 dB</text>
+        <text class="t-sm" x="978" y="412">→ 13 buses</text>
+        <text class="t-sm" x="901" y="336" text-anchor="middle">sum</text>
+
+        <!-- ===== Outputs ===== -->
+        <g>
+          <text class="t-sm" x="1210" y="81">Headphone 1</text>
+          <text class="t-sm" x="1210" y="121">Headphone 2</text>
+          <text class="t-sm" x="1210" y="161">Headphone 3</text>
+          <text class="t-sm" x="1210" y="201">Headphone 4</text>
+          <text class="t-sm" x="1210" y="241">Speaker</text><text class="t-dim" x="1370" y="240" text-anchor="end">fixed · .64</text>
+          <text class="t-sm" x="1210" y="281">Recording</text><text class="t-dim" x="1370" y="280" text-anchor="end">multitrack</text>
+          <text class="t-sm" x="1210" y="321">Bluetooth</text><text class="t-dim" x="1370" y="320" text-anchor="end">→ phone</text>
+          <text class="t-sm" x="1210" y="361">USB 1</text><text class="t-dim" x="1370" y="360" text-anchor="end">→ computer</text>
+          <text class="t-org" x="1210" y="401">USB chat</text><text class="t-dim" x="1370" y="400" text-anchor="end">→ caller</text>
+          <text class="t-sm" x="1210" y="441">USB 2</text>
+          <text class="t-sm" x="1210" y="481">Call Me 1</text>
+          <text class="t-sm" x="1210" y="521">Call Me 2</text>
+          <text class="t-sm" x="1210" y="561">Call Me 3</text>
+          <text class="t-dim" x="1200" y="596">12 sources × 13 buses</text>
+          <text class="t-dim" x="1200" y="614">= 156 mix cells</text>
+          <text class="t-dim" x="1200" y="632">no stray mutes found</text>
+        </g>
+
+        <!-- ===== CH1 chain ===== -->
+        <text class="t-box" x="380" y="668">CH 1 voice chain · custom</text>
+        <text class="t-dim" x="620" y="667">values are 0–1 · 0.5 = flat EQ</text>
+        <g text-anchor="middle">
+          <text class="t-box" x="415" y="704">HPF</text><text class="t-val" x="415" y="724">on</text>
+          <text class="t-box" x="497" y="704">GATE</text><text class="t-val" x="497" y="724">thr .37</text><text class="t-dim" x="497" y="738">rng .30</text>
+          <text class="t-box" x="579" y="704">COMP</text><text class="t-val" x="579" y="724">ratio .41</text><text class="t-dim" x="579" y="738">gain .23</text>
+          <text class="t-box" x="661" y="704">DE-ESS</text><text class="t-val" x="661" y="724">thr .53</text>
+          <text class="t-box" x="743" y="704">APHEX</text><text class="t-val" x="743" y="724">AE .72</text><text class="t-dim" x="743" y="738">BB .68</text>
+          <text class="t-box" x="825" y="704">EQ</text><text class="t-val" x="825" y="724">L.59 H.59</text><text class="t-dim" x="825" y="738">M .45</text>
+        </g>
+        <text class="t-red" x="380" y="772">+ master Compellor = 2× compression, 2× enhancement → listen for pumping</text>
+
+        <!-- ===== MCP lane (green) ===== -->
+        <g filter="url(#chalk)">
+          <g filter="url(#wobble)" fill="none" stroke="#8fe0a3" stroke-width="2.4" stroke-linecap="round">
+            <rect x="300" y="868" width="170" height="70" rx="8"/>
+            <rect x="560" y="868" width="250" height="70" rx="8"/>
+            <rect x="900" y="868" width="120" height="70" rx="8"/>
+            <rect x="1110" y="868" width="268" height="70" rx="8"/>
+            <path class="draw" d="M470 903 L 554 903" marker-end="url(#ah-g)"/>
+            <path class="draw" d="M810 903 L 894 903" marker-end="url(#ah-g)"/>
+            <path class="draw" d="M1020 903 L 1104 903" marker-end="url(#ah-g)"/>
+          </g>
+        </g>
+        <text class="t-grn" x="40" y="896">HOW THIS BOARD</text>
+        <text class="t-grn" x="40" y="918">WAS DRAWN</text>
+        <text class="t-grn" x="385" y="900" text-anchor="middle">AI assistant</text>
+        <text class="t-grn-sm" x="385" y="920" text-anchor="middle">"run a healthcheck"</text>
+        <text class="t-grn" x="685" y="900" text-anchor="middle">rodecaster-mcp</text>
+        <text class="t-grn-sm" x="685" y="920" text-anchor="middle">allowlist · dry-run · approval</text>
+        <text class="t-grn" x="960" y="900" text-anchor="middle">USB-C</text>
+        <text class="t-grn-sm" x="960" y="920" text-anchor="middle">binary frames</text>
+        <text class="t-grn" x="1244" y="900" text-anchor="middle">Duo device tree</text>
+        <text class="t-grn-sm" x="1244" y="920" text-anchor="middle">9 strips · 156 mix cells · fw 1.7.7</text>
+        <text class="t-grn-sm" x="512" y="892" text-anchor="middle">tool calls</text>
+        <text class="t-grn-sm" x="852" y="892" text-anchor="middle">26 reads</text>
+        <text class="t-grn-sm" x="852" y="922" text-anchor="middle">0 writes</text>
+        <text class="t-grn-sm" x="1062" y="892" text-anchor="middle">state</text>
+      </svg>
+    </div>
+    <div class="tray" aria-hidden="true"><i class="m1"></i><i class="m2"></i><i class="m3"></i><i class="m4"></i><i class="ch"></i></div>
+  </div>
+
+  <div class="legend">
+    <span><i class="lg-chalk"></i>chalk: audio signal path</span>
+    <span><i class="lg-blu"></i>blue: fader position out of 127</span>
+    <span><i class="lg-red"></i>red: finding (see notes)</span>
+    <span><i class="lg-org"></i>orange: return feed to callers</span>
+    <span><i class="lg-grn"></i>green: how the MCP read the console</span>
+  </div>
+
+  <h2>Red-marker notes</h2>
+  <div class="notes">
+    <div class="note"><b><span class="n">1</span>Pads get the voice chain</b><p>Gate, compressor, de-esser and Aphex on music and SFX. Tails get cut and music flattens.</p><span class="fix">fix · bypass CH3</span></div>
+    <div class="note"><b><span class="n">2</span>Phone caller: chain on, 17/127</b><p>Phone audio is already compressed. The fader is far below the host mic at 79.</p><span class="fix">fix · bypass + raise CH7</span></div>
+    <div class="note"><b><span class="n">3</span>48V on Mic 1</b><p>Not needed for a passive dynamic mic. With a condenser, 45 dB of gain is a lot.</p><span class="fix">check · which mic?</span></div>
+    <div class="note"><b><span class="n">4</span>Mic 2 has no strip</b><p>Input 2 is set up, but CH2's source is #19. No strip lists Mic 2.</p><span class="fix">check · on the console</span></div>
+    <div class="note"><b><span class="n">5</span>Stacked processing</b><p>CH1 compression and Aphex plus master Compellor. Lower Aphex first if it sounds tiring.</p><span class="fix">check · by ear</span></div>
+    <div class="note"><b><span class="n">6</span>Echo test on USB chat</b><p>The caller's own feed goes back out on USB chat. Auto mix-minus should remove it.</p><span class="fix">check · next call</span></div>
+  </div>
+
+  <footer>Drawn from a read-only session with <a href="https://github.com/scottdsauer/rodecaster-mcp">rodecaster-mcp</a> v0.0.1, an unofficial MCP server not affiliated with RØDE. Processing values are the console's raw 0–1 scale; source and bus names are community labels not yet verified on hardware. Full write-up: <a href="health-check.html">RØDECaster Duo Health Check</a>.</footer>
+</div>
