@@ -13,7 +13,7 @@ Every rule cites where its claim comes from:
 * ``source``: a hardware check or protocol doc ("console behaviour: H3"), for
   rules about how the console itself behaves.
 
-The rules themselves land in #26 (console state) and #23 (audio practice).
+The registered rule set is :data:`.catalog.RULES`.
 """
 
 from __future__ import annotations
@@ -168,11 +168,6 @@ class Rule:
         entry = self.kb_entry
         assert entry is not None  # __post_init__ guarantees why or kb_id
         return entry.summary
-
-
-RULES: tuple[Rule, ...] = ()
-"""The registered rule set, in report order within a severity. Empty until the
-first rules land (#26 console state, #23 audio practice)."""
 
 
 def rules_version(rules: tuple[Rule, ...]) -> str:
