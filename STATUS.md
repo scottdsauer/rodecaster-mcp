@@ -2,6 +2,14 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: subscribers hear about changes made while released or after a reconnect (#52)
+
+- `_ensure` used to reset the subscription baseline on every (re)connect, so a change made while the console was released (for example Mic 1 muted in the RØDE app), or while the session was dead (#34), was never published. Resource subscribers kept showing the old state.
+- `_drop` now keeps the last snapshot (layout, per-channel fingerprints, `stale`, and a hash of the whole tree), taken before `close()`. The next connect diffs the fresh tree against it and queues the changed URIs, and `poll_changes()` returns them on its next call.
+- `release()` and every drop queue `rodecaster://state`. A stale flip now also publishes `rodecaster://protocol`, which shows `stale`. A reconnect where nothing changed publishes nothing.
+- The whole-tree hash is computed only at drop and connect time, from the unredacted export (redaction costs about 100 ms a tree). It's held in memory, never published or logged.
+- Tests: `tests/test_subscriber_gaps.py` (7). `test_poller_skips_a_dropped_session_quietly` now drains the release notice first. Not in `safety/`; one reviewer. Stacked on #72.
+
 ## 2026-11-29: bus and monitor mute refusals no longer point at mute_channel (#65)
 
 - `set_property` still refuses every raw mute (the domain layer owns polarity), but only `CHANNEL.channelOutputMute` now says "use mute_channel / unmute_channel" (`[use_task_tool]`). `MIX.mixMute` and `OUTPUT.outputMonMute` have no task tool, so they're refused as `[no_task_tool]`, with an explicit "do not substitute mute_channel: it mutes the whole strip on every bus" so an AI asked to mute one headphone send doesn't silence the recording mix.

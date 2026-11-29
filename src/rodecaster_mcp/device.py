@@ -55,6 +55,8 @@ device independently of this (rule 3).
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import json
 import logging
 import threading
@@ -112,6 +114,10 @@ class _Snapshot:
     generation: int = -1
     layout: Layout | None = None
     channels: dict[str, str] = field(default_factory=dict)
+    stale: bool = False
+    state: str = ""
+    """Hash of the whole tree, the state resource's content (in memory only). Only set
+    at connect and drop time, where it's compared across sessions (#52)."""
 
 
 class DeviceManager:
@@ -146,6 +152,8 @@ class DeviceManager:
         """The session most recently dropped by a failure (not by release); #53."""
         self._failed_reason: str | None = None
         """Why it failed, until the next connect counts the reconnect (#53)."""
+        self._pending: list[str] = []
+        """URIs to publish on the next poll: release, drops and reconnect diffs (#52)."""
 
     # --- rule 7: the RØDECaster App ---------------------------------------------
 
@@ -213,7 +221,9 @@ class DeviceManager:
                 approval=grants_then(self.grants, self._approval),
             )
             tree = session.require_tree()
-            self._snap = _Snapshot(session, tree.generation, *_fingerprint(tree))
+            # Diff against what subscribers last saw, so changes made while the
+            # console was released or the session was dead are published (#52).
+            self._snap = self._diff_into_pending(session, tree)
             self._session, self._writer = session, writer
             self.last_error = None
             log.info("connected to the console; dry_run=%s", self.dry_run)
@@ -334,13 +344,22 @@ class DeviceManager:
 
     def _drop(self) -> None:
         if self._session is not None:
+            self._publish([STATE_URI])  # connected / released changed (#52)
+            # Keep the fingerprints, with the final tree's content, taken before
+            # close() (which marks the tree stale): the next connect diffs
+            # against them (#52). Lock order: manager, then session.
+            with self._session.lock:
+                last = self._session.tree
+                if last is not None and self._snap.session is self._session:
+                    self._snap = _snapshot(None, last, with_state=True)
+                else:
+                    self._snap = dataclasses.replace(self._snap, session=None)
             try:
                 self._session.close()
             except Exception:  # pragma: no cover - best effort cleanup
                 log.exception("error closing the device session")
         self._session = None
         self._writer = None
-        self._snap = _Snapshot()
         self._failed = None
         self._failed_reason = None
 
@@ -370,7 +389,19 @@ class DeviceManager:
         Never connects: subscriptions start reporting once something has opened
         the device. Safe to call from a worker thread. The manager lock is not
         held while pumping, so a long write never blocks other callers here.
+        Also returns what changed outside the poller since the last call: a
+        release or drop, and differences found on a reconnect (#52).
         """
+        uris = self._poll_session()
+        with self._lock:
+            pending, self._pending = self._pending, []
+        return list(dict.fromkeys([*pending, *uris]))
+
+    def _publish(self, uris: list[str]) -> None:
+        with self._lock:
+            self._pending.extend(u for u in uris if u not in self._pending)
+
+    def _poll_session(self) -> list[str]:
         with self._lock:
             session = self._session
         if session is None or session.closed:
@@ -399,15 +430,45 @@ class DeviceManager:
         snap = self._snap
         if snap.session is not session or tree.generation == snap.generation:
             return []
-        layout, current = _fingerprint(tree)
-        uris = [STATE_URI]
-        if layout != snap.layout:
-            uris.append(PROTOCOL_URI)
-        for cid, fp in current.items():
-            if snap.channels.get(cid) != fp:
-                uris.append(CHANNEL_URI_PREFIX + cid)
-        self._snap = _Snapshot(session, tree.generation, layout, current)
-        return uris
+        new = _snapshot(session, tree)
+        self._snap = new
+        uris = _diff(snap, new)
+        return uris if uris[:1] == [STATE_URI] else [STATE_URI, *uris]  # generation moved
+
+    def _diff_into_pending(self, session: DeviceSession, tree: StateTree) -> _Snapshot:
+        """Snapshot a freshly connected tree; queue what differs from the last one."""
+        new = _snapshot(session, tree, with_state=True)
+        if self._snap.layout is not None:  # never connected before: nothing to compare
+            self._publish(_diff(self._snap, new))
+        return new
+
+
+def _diff(old: _Snapshot, new: _Snapshot) -> list[str]:
+    """The resource URIs whose content differs between two snapshots."""
+    uris: list[str] = []
+    if new.layout != old.layout or new.stale != old.stale:  # _protocol shows `stale`
+        uris.append(PROTOCOL_URI)
+    for cid in dict.fromkeys([*old.channels, *new.channels]):
+        if old.channels.get(cid) != new.channels.get(cid):
+            uris.append(CHANNEL_URI_PREFIX + cid)
+    if uris or (old.state and new.state and new.state != old.state):
+        uris.insert(0, STATE_URI)
+    return uris
+
+
+def _snapshot(
+    session: DeviceSession | None, tree: StateTree, *, with_state: bool = False
+) -> _Snapshot:
+    layout, channels = _fingerprint(tree)
+    if not with_state:
+        return _Snapshot(session, tree.generation, layout, channels, tree.stale)
+    # Unredacted is fine: only the hash is kept, in memory, and never published.
+    # Redacting costs ~100 ms per tree (is_secret on every property).
+    exported = tree.to_json(redact=False)
+    exported.pop("generation")  # differs per session; only content counts
+    doc = json.dumps(exported, sort_keys=True, default=str)
+    state = hashlib.sha256(doc.encode()).hexdigest()
+    return _Snapshot(session, tree.generation, layout, channels, tree.stale, state)
 
 
 def _fingerprint(tree: StateTree) -> tuple[Layout, dict[str, str]]:
