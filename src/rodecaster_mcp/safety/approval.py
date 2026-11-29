@@ -39,7 +39,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from rodecaster_mcp.model.capabilities import DeviceIdentity, identity_label
 from rodecaster_mcp.protocol import juce_var as jv
@@ -151,6 +151,26 @@ def approval_schema(base: dict[str, Any], approved: ApprovedWrite, code: str) ->
     field["title"] = f"Confirmation code: type {code}"
     field["description"] = approval_summary(approved, code)
     return schema
+
+
+def approval_form(approved: ApprovedWrite, code: str) -> type[ApprovalForm]:
+    """A per-request :class:`ApprovalForm` with the summary and code on the field.
+
+    For the legacy ``ctx.elicit`` path, which takes a model class, not a schema
+    (#57). Renders to the same field title/description as :func:`approval_schema`.
+    """
+    form: type[ApprovalForm] = create_model(
+        "ApprovalForm",
+        __base__=ApprovalForm,
+        confirm_code=(
+            str,
+            Field(
+                title=f"Confirmation code: type {code}",
+                description=approval_summary(approved, code),
+            ),
+        ),
+    )
+    return form
 
 
 def approval_message(

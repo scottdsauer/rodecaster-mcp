@@ -216,12 +216,14 @@ async def test_approval_never_bypasses_the_gate(rig: Rig) -> None:
     assert rig.property_writes() == []
 
 
-async def test_code_and_target_are_on_the_form_field_itself(rig: Rig) -> None:
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+async def test_code_and_target_are_on_the_form_field_itself(rig: Rig, mode: str) -> None:
     """Claude Code showed the field but not the message (desk, 2026-11-28): the
-    owner had no code to type. The field title/description must carry both."""
+    owner had no code to type. The field title/description must carry both, on
+    both protocol paths (#57: the legacy ctx.elicit path had a bare field)."""
     server, _ = make(rig)
     owner = Owner()
-    async with Client(server, elicitation_callback=owner) as c:
+    async with Client(server, elicitation_callback=owner, mode=mode) as c:
         await call(c, "mute_channel", {"channel": "Channel 1"})
     (prompt,) = owner.prompts
     code = re.search(r"type the code (\d{4})", prompt)
@@ -231,3 +233,19 @@ async def test_code_and_target_are_on_the_form_field_itself(rig: Rig) -> None:
     assert "CHANNEL[26].channelOutputMute" in field["description"]
     assert "False -> True" in field["description"]
     assert prompt.startswith("Approve CHANNEL[26].channelOutputMute")
+
+
+def test_both_paths_render_the_same_approval_field(rig: Rig) -> None:
+    """approval_form (legacy) and approval_schema (modern) must not drift (#57)."""
+    from mcp.server.elicitation import render_elicitation_schema
+
+    from rodecaster_mcp.model.tree import StateTree
+    from rodecaster_mcp.safety import approval as appr
+    from rodecaster_mcp.safety.gate import WriteGate, WriteRequest
+
+    tree = StateTree(rig.root)
+    approved = WriteGate().check(tree, WriteRequest(MIC1, "hpfOn", jv.VBool(True)))
+    legacy = render_elicitation_schema(appr.approval_form(approved, "1234"))
+    modern = appr.approval_schema(render_elicitation_schema(appr.ApprovalForm), approved, "1234")
+    assert legacy["properties"]["confirm_code"] == modern["properties"]["confirm_code"]
+    assert legacy["required"] == modern["required"] == ["confirm_code"]
