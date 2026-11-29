@@ -2,6 +2,20 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: checkup console-state rules, first set (#26)
+
+- `checkup/console_rules.py`, registered through the new `checkup/catalog.py`:
+  - `in-use-channel-muted` (blocker, profile, L1) → `unmute_channel`
+  - `unused-channel-live` (warning, profile, R1) → `mute_channel`
+  - `strip-live-without-source` (warning; `channelInputSource = -1` and unmuted, DUO-PROTOCOL §8.1) → `mute_channel`
+  - `processing-bypassed` (warning, P1; bypass on while HPF/gate/comp/de-esser/Aphex/EQ are on) → `set_processing(bypass_processing, false)`
+  - `firmware-untested` (warning, F2; also flags an unidentified console) → manual steps
+  - `tree-stale` (warning; still stale after the checkup's resync, H5) → `resync`
+- Rules that read mutes or strip processing run on the **Duo only**. Pro II mute polarity is unverified (rule 4, P-H3), so the report lists those rules as `skipped: wrong_model` there. The master strip is never flagged.
+- A profile only narrows a rule: a channel the user calls in use is never told to mute, and one they call unused isn't flagged for bypassed processing.
+- Tests: each rule fires on a hand-built tree and stays quiet on its counterparts. There are snapshots on the Duo 1.7.7 and 1.7.4 fixtures, a Pro II skip test, and a test that advice drops the entries a rule covered.
+- No `safety/` change; the rules never call the writer.
+
 ## 2026-11-29: checkup engine and run_checkup tool (#25)
 
 - `checkup/profile.py`: `CheckupProfile` (show type) and `ChannelUse` (in use, who, mic type). A channel the profile doesn't list is unknown, not unused. Profile channel names resolve like `list_channels` names; an unknown or repeated channel is refused (`bad_profile`).

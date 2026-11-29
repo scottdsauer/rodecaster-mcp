@@ -16,8 +16,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from rodecaster_mcp.checkup import kb
-from rodecaster_mcp.checkup import rules as registry
+from rodecaster_mcp.checkup import catalog, kb
 from rodecaster_mcp.checkup.profile import ChannelUse, CheckupProfile
 from rodecaster_mcp.checkup.rules import (
     SEVERITY_ORDER,
@@ -222,7 +221,7 @@ def run_checkup(
     A rule that raises is reported in ``skipped``; it never aborts the checkup.
     """
     if rules is None:
-        rules = registry.RULES
+        rules = catalog.RULES
     ident = detect_model(tree.root)
     model = kb.MODEL_KEYS.get(ident.model) if ident.model is not DeviceModel.UNKNOWN else None
     ctx = CheckContext(

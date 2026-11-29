@@ -12,7 +12,7 @@ import pytest
 from mcp.client import Client
 
 from rodecaster_mcp import handlers
-from rodecaster_mcp.checkup import engine, kb
+from rodecaster_mcp.checkup import catalog, engine, kb
 from rodecaster_mcp.checkup import rules as registry
 from rodecaster_mcp.checkup.profile import ChannelUse, CheckupProfile
 from rodecaster_mcp.checkup.rules import (
@@ -193,9 +193,9 @@ def test_manual_fix_needs_steps() -> None:
 
 
 def test_registered_rules_agree_with_the_knowledge_base() -> None:
-    ids = [r.id for r in registry.RULES]
+    ids = [r.id for r in catalog.RULES]
     assert len(ids) == len(set(ids))
-    for r in registry.RULES:
+    for r in catalog.RULES:
         if r.kb_entry is not None:
             assert r.kb_entry.rule == r.id, f"{r.id} cites {r.kb_id}, whose rule is different"
 
@@ -401,7 +401,7 @@ def test_handler_resyncs_a_stale_tree_once() -> None:
 
 
 async def test_run_checkup_tool(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(registry, "RULES", (MUTED, HPF))
+    monkeypatch.setattr(catalog, "RULES", (MUTED, HPF))
     rig.root.children[26].properties["channelOutputMute"] = jv.VBool(True)
     server, _ = make_server(rig)
     async with Client(server) as client:
@@ -426,7 +426,7 @@ async def test_run_checkup_is_available_read_only(rig: Rig) -> None:
     server, _ = make_server(rig, read_only=True)
     async with Client(server) as client:
         report = await call(client, "run_checkup")
-        assert report["findings"] == [] and report["rules_run"] == []
+        assert report["findings"] == [] and "tree-stale" in report["rules_run"]
         assert report["advice"], "advice still comes back with no rules registered"
 
 
