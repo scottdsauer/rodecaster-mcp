@@ -137,11 +137,15 @@ class DeviceManager:
         self._writer: SafeWriter | None = None
         self.last_error: str | None = None
         self.reconnects = 0
-        """Automatic reconnects after a session died under a read or resync (issue #34)."""
+        """Automatic reconnects after a session died, however it was noticed (#34, #53)."""
         self.last_reconnect_reason: str | None = None
         """Why the most recent automatic reconnect happened (kept after it succeeds)."""
         self._snap = _Snapshot()
         self._apps_checked_until = 0.0
+        self._failed: DeviceSession | None = None
+        """The session most recently dropped by a failure (not by release); #53."""
+        self._failed_reason: str | None = None
+        """Why it failed, until the next connect counts the reconnect (#53)."""
 
     # --- rule 7: the RØDECaster App ---------------------------------------------
 
@@ -181,6 +185,12 @@ class DeviceManager:
             self._guard_apps(fresh=True)
             if self._transport is None:
                 self._transport = self._factory()
+            if self._failed_reason is not None:
+                # Counted where the reconnect starts, so it shows however the failure
+                # was noticed: by this call, another call, or the poller (#53).
+                self.reconnects += 1
+                self.last_reconnect_reason = self._failed_reason
+                self._failed_reason = None
             session = DeviceSession(
                 self._transport, dry_run=self.dry_run, sync_timeout_s=self._sync_timeout
             )
@@ -217,8 +227,10 @@ class DeviceManager:
         dropped and the read is retried on a fresh one. A read changes no
         console state, so retrying is safe. Not retried: a session dropped by
         :meth:`release` (the user handed the console back) and a failure on
-        the fresh session. Writes never retry automatically, because a failure
-        mid-write leaves it unknown whether the frame went out.
+        the fresh session. A session the poller already dropped after a failure
+        counts as dead too (#53). Writes retry only the pre-send pump (see
+        :meth:`write_txn`), because a failure mid-write leaves it unknown
+        whether the frame went out.
         """
         for attempt in range(2):
             self._guard_apps(fresh=False)
@@ -228,10 +240,7 @@ class DeviceManager:
                     session.pump()
                     return fn(session.require_tree())
             except (TransportError, SessionNotReadyError) as exc:
-                dropped = self._fail(exc, session)
-                if attempt == 0 and dropped:
-                    self.reconnects += 1
-                    self.last_reconnect_reason = f"{type(exc).__name__}: {exc}"
+                if attempt == 0 and self._fail(exc, session):
                     log.warning("reconnecting once after a failed read: %s", exc)
                     continue
                 raise DeviceUnavailableError(_unavailable(exc)) from exc
@@ -252,13 +261,37 @@ class DeviceManager:
         Yields the pumped tree and the SafeWriter of *that* session while the
         session lock is held, so a resync or poll cannot shift paths between
         the lookup and the write.
+
+        A dead session found by the pre-write pump is retried once on a fresh
+        session, because nothing has been sent at that point (#53). Once the
+        body runs, a failure is never retried: whether the frame went out is
+        then unknown, or known to be sent (#47).
         """
         self._guard_apps(fresh=True)
-        session, writer = self._ensure()
-        try:
-            with session.lock:
+        for attempt in range(2):
+            session, writer = self._ensure()
+            session.lock.acquire()
+            try:
                 session.pump()
-                yield session.require_tree(), writer
+                tree = session.require_tree()
+            except (TransportError, SessionNotReadyError) as exc:
+                # Nothing has been sent yet, so one retry on a fresh session is
+                # safe (#53). Release the session lock before _fail takes the
+                # manager lock (lock order: manager, then session).
+                session.lock.release()
+                if attempt == 0 and self._fail(exc, session):
+                    log.warning("reconnecting once before a write: %s", exc)
+                    continue
+                raise DeviceUnavailableError(_unavailable(exc)) from exc
+            except BaseException:
+                session.lock.release()
+                raise
+            break
+        try:
+            try:
+                yield tree, writer
+            finally:
+                session.lock.release()
         except SentUnverifiedError as exc:
             # The frame went out; drop the dead session but keep the "sent" error (#47).
             self._fail(exc.cause, session)
@@ -284,8 +317,6 @@ class DeviceManager:
                 # (the RØDECaster App): reconnecting would send session-open again
                 # and take it back. Stop instead (#50).
                 if attempt == 0 and dropped and not isinstance(exc, SyncTimeoutError):
-                    self.reconnects += 1
-                    self.last_reconnect_reason = f"{type(exc).__name__}: {exc}"
                     log.warning("reconnecting once after a failed resync: %s", exc)
                     continue
                 raise DeviceUnavailableError(_unavailable(exc)) from exc
@@ -310,19 +341,25 @@ class DeviceManager:
         self._session = None
         self._writer = None
         self._snap = _Snapshot()
+        self._failed = None
+        self._failed_reason = None
 
     def _fail(self, exc: BaseException, session: DeviceSession) -> bool:
         """Drop ``session`` after a failure, but only if it is still the current one (L1).
 
-        True if this call dropped it; False if it was already gone (released, or
-        replaced by a newer session), in which case nothing should reconnect.
+        True if the session died of a failure: this call dropped it, or another
+        caller (usually the poller) already did (#53). The caller may then
+        reconnect once. False if :meth:`release` dropped it, or the app guard
+        handed the console back, in which case nothing should reconnect.
         """
         with self._lock:
             if self._session is not session:
-                return False
-            self.last_error = f"{type(exc).__name__}: {exc}"
+                return session is self._failed
+            reason = f"{type(exc).__name__}: {exc}"
+            self.last_error = reason
             log.warning("device session failed; it will reconnect on the next call: %s", exc)
             self._drop()
+            self._failed, self._failed_reason = session, reason
             return True
 
     # --- change polling (resource subscriptions) ------------------------------

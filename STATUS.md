@@ -2,6 +2,14 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: reconnect-once survives the poller race; reconnects are always counted (#53)
+
+- `DeviceManager._fail` returned False both for a session that `release()` dropped and for one the 100 ms poller had already dropped after a failure. So in the common race a read on the dead session failed ("this device session was closed") instead of reconnecting, and when the poller won outright, `get_status` showed `reconnects=0` after exactly the #34 incident.
+- The manager now remembers the session dropped by a failure. `_fail` returns True for it even when another caller dropped it first. `release()` and the app guard clear that memory, so a handed-back console is never reopened automatically.
+- `reconnects` / `last_reconnect_reason` are counted in `_ensure`, when a reconnect after a failure starts, however the failure was noticed: by this call, another call or the poller.
+- `write_txn` retries its **pre-send** pump once on a fresh session, because nothing has been sent at that point. A failure inside the write body is still never retried (#47). The old `test_write_does_not_auto_retry` asserted the opposite for the pre-send case and is replaced.
+- Tests: the poller-first race, poller-wins counting, release-after-failure, pre-send write retry, and no retry after the pump. Not in `safety/`; one reviewer.
+
 ## 2026-11-29: RØDE best-practice knowledge base, step 1 (#73)
 
 - `src/rodecaster_mcp/checkup/best_practices.yaml`: the 58 research-doc entries (G1…F5) as data. Each has our paraphrase, a severity, the models it applies to, an optional show-type scope, a guide citation (page and heading), the checkup rule that will cite it, and `pending` for rules blocked by an unmapped property (L2 listen state, H4 monitor auto-mute).
