@@ -18,6 +18,7 @@ from typing import Any
 from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError, ToolError
 
 from rodecaster_mcp import __version__
+from rodecaster_mcp.checkup import kb
 from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import mute
@@ -686,3 +687,28 @@ def _protocol(tree: StateTree) -> str:
 
 def protocol_json(mgr: DeviceManager) -> str:
     return _resource(mgr, _protocol)
+
+
+def best_practices_json(model: str) -> str:
+    """RØDE's guide advice that applies to ``model`` ("duo" or "pro2"), most severe first.
+
+    Static data: never opens the device, so it works with the console unplugged
+    or held by the RØDECaster App.
+    """
+    try:
+        key = kb.model_key(model)
+    except ValueError as exc:
+        raise ResourceNotFoundError(str(exc)) from exc
+    return json.dumps(
+        {
+            "model": key,
+            "kb_version": kb.KB.version,
+            "note": (
+                "Paraphrased from RØDE's user guides; check the linked guide before "
+                "quoting it. Advice only: it never unlocks a write."
+            ),
+            "entries": [e.to_json(key) for e in kb.KB.for_model(key)],
+        },
+        indent=2,
+        ensure_ascii=False,
+    )

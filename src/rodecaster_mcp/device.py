@@ -92,6 +92,7 @@ TransportFactory = Callable[[], Transport]
 STATE_URI = "rodecaster://state"
 PROTOCOL_URI = "rodecaster://protocol"
 CHANNEL_URI_PREFIX = "rodecaster://channels/"
+BEST_PRACTICES_URI_PREFIX = "rodecaster://best-practices/"
 
 
 class DeviceUnavailableError(RuntimeError):

@@ -1,0 +1,622 @@
+# RØDE best-practice knowledge base for the console checkup (#73).
+#
+# Machine-readable view of docs/research/RODE-MANUAL-BEST-PRACTICES.md: same IDs,
+# same severities. A test keeps the two in sync. Summaries are our own paraphrase
+# of RØDE's user guides, never copied manual text (spec addendum, decision 9).
+#
+# Fields:
+#   id        G1, M1, R2... (the research doc's row IDs)
+#   title     one line
+#   summary   our paraphrase of RØDE's advice and why it matters
+#   severity  blocker | warning | tip | info
+#   models    [duo, pro2]: where the advice applies
+#   profile   {show_type: [...]}; omit = applies to every show
+#   source    guide (pro2 | duo | both), page, heading, optional url
+#             (omitted = the user guide's front page for the model asked about)
+#   rule      checkup rule id that cites this entry, or null for advice only
+#   pending   open question or unmapped property that keeps the rule from running
+
+entries:
+  # 1. Gain staging and levels
+  - id: G1
+    title: Set mic gain while speaking normally; aim for the green part of the meter
+    summary: >-
+      Talk at your usual distance and volume while setting gain. Speech should sit
+      in the green on the channel meter. The console can't judge this from its
+      settings, so it is a step for the user.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Setting Microphone Levels}
+    rule: null
+
+  - id: G2
+    title: Start faders at unity; raise preamp gain rather than pushing the fader
+    summary: >-
+      The thick white mark just over halfway up a fader is unity gain. If a voice
+      is still quiet at unity, turn up the preamp gain instead of pushing the fader.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Using the Physical and Virtual Faders}
+    rule: null
+
+  - id: G3
+    title: Choose the actual mic in the mic locker, or Line-in/Instrument for other sources
+    summary: >-
+      The mic locker sets level, voicing and phantom power for the chosen mic. Use
+      "universal dynamic" or "universal condenser" when your mic isn't listed, and
+      Line-in or Instrument for anything that isn't a mic.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Microphone Basic Setup}
+    rule: null
+
+  - id: G4
+    title: The meter shows input level even with the fader down
+    summary: >-
+      A fader sets what goes to the outputs, not the input level, so the meter
+      still moves when the fader is at the bottom.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Setting Microphone Levels}
+    rule: null
+
+  - id: G5
+    title: Don't use an inline mic booster (lifter) with the Revolution preamps
+    summary: >-
+      The preamps have enough clean gain for dynamic mics. An inline lifter only
+      adds noise.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Microphone Basic Setup}
+    rule: null
+
+  # 2. Microphone inputs and phantom power
+  - id: M1
+    title: Phantom power on for condensers, off for dynamics
+    summary: >-
+      Condenser mics need phantom power; dynamic mics don't. The mic locker sets it
+      for you, and it can also be switched by hand.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Microphone Basic Setup}
+    rule: phantom-mismatch
+
+  - id: M2
+    title: Phantom power raises power draw
+    summary: >-
+      Phantom power uses more power, which matters on a battery. Turn it off on
+      inputs you aren't using.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Powering}
+    rule: null
+
+  - id: M3
+    title: Stereo-link only adjacent inputs, then recheck the input type
+    summary: >-
+      Linked inputs are hard-panned left and right. After linking, check that both
+      inputs still have the right input type.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Stereo Linking Inputs}
+    rule: null
+
+  - id: M4
+    title: A RØDE USB mic uses its own processing
+    summary: >-
+      A RØDE USB mic on USB 2 is processed by the mic itself; the console's
+      processing and effects don't apply. Processing shown as off on that channel
+      isn't a problem. For zero-latency monitoring, use the mic's headphone jack.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Connecting a RØDE USB Microphone}
+    rule: null
+
+  # 3. Mutes and Listen (solo)
+  - id: L1
+    title: A muted channel is removed from every output
+    summary: >-
+      Mute takes the channel out of the outputs and the recording, even though the
+      meter still shows input. A muted channel someone is speaking on won't be
+      recorded.
+    severity: blocker
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Using the Mute Buttons}
+    rule: in-use-channel-muted
+
+  - id: L2
+    title: Don't solo several channels at once
+    summary: >-
+      Listen is for checking one channel. With many channels soloed, a source you
+      can't hear in your headphones can still be in the recording.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Using the Listen Buttons}
+    rule: multiple-listen-engaged
+    pending: "unmapped: listen state"
+
+  - id: L3
+    title: Listen is heard only on Headphone 1, so the host should use it
+    summary: >-
+      Soloed channels play only on Headphone 1. Whoever runs the show and solos
+      channels should wear Headphone 1.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Connecting Headphones}
+    rule: host-not-on-channel-1
+
+  - id: L4
+    title: Listen can be after-fader or pre-fader
+    summary: >-
+      After-fader Listen plays at the fader's level; pre-fader plays at unity. This
+      explains a channel that seems silent in solo.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Using the Listen Buttons}
+    rule: null
+
+  - id: L5
+    title: Listen plus Mute puts a channel in Back Channel (off-air)
+    summary: >-
+      Pressing Listen and Mute together starts Back Channel for off-air talk. A
+      channel left in Back Channel isn't in the recording.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Using the Listen Buttons}
+    rule: null
+
+  # 4. Routing, sub-mixes and mix-minus
+  - id: R1
+    title: Every output gets the main mix unless you make a custom sub-mix
+    summary: >-
+      By default each output carries the main mix. Custom sub-mixes change what a
+      stream, a call or a pair of headphones hears.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Setting Up USB Connections, heading: Mixer Architecture}
+    rule: unused-channel-live
+
+  - id: R2
+    title: Use mix-minus on any USB or Bluetooth output used for a call
+    summary: >-
+      Mix-minus sends callers everything except their own input, so they don't
+      hear a delayed echo of themselves. It is on by default for USB Chat and
+      USB 2, but not for USB 1 Main.
+    severity: warning
+    models: [duo, pro2]
+    profile: {show_type: [call_in, interview, streaming]}
+    source:
+      guide: both
+      page: Setting Up USB Connections
+      heading: Mix-minus for the USB Outputs
+      url: https://rode.com/en-us/user-guides/rodecaster-pro-ii/a-guide-to-setting-up-usb-connections-on-the-rodecaster-pro-ii
+    rule: call-output-not-mix-minus
+
+  - id: R3
+    title: iOS callers go on USB 2 with mix-minus on; iPhone calls use Bluetooth
+    summary: >-
+      Connect an iOS device to USB 2 with an SC15 or SC19 cable and keep mix-minus
+      on. Native iPhone calls don't work over USB; use Bluetooth for those.
+    severity: tip
+    models: [duo, pro2]
+    profile: {show_type: [call_in]}
+    source: {guide: both, page: Connecting Callers, heading: Connecting iOS devices}
+    rule: call-output-not-mix-minus
+
+  - id: R4
+    title: Linked sub-mix cells follow the fader; unlinked cells don't
+    summary: >-
+      A linked cell keeps an offset from the main fader, while an unlinked cell
+      ignores it. Muting a cell clears its custom level.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Channels and Outputs, heading: Creating Custom Sub-mixes}
+    rule: null
+
+  - id: R5
+    title: A USB 2 caller hears the whole main mix, including USB 1 audio
+    summary: >-
+      Without a custom mix on USB 2, a caller there hears everything in the main
+      mix, including music or game audio playing on USB 1.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Setting Up USB Connections, heading: USB Secondary}
+    rule: null
+
+  # 5. Callers and Bluetooth
+  - id: C1
+    title: Give Bluetooth its own fader after pairing
+    summary: >-
+      A paired phone needs a channel strip with Bluetooth as its source, or the
+      caller won't be in the mix.
+    severity: warning
+    models: [duo, pro2]
+    profile: {show_type: [call_in]}
+    source: {guide: both, page: Connecting Callers, heading: Connecting a Device via Bluetooth}
+    rule: null
+
+  - id: C2
+    title: Silent Bluetooth caller? Turn up the volume on the phone
+    summary: >-
+      Bluetooth level depends on the phone's own volume. Turn it up before looking
+      for a problem on the console.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Connecting Callers, heading: Connecting a Device via Bluetooth}
+    rule: null
+
+  - id: C3
+    title: Pick the same RØDECaster device as input and output in the call app
+    summary: >-
+      Choose the matching device (Main, Chat or Secondary) as both microphone and
+      speaker in the operating system and the call app. The console can't see this
+      setting.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Connecting Callers, heading: Selecting Audio Devices}
+    rule: null
+
+  - id: C4
+    title: Chat device for call apps, Secondary for extra audio
+    summary: >-
+      Use the Chat device for Zoom, Discord or Skype, and the Secondary device for
+      extra audio such as music. Keep callers off USB 1 Main.
+    severity: tip
+    models: [duo, pro2]
+    profile: {show_type: [call_in]}
+    source: {guide: both, page: Setting Up USB Connections, heading: USB Chat}
+    rule: null
+
+  - id: C5
+    title: Trash Talk and Back Channel take audio off-air
+    summary: >-
+      Trash Talk cuts what mix-minus guests hear, and Back Channel takes channels
+      off-air. Neither should be left on when recording starts.
+    severity: warning
+    models: [duo, pro2]
+    profile: {show_type: [call_in]}
+    source: {guide: both, page: Connecting Callers, heading: Using Mixer Actions}
+    rule: null
+
+  # 6. Processing
+  - id: P1
+    title: Processing works on every channel except the SMART pads
+    summary: >-
+      Processing can be applied to any channel, including USB and Bluetooth,
+      except the SMART pads. (Our Duo dump shows processing flags on the pads
+      strip; open question Q1.)
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: On-board Processing, heading: Accessing Audio Processing}
+    rule: processing-bypassed
+
+  - id: P2
+    title: VoxLab's Punch also moves the noise gate
+    summary: >-
+      Depth, Sparkle and Punch each adjust several processors, and Punch also moves
+      the noise gate. Fine-tune in Advanced afterwards.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: On-board Processing, heading: VoxLab}
+    rule: null
+
+  - id: P3
+    title: What each processor is for, including the high-pass filter
+    summary: >-
+      The compressor evens out levels, the EQ shapes tone, the de-esser tames "s"
+      sounds, the exciter adds high-end detail, the noise gate cuts background
+      noise in untreated rooms, Big Bottom adds low end, and the high-pass filter
+      removes low rumble and tightens a muddy voice.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: On-board Processing, heading: Understanding the APHEX Processing}
+    rule: voice-mic-hpf-off
+
+  - id: P4
+    title: Start from the Neutral, Podcast Studio or Broadcast presets
+    summary: >-
+      Begin with a preset and adjust from there. Heavily stacked processing is
+      easier to fix by starting again from a preset.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Using Microphone Presets}
+    rule: null
+
+  - id: P5
+    title: The Compellor only applies to outputs set to Main Mix
+    summary: >-
+      The Compellor master compressor glues the mix, but only on Main Mix outputs.
+      An output with a custom mix doesn't get it.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: On-board Processing, heading: Compellor}
+    rule: compellor-on-custom-output
+
+  - id: P6
+    title: Output delay is for video sync and also delays headphones
+    summary: >-
+      Output delay (up to 2 s) lines audio up with video. It applies to every Main
+      Mix output, and headphones and monitors can't be excluded, so hosts hear
+      themselves late and callers hear a delay.
+    severity: warning
+    models: [duo, pro2]
+    profile: {show_type: [solo, interview, call_in]}
+    source: {guide: both, page: On-board Processing, heading: Output Delay}
+    rule: output-delay-on-podcast
+
+  - id: P7
+    title: Channel effects stay on like processing
+    summary: >-
+      Reverb and echo on a channel stay on until you turn them off, so check them
+      before recording a voice.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: On-board Processing, heading: Channel Effects}
+    rule: voice-effect-on-in-use-channel
+
+  # 7. Monitoring (headphones and speakers)
+  - id: H1
+    title: Start headphone levels low
+    summary: Turn headphones down before the show and bring them up gradually.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Adjusting Headphone Levels}
+    rule: null
+
+  - id: H2
+    title: Set the headphone type to match your headphones
+    summary: >-
+      Choosing high or low sensitivity keeps headphone levels consistent for the
+      headphones in use.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Adjusting Headphone Levels}
+    rule: null
+
+  - id: H3
+    title: Use balanced TRS cables for monitors
+    summary: Balanced cables avoid hum and noise on the monitor outputs.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Connecting Speakers}
+    rule: null
+
+  - id: H4
+    title: Auto-mute monitors (and Bluetooth) when a mic is open
+    summary: >-
+      Auto-mute silences the speakers while a mic fader is up, which prevents
+      feedback. A matching setting does the same for Bluetooth.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Monitor Output Settings}
+    rule: monitor-auto-mute-off
+    pending: "unmapped: monitor auto-mute"
+
+  - id: H5
+    title: Fixed output level is for outboard gear, not speakers
+    summary: >-
+      Fixed level sends the monitor outputs at line level. With speakers connected,
+      the volume knob then has no effect.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Monitor Output Settings}
+    rule: null
+
+  - id: H6
+    title: The Duo headset output shares Headphone 1's mix and level
+    summary: >-
+      The 3.5 mm headset jack follows Headphone 1's mix and level knob, so the two
+      always move together.
+    severity: info
+    models: [duo]
+    source: {guide: duo, page: Get Started, heading: Connecting a Headset}
+    rule: null
+
+  # 8. Recording
+  - id: E1
+    title: Record to media rated at least 100 MB/s
+    summary: >-
+      Use a branded microSDHC/SDXC card or USB-C drive rated at least 100 MB/s.
+      Slow or unbranded media can cause glitches.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Connecting a MicroSD Card}
+    rule: null
+
+  - id: E2
+    title: Formatting a card erases everything on it
+    summary: >-
+      An unformatted card brings up a format prompt. Formatting erases the card,
+      so this server never does it.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Formatting}
+    rule: null
+
+  - id: E3
+    title: Check that recording media is mounted, and know what REC does
+    summary: >-
+      REC is green when media is ready, red while recording and orange when
+      paused. By default a press pauses and a hold stops. With no media mounted,
+      an on-board recording can't start.
+    severity: blocker
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Starting and Stopping}
+    rule: no-recording-media
+
+  - id: E4
+    title: Post-fader multitrack records a faded-down channel as silence
+    summary: >-
+      Multitrack lets you edit each track later. Pre-fader tracks are recorded at
+      unity whatever the fader; post-fader tracks follow the fader, so a channel
+      faded down records nothing.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Activating Multitrack Recording}
+    rule: post-fader-multitrack-silent-track
+
+  - id: E5
+    title: Multitrack can record raw, unprocessed tracks
+    summary: >-
+      Bypassing processing records raw tracks while the stereo mix keeps its
+      processing. The Duo guide says this works with pre-fader multitrack only
+      (open question Q4).
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Bypassing Processing}
+    rule: null
+
+  - id: E6
+    title: Tap the timer to place markers
+    summary: Tap the timer while recording to drop a marker you can find in editing.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Placing Markers}
+    rule: null
+
+  - id: E7
+    title: Record to a computer on USB 1 Main
+    summary: >-
+      USB 1 Main is the only USB device with multitrack; USB 2 and Chat are stereo
+      only.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Selecting the Main USB Device}
+    rule: null
+
+  - id: E8
+    title: Turn USB multitrack off for apps that can't pick channels
+    summary: >-
+      Apps that mix every channel together (Ecamm Live, for example) and browser
+      streaming on Windows need USB multitrack off.
+    severity: warning
+    models: [duo, pro2]
+    profile: {show_type: [streaming]}
+    source: {guide: both, page: Setting Up USB Connections, heading: USB Main}
+    rule: usb-multitrack-for-streaming
+
+  - id: E9
+    title: Map MIDI CC 17 on channel 1 to start a DAW from REC
+    summary: >-
+      The REC button doesn't control a DAW by default. Map MIDI CC 17, channel 1,
+      to record in the DAW if you want it to.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Using the REC Button}
+    rule: null
+
+  - id: E10
+    title: The playback screen mutes all other audio
+    summary: >-
+      Opening playback on the console silences everything else, which explains a
+      sudden loss of audio.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Recording, heading: Listening to your Recordings}
+    rule: null
+
+  # 9. SMART pads
+  - id: S1
+    title: Loading pad sounds stops audio (Transfer Mode)
+    summary: >-
+      Loading or exporting pad sounds puts the console in Transfer Mode and stops
+      audio. Never do it during a recording or stream.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: SMART Pads, heading: Connecting to the RØDECaster App}
+    rule: null
+
+  - id: S2
+    title: Pads take MP3 or WAV
+    summary: Pad sounds must be MP3 or WAV, within 4 GB of internal storage.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: SMART Pads}
+    rule: null
+
+  - id: S3
+    title: Set faders and processing before recording onto a pad
+    summary: >-
+      Recording to a pad captures the whole mix except the pads, so set levels and
+      processing first.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: SMART Pads, heading: Recording Audio Directly to a Sound Pad}
+    rule: null
+
+  - id: S4
+    title: An FX pad targets one mic channel
+    summary: Each FX pad applies to a single mic channel; set up one pad per mic.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: SMART Pads, heading: Setting up an FX Pad}
+    rule: null
+
+  - id: S5
+    title: Ducking and fade pads treat mic channel 1 as the host
+    summary: >-
+      Ducking, and Fade with Exclude Host, assume the host is on mic channel 1.
+      Put the host on input 1 and Headphone 1.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: SMART Pads, heading: Mixer Actions}
+    rule: host-not-on-channel-1
+
+  - id: S6
+    title: A Censor pad mutes every channel while it plays
+    summary: A Censor pad left latched on when recording starts silences the whole show.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: SMART Pads, heading: Mixer Actions}
+    rule: null
+
+  # 10. Power, firmware and shows
+  - id: F1
+    title: Use the supplied PSU or a 30 W USB-C PD power bank
+    summary: >-
+      A power bank must supply at least 30 W (15 V, 2 A). Expect roughly an hour
+      per 10 Wh; brightness, LEDs, USB devices and phantom power all shorten it.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Powering}
+    rule: null
+
+  - id: F2
+    title: Keep firmware up to date
+    summary: >-
+      Settings survive a firmware update. Update on the console or with the
+      RØDECaster App; this server never updates firmware itself.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Updating Firmware}
+    rule: firmware-untested
+
+  - id: F3
+    title: Beta firmware needs a factory reset to leave
+    summary: >-
+      Beta firmware is opt-in, and going back to stable needs a factory reset from
+      the RØDECaster App. This server is untested on beta firmware.
+    severity: warning
+    models: [duo, pro2]
+    source: {guide: both, page: Updating Firmware, heading: Beta Mode}
+    rule: firmware-untested
+
+  - id: F4
+    title: Export a Show before making big changes
+    summary: >-
+      Exporting a Show saves every setting to a card or drive. Do it on the console
+      before applying several fixes, and keep one per show or creator.
+    severity: tip
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Saving and Exporting Settings as a Show}
+    rule: null
+
+  - id: F5
+    title: A factory reset erases all configuration
+    summary: >-
+      Export a Show first. This server never resets the console; only point the
+      user to it with that warning.
+    severity: info
+    models: [duo, pro2]
+    source: {guide: both, page: Get Started, heading: Factory Reset}
+    rule: null

@@ -2,6 +2,15 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: RØDE best-practice knowledge base, step 1 (#73)
+
+- `src/rodecaster_mcp/checkup/best_practices.yaml`: the 58 research-doc entries (G1…F5) as data. Each has our paraphrase, a severity, the models it applies to, an optional show-type scope, a guide citation (page and heading), the checkup rule that will cite it, and `pending` for rules blocked by an unmapped property (L2 listen state, H4 monitor auto-mute).
+- `checkup/kb.py` loads it once at import into frozen pydantic models (unknown keys, bad severities, non-`rode.com` URLs, duplicate IDs and `pending` without a rule all fail at startup). `kb_version` is a content hash, so it changes whenever an entry does. Entries with no page URL cite the front page of the guide for the model being asked about.
+- New resource `rodecaster://best-practices/{model}` (`duo` / `pro2`): the entries for that model, most severe first. It is static and never opens the console. The server instructions, `podcast-preflight` and `troubleshoot-audio` now tell the assistant to read it for the detected model and cite entries.
+- Tests keep the YAML and the research doc in sync (same IDs and severities; every `rule:` matches the doc's mapping table, and every mapped rule has an entry).
+- New runtime dependency: PyYAML (dev: `types-PyYAML`).
+- No device access and no `safety/` change. The checkup engine (#25), finding citations, the report's `advice` list and write-time advisories come later.
+
 ## 2026-11-29: RØDE manual best practices and checkup knowledge-base addendum (#73)
 
 - `docs/research/RODE-MANUAL-BEST-PRACTICES.md`: recommendations from the RØDECaster Pro II and Duo user guides (read 2026-11-29), paraphrased, in 10 areas with IDs (G1, M1, R2…), citations (page › heading), severities and property-mapping status. Includes a model-differences table and a mapping to the first checkup rule set; gives #23 its RØDE citation for `voice-mic-hpf-off` (P3, kept a tip).
