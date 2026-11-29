@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: RØDE manual best practices and checkup knowledge-base addendum (#73)
+
+- `docs/research/RODE-MANUAL-BEST-PRACTICES.md`: recommendations from the RØDECaster Pro II and Duo user guides (read 2026-11-29), paraphrased, in 10 areas with IDs (G1, M1, R2…), citations (page › heading), severities and property-mapping status. Includes a model-differences table and a mapping to the first checkup rule set; gives #23 its RØDE citation for `voice-mic-hpf-off` (P3, kept a tip).
+- Five open questions for desk checks: the pads strip shows processing enabled although the guide says pads can't be processed (Q1, affects finding 1 of the Duo health-check example), strip vs fader numbering, Duo multitrack channel count, Duo bypass-processing scope, unity on the 0–127 fader scale.
+- Spec addendum in `docs/specs/2026-11-27-console-checkup-design.md`: ship the guide findings as `checkup/best_practices.yaml`, cite entries from findings, add an `advice` list to the report, and return write-time `advisories` (rules on the projected tree minus the current tree) from mutating tools. Advisories never refuse a write.
+- Docs only; no code or safety changes.
+
 ## 2026-11-29: rename to rodecaster-mcp, and registry metadata for 0.1.0
 
 - Redoes private PR #30 on the public repo: distribution and console script `rodecaster-duo-mcp` → `rodecaster-mcp`, import package `rodecaster_duo_mcp` → `rodecaster_mcp`, MCP server name `rodecaster-duo` → `rodecaster`. No behaviour change; the `RCD_*` env flags keep their names. Historical STATUS entries and review docs keep the old names, as written at the time.
