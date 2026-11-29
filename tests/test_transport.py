@@ -12,13 +12,13 @@ from typing import Any
 
 import pytest
 
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import constants as c
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.errors import UnsafeFrameError
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.transport import (
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import constants as c
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.errors import UnsafeFrameError
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.transport import (
     DeviceBusyError,
     DeviceNotFoundError,
     HidDeviceInfo,
@@ -28,7 +28,7 @@ from rodecaster_duo_mcp.transport import (
     TransportClosedError,
     select_device,
 )
-from rodecaster_duo_mcp.transport.errors import AmbiguousDeviceError
+from rodecaster_mcp.transport.errors import AmbiguousDeviceError
 from tests import fixture_data as fx
 
 
@@ -233,7 +233,7 @@ class FakeHidModule:
 
 def test_hid_transport_constructor_does_not_import_hid() -> None:
     code = (
-        "import sys; from rodecaster_duo_mcp.transport import HidTransport; "
+        "import sys; from rodecaster_mcp.transport import HidTransport; "
         "HidTransport(); assert 'hid' not in sys.modules"
     )
     subprocess.run([sys.executable, "-c", code], check=True)

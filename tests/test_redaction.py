@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from rodecaster_duo_mcp.model.redaction import REDACTED, is_secret
-from rodecaster_duo_mcp.model.tree import StateTree
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
+from rodecaster_mcp.model.redaction import REDACTED, is_secret
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
 from tests import fixture_data as fx
 
 SECRET = [

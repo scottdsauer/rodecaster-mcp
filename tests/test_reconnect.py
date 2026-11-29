@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 from mcp.client import Client
 
-from rodecaster_duo_mcp.device import DeviceManager, DeviceUnavailableError
-from rodecaster_duo_mcp.transport.errors import TransportError
+from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
+from rodecaster_mcp.transport.errors import TransportError
 from tests.test_mcp_server import Rig, call, make_server
 
 
@@ -72,7 +72,7 @@ def test_reconnects_only_once(rig: Rig) -> None:
 
 def test_write_does_not_auto_retry(rig: Rig) -> None:
     """A write on a dead session fails; whether a frame went out is unknown, so no retry."""
-    from rodecaster_duo_mcp import handlers
+    from rodecaster_mcp import handlers
 
     mgr = DeviceManager(dry_run=True, transport_factory=rig.factory)
     mgr.tree()
@@ -126,7 +126,7 @@ async def test_write_tool_after_reader_death_never_retries_the_write(rig: Rig) -
 def test_resync_timeout_does_not_reconnect(rig: Rig) -> None:
     """#50: a sync timeout usually means the RØDECaster App holds the console;
     reconnecting would send session-open again and take it back."""
-    from rodecaster_duo_mcp.session import SyncTimeoutError
+    from rodecaster_mcp.session import SyncTimeoutError
 
     _, mgr = make_server(rig)
     mgr.tree()

@@ -12,16 +12,16 @@ from typing import Any
 
 import pytest
 
-from rodecaster_duo_mcp.model.diff import DiffKind
-from rodecaster_duo_mcp.model.tree import StateTree
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import ALLOWLIST, SafeWriter, VerifyPolicy, WriteVerificationError
-from rodecaster_duo_mcp.safety import allowlist as allowlist_module
-from rodecaster_duo_mcp.safety.allowlist import find_entry
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport import MockTransport, SimulatedDevice
+from rodecaster_mcp.model.diff import DiffKind
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import ALLOWLIST, SafeWriter, VerifyPolicy, WriteVerificationError
+from rodecaster_mcp.safety import allowlist as allowlist_module
+from rodecaster_mcp.safety.allowlist import find_entry
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 from tests import fixture_data as fx
 
 MIC1 = (26,)
@@ -89,7 +89,7 @@ def test_mute_press_button_is_not_treated_as_volatile() -> None:
     # Our write never presses SOLOMUTEBUTTON, and a press sets mutePressed back to
     # false before the cascade settles, so it is not ignored: a button still held
     # during verification means a human is touching the desk, and must fail.
-    from rodecaster_duo_mcp.safety.verify import VOLATILE
+    from rodecaster_mcp.safety.verify import VOLATILE
 
     assert not [p for p in VOLATILE if p[0] in ("SOLOMUTEBUTTON", "*") and p[1] == "mutePressed"]
     assert ("SOLOMUTEBUTTON", "mutePressed") not in mute_entry().verification.side_effects
@@ -159,7 +159,7 @@ def test_replayed_press_fails_without_the_policy(monkeypatch: pytest.MonkeyPatch
         "ALLOWLIST",
         tuple(bare if e is mute_entry() else e for e in ALLOWLIST),
     )
-    from rodecaster_duo_mcp.safety.gate import WriteGate
+    from rodecaster_mcp.safety.gate import WriteGate
 
     w, _ = _writer(_events("mute"))
     w.gate = WriteGate()

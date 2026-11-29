@@ -12,12 +12,12 @@ import pytest
 from mcp import types
 from mcp.client import Client
 
-from rodecaster_duo_mcp.config import approval_from_env
-from rodecaster_duo_mcp.device import DeviceManager
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.safety import approval as appr
-from rodecaster_duo_mcp.server import Settings, build_server
+from rodecaster_mcp.config import approval_from_env
+from rodecaster_mcp.device import DeviceManager
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.safety import approval as appr
+from rodecaster_mcp.server import Settings, build_server
 from tests.test_mcp_server import MIC1, Rig, call, call_error
 
 # --- unit: grants ----------------------------------------------------------------------

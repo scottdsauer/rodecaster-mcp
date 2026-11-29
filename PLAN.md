@@ -1,4 +1,4 @@
-# rodecaster-duo-mcp — Project Plan
+# rodecaster-mcp — Project Plan
 
 An unofficial, open-source MCP server for the **RØDECaster Duo**. It lets an AI assistant read and control the console: mutes, levels, routing, processing, SMART pads and recorder state.
 
@@ -104,7 +104,7 @@ Status: **PLANNING** · Created 2026-11-25 · Owner: Scott Sauer (github.com/sco
 
 ```
 ┌────────────────────────┐  stdio (JSON-RPC)  ┌─────────────────────────────────────────┐
-│ Claude Code / Desktop  │ ◄────────────────► │ rodecaster-duo-mcp                      │
+│ Claude Code / Desktop  │ ◄────────────────► │ rodecaster-mcp                          │
 └────────────────────────┘                    │  mcp/      tools · resources · prompts  │
                                               │  domain/   Channel, Bus, Pad, Recorder  │
                                               │            (friendly names ↔ objIDs)    │
@@ -123,7 +123,7 @@ Status: **PLANNING** · Created 2026-11-25 · Owner: Scott Sauer (github.com/sco
 - Python 3.12, managed by `uv`. The system Python is 3.9, which is too old for the `mcp` package.
 - The official `mcp` SDK (FastMCP), `hidapi` (the `hid` binding), and `pydantic` for tool schemas.
 - `pytest` + `hypothesis` for tests, `ruff` + `mypy` for linting and typing, `hatchling` for builds.
-- Ships via `uvx rodecaster-duo-mcp` (PyPI).
+- Ships via `uvx rodecaster-mcp` (PyPI).
 - rodey (Python, MIT) is the closest reference. We write our own code with credit, porting rather than copying.
 
 **Key design rules**
@@ -199,7 +199,7 @@ Legend: 🤖 = agents run autonomously · 🧑 = needs the device owner (Duo: Sc
 ### Phase 2d — Multi-device model (🤖)
 - Hardware verification keyed by `(model, firmware)`, not a single boolean per allowlist entry. A Duo verification never unlocks a Pro II write, and the reverse.
 - The mute cascade size and any other per-model counts come from the device's layout, not constants.
-- Device-neutral wording in server instructions, prompts and errors (the model comes from `SYSTEM.boardType`). The repo was renamed to `rodecaster-mcp` on 2026-11-27; the package and command rename is PR #30.
+- Device-neutral wording in server instructions, prompts and errors (the model comes from `SYSTEM.boardType`). The repo was renamed to `rodecaster-mcp` on 2026-11-27; the package, command and server were renamed on 2026-11-29.
 - Tests run against both fixture sets.
 - ✅ Every allowlist entry reports its verification per model; both fixtures pass the full suite.
 
@@ -222,8 +222,8 @@ Legend: 🤖 = agents run autonomously · 🧑 = needs the device owner (Duo: Sc
 - Wrap the library in the MCP SDK: the tools, resources, subscriptions and prompts from §3.
 - Testing:
   - Integration tests use the SDK in-memory client session against the mock transport.
-  - Manual testing uses the MCP Inspector (`npx @modelcontextprotocol/inspector uv run rodecaster-duo-mcp`).
-  - Then register the server in Claude Code (`claude mcp add rodecaster-duo -- uv run --directory ~/Projects/rodecaster-duo-mcp rodecaster-duo-mcp`).
+  - Manual testing uses the MCP Inspector (`npx @modelcontextprotocol/inspector uv run rodecaster-mcp`).
+  - Then register the server in Claude Code (`claude mcp add rodecaster -- uv run --directory ~/Projects/rodecaster-mcp rodecaster-mcp`).
 - Agents:
   - **MCP agent** for the server.
   - **Docs agent** in parallel, writing the README tool reference and a Claude Desktop / Claude Code setup guide.
@@ -243,10 +243,10 @@ Legend: 🤖 = agents run autonomously · 🧑 = needs the device owner (Duo: Sc
 - 🤖 Then:
   - flip the repo to public
   - tag `v0.1.0`
-  - publish to PyPI (`uvx rodecaster-duo-mcp`)
+  - publish to PyPI (`uvx rodecaster-mcp`)
   - add a `server.json` and publish to the official MCP Registry
   - optionally submit to awesome-mcp-servers
-- The repo is already renamed (`rodecaster-mcp`, 2026-11-27; GitHub redirects the old URL); the package/command rename is PR #30, and the PyPI name follows it.
+- The repo is already renamed (`rodecaster-mcp`, 2026-11-27; GitHub redirects the old URL); the package, command and server were renamed on 2026-11-29 (redoing private PR #30), so the PyPI name is `rodecaster-mcp`.
 - Rewrite or squash history first: older commits still contain salted hashes from the dropped privacy test (see PR #6, issue #17). Collaborators already have clones of that history, so the rewrite doesn't hide the hashes from them, and it breaks existing clones and branches: coordinate it with Yash and re-clone afterwards.
 - Add CONTRIBUTING.md, with a call for testers of other models (Pro II mk1, Caster Pro): the domain layer is device-agnostic, so a new model mostly needs a capability map and a fixture.
 - Also offer the Duo findings upstream to rodey and the gcdkgrnvle Companion module as issues or PRs.
@@ -288,8 +288,8 @@ Legend: 🤖 = agents run autonomously · 🧑 = needs the device owner (Duo: Sc
 ## 7. Decisions
 1. **Language:** Python — DECIDED 2026-11-25.
 2. **Build vs extend:** a new Duo-first project, crediting rodey and offering Duo findings upstream — DECIDED.
-3. **Repo name:** `rodecaster-mcp` (renamed from `rodecaster-duo-mcp` on 2026-11-27).
+3. **Repo name:** `rodecaster-mcp` (renamed from `rodecaster-duo-mcp` on 2026-11-27; package, command and server renamed 2026-11-29).
 4. **Hardware-write gate:** the device owner approves the first real write of each property on their model (Duo: Scott, Pro II: Yash) — DECIDED, updated 2026-11-27.
 5. **Supported devices:** Duo and Pro II, both hardware-verified — DECIDED 2026-11-27.
 6. **Collaboration:** GitHub Issues for tasks, one branch and PR per issue, the other person approves every PR; both approve safety changes — DECIDED 2026-11-27.
-7. **Repo/package rename** away from "duo": repo renamed 2026-11-27; package and command rename in PR #30.
+7. **Repo/package rename** away from "duo": repo renamed 2026-11-27; package, command and server renamed 2026-11-29 — DONE.

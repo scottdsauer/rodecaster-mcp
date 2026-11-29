@@ -13,24 +13,24 @@ from dataclasses import replace
 
 import pytest
 
-from rodecaster_duo_mcp.domain import mute
-from rodecaster_duo_mcp.model.capabilities import (
+from rodecaster_mcp.domain import mute
+from rodecaster_mcp.model.capabilities import (
     TESTED_FIRMWARE,
     DeviceIdentity,
     DeviceModel,
     device_key,
     firmware_tested,
 )
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.safety import (
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.safety import (
     ALLOWLIST,
     AllowEntry,
     ApprovalRequiredError,
     WriteGate,
     WriteRefusedError,
 )
-from rodecaster_duo_mcp.safety import writer as writer_module
+from rodecaster_mcp.safety import writer as writer_module
 from tests.test_safety_review import STRIP, allow_only, root, setup, yes
 
 DUO = DeviceModel.DUO

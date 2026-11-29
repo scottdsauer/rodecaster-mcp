@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol import tcp_frame
-from rodecaster_duo_mcp.protocol.errors import DecodeError
-from rodecaster_duo_mcp.protocol.valuetree import Node
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol import tcp_frame
+from rodecaster_mcp.protocol.errors import DecodeError
+from rodecaster_mcp.protocol.valuetree import Node
 from tests import fixture_data as fx
 
 

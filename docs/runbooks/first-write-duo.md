@@ -37,10 +37,10 @@ a mid-call `elicitation/create` request instead. Both are tested.
    ```sh
    claude mcp add rodecaster-live -s user \
      -e RCD_DRY_RUN=0 -e RCD_APPROVAL=elicit -e RCD_READ_ONLY=0 \
-     -- uv run --directory ~/Projects/rcd-approval rodecaster-duo-mcp
+     -- uv run --directory ~/Projects/rcd-approval rodecaster-mcp
    ```
 
-   Disable the everyday `rodecaster-duo` server for this session, because only one process
+   Disable the everyday `rodecaster` server for this session, because only one process
    can hold the device (rule 7).
 3. Start a new Claude Code session and ask: *"Call server_info and get_status on
    rodecaster-live."* Check:
@@ -58,7 +58,7 @@ a mid-call `elicitation/create` request instead. Both are tested.
 8. Optional, the second #14 item: *"Turn HPF on for Channel 1"*, approve, then turn it off and
    approve again.
 9. Ask Claude to call `release_device`. Then remove the live server:
-   `claude mcp remove rodecaster-live -s user`. Re-enable `rodecaster-duo`.
+   `claude mcp remove rodecaster-live -s user`. Re-enable `rodecaster`.
 
 ## Afterwards
 

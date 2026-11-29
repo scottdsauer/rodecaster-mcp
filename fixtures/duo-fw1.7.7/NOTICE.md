@@ -13,7 +13,7 @@
 1. Scott's Duo (firmware 1.7.7) was opened read-only on 2026-11-25 and sent
    only session-open. It answered with one full sync: 584 report-4s, no drops.
 2. The raw reports were reassembled and decoded with this project's codec.
-3. `rodecaster_duo_mcp.model.sanitize.sanitize_structure` replaced **every
+3. `rodecaster_mcp.model.sanitize.sanitize_structure` replaced **every
    property value** with a neutral value of the same type: int and int64 0,
    bool false, double 0.0, string `""`, binary and arrays empty. Node types,
    property names, property order and the tree shape are kept.

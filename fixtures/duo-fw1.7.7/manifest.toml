@@ -5,7 +5,7 @@ transport = "usb-hid"
 capture_date = "2026-11-25"
 capture_source = "session-open only (checklist H1); one full-sync message"
 format = "hid-message"  # u32le body_len | JUCE fullSync body (one HID message, not chunked)
-sanitation = "rodecaster_duo_mcp.model.sanitize.sanitize_structure (scripts/make_structure_fixture.py)"
+sanitation = "rodecaster_mcp.model.sanitize.sanitize_structure (scripts/make_structure_fixture.py)"
 preserved_values = ["SYSTEM.boardType", "SYSTEM.systemFirmwareVersion"]
 
 # The private capture this was built from (not committed).

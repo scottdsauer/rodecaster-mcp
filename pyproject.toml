@@ -1,5 +1,5 @@
 [project]
-name = "rodecaster-duo-mcp"
+name = "rodecaster-mcp"
 dynamic = ["version"]
 description = "Unofficial MCP server for the RØDECaster Duo and Pro II podcast consoles (USB HID control), with a safety layer for AI-driven writes. Not affiliated with RØDE Microphones."
 readme = "README.md"
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-rodecaster-duo-mcp = "rodecaster_duo_mcp.server:main"
+rodecaster-mcp = "rodecaster_mcp.server:main"
 
 [project.urls]
 Repository = "https://github.com/scottdsauer/rodecaster-mcp"
@@ -42,10 +42,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "src/rodecaster_duo_mcp/__init__.py"
+path = "src/rodecaster_mcp/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rodecaster_duo_mcp"]
+packages = ["src/rodecaster_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -71,4 +71,4 @@ ignore = ["SIM300"]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
-packages = ["rodecaster_duo_mcp"]
+packages = ["rodecaster_mcp"]

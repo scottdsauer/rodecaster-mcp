@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 from mcp.client import Client
 
-from rodecaster_duo_mcp import app_guard
-from rodecaster_duo_mcp.device import DeviceUnavailableError
+from rodecaster_mcp import app_guard
+from rodecaster_mcp.device import DeviceUnavailableError
 from tests.test_mcp_server import Rig, call, call_error, make_server
 
 

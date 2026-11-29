@@ -97,7 +97,7 @@ channel the user didn't describe.
 ## Code layout
 
 ```
-src/rodecaster_duo_mcp/checkup/
+src/rodecaster_mcp/checkup/
   profile.py   CheckupProfile / ChannelUse (pydantic)
   rules.py     Rule dataclass + the rule functions
   engine.py    run_checkup(tree, profile, writer_settings) -> CheckupReport

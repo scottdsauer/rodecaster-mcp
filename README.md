@@ -1,15 +1,16 @@
-# rodecaster-duo-mcp
+# rodecaster-mcp
 
 > **Unofficial — not affiliated with or endorsed by RØDE Microphones.**
 > "RØDE" and "RØDECaster" are trademarks of their respective owner and are used
 > here only to describe compatibility. This project talks to the console over a
 > reverse-engineered USB protocol; use it at your own risk.
 
+<!-- mcp-name: io.github.scottdsauer/rodecaster-mcp -->
+
 An open-source [Model Context Protocol](https://modelcontextprotocol.io) server
 that lets an AI assistant read, and with your approval control, a RØDECaster
 podcast console over USB. It is developed and tested on the **RØDECaster Duo**;
-**RØDECaster Pro II** support is in progress (the package name will drop "duo"
-before the first release). Today it reads the full console state; writes are
+**RØDECaster Pro II** support is in progress. Today it reads the full console state; writes are
 limited to channel mutes and processing toggles, all dry-run until each is
 approved at the desk. Levels, routing, SMART pads and recorder control are
 planned. It talks to the console's vendor HID interface locally, with no cloud
@@ -58,7 +59,7 @@ cd ~/Projects/rodecaster-mcp && uv sync
 **Claude Code:**
 
 ```sh
-claude mcp add rodecaster-duo -- uv run --directory ~/Projects/rodecaster-mcp rodecaster-duo-mcp
+claude mcp add rodecaster -- uv run --directory ~/Projects/rodecaster-mcp rodecaster-mcp
 ```
 
 Add `-e RCD_READ_ONLY=1` (before `--`) for a server that cannot write at all.
@@ -68,16 +69,16 @@ Add `-e RCD_READ_ONLY=1` (before `--`) for a server that cannot write at all.
 ```json
 {
   "mcpServers": {
-    "rodecaster-duo": {
+    "rodecaster": {
       "command": "uv",
-      "args": ["run", "--directory", "/Users/YOU/Projects/rodecaster-mcp", "rodecaster-duo-mcp"],
+      "args": ["run", "--directory", "/Users/YOU/Projects/rodecaster-mcp", "rodecaster-mcp"],
       "env": { "RCD_DRY_RUN": "1" }
     }
   }
 }
 ```
 
-**MCP Inspector:** `npx @modelcontextprotocol/inspector uv run rodecaster-duo-mcp`
+**MCP Inspector:** `npx @modelcontextprotocol/inspector uv run rodecaster-mcp`
 
 The server opens the console lazily, on the first tool or resource call that
 needs it, and keeps that one connection until it exits or you call

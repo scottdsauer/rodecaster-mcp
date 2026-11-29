@@ -23,7 +23,7 @@ PR's diff.
   - altitude: is the design at the right level;
   - CLAUDE.md conventions and safety rules;
   - others the skill assigns.
-- **Scope:** `src/rodecaster_duo_mcp/`, about 6,400 lines, at `main` `170966b`. Tests (about 6,500 lines) were run as a baseline and
+- **Scope:** `src/rodecaster_mcp/`, about 6,400 lines, at `main` `170966b`. Tests (about 6,500 lines) were run as a baseline and
   passed, 717 of them, but they were not the review target.
 - **Constraints given to the reviewers:**
   - review only, with no edits;

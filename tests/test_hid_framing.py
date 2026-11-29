@@ -8,10 +8,10 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rodecaster_duo_mcp.protocol import constants as c
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import tcp_frame
-from rodecaster_duo_mcp.protocol.errors import DecodeError, UnsafeFrameError
+from rodecaster_mcp.protocol import constants as c
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import tcp_frame
+from rodecaster_mcp.protocol.errors import DecodeError, UnsafeFrameError
 
 # --- constants -----------------------------------------------------------------
 

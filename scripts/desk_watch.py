@@ -28,13 +28,13 @@ import sys
 import time
 from pathlib import Path
 
-from rodecaster_duo_mcp.model.diff import diff_trees, node_type_at
-from rodecaster_duo_mcp.model.layout import discover_layout
-from rodecaster_duo_mcp.model.redaction import REDACTED, is_secret
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport.hid_transport import HidTransport
+from rodecaster_mcp.model.diff import diff_trees, node_type_at
+from rodecaster_mcp.model.layout import discover_layout
+from rodecaster_mcp.model.redaction import REDACTED, is_secret
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport.hid_transport import HidTransport
 
 if len(sys.argv) != 2:
     raise SystemExit(__doc__)

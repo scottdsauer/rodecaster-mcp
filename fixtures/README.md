@@ -11,7 +11,7 @@ add a `manifest.toml` (counts, sha256) and a `NOTICE.md` (provenance).
 **Never commit a raw capture.** A Duo full sync contains the Wi-Fi password,
 the SSID, IP addresses, serial numbers, UUIDs and account names. Commit only a
 **structural** fixture: decode the capture, zero every value with
-`rodecaster_duo_mcp.model.sanitize.sanitize_structure` (see
+`rodecaster_mcp.model.sanitize.sanitize_structure` (see
 `scripts/make_structure_fixture.py`), and add a test that scans the committed
 bytes for the capture's private values. Notification vectors (paths, names,
 bools) are fine. The repo is private now but is planned to go public, and git

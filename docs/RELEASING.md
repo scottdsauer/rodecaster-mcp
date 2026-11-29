@@ -1,0 +1,60 @@
+# Releasing
+
+How a version gets to PyPI and the official MCP Registry. Per CLAUDE.md, publishing
+to either is Scott's call: agents prepare a release, but a person runs the publish
+commands.
+
+| Name | Value |
+|---|---|
+| PyPI distribution | `rodecaster-mcp` (`uvx rodecaster-mcp`) |
+| Import package | `rodecaster_mcp` |
+| MCP server name | `rodecaster` |
+| Registry name | `io.github.scottdsauer/rodecaster-mcp` |
+
+## 1. Prepare
+
+1. Bump `__version__` in `src/rodecaster_mcp/__init__.py`, and **both** `version`
+   fields in `server.json`, to the same value.
+2. Add a STATUS.md entry.
+3. Check: `uv run pytest` (`tests/test_registry_metadata.py` checks that the
+   versions match, that the README has the `mcp-name` marker, and that the
+   description is 100 characters or fewer), `ruff check`, `ruff format --check`
+   and `mypy src`.
+4. Merge to `main`, then tag: `git tag v0.1.0 && git push origin v0.1.0`.
+
+## 2. PyPI (first, because the registry only points at it)
+
+```sh
+rm -rf dist && uv build
+uvx --from twine twine check dist/*
+uv publish                       # asks for a PyPI API token (or use trusted publishing)
+```
+
+Check from a clean shell: `uvx rodecaster-mcp` should start and wait on stdio
+(press Ctrl-C to stop it). The PyPI page must show the README, which carries the
+hidden `<!-- mcp-name: io.github.scottdsauer/rodecaster-mcp -->` line the
+registry uses to prove ownership.
+
+## 3. MCP Registry
+
+```sh
+brew install mcp-publisher       # or a release binary from github.com/modelcontextprotocol/registry
+mcp-publisher validate           # validates server.json
+mcp-publisher login github       # device flow; proves you own io.github.scottdsauer/*
+mcp-publisher publish
+curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.scottdsauer/rodecaster-mcp"
+```
+
+A "PyPI package not found" error almost always means that PyPI doesn't have
+that exact version yet, or that its README is missing the marker.
+
+## 4. Directories (optional)
+
+- [awesome-mcp-servers](https://github.com/punkpeye/awesome-mcp-servers): open a
+  PR adding one line under the audio/media section. Link the
+  [health-check example](examples/duo-health-check/README.md) as the demo.
+- Glama, PulseMCP, Smithery and mcp.so index GitHub and the registry on their
+  own. Claim each listing once it appears.
+
+Sources: [registry quickstart](https://modelcontextprotocol.io/registry/quickstart),
+[package types](https://modelcontextprotocol.io/registry/package-types).

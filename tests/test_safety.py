@@ -8,13 +8,13 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from rodecaster_duo_mcp.model.capabilities import DeviceModel, detect_model
-from rodecaster_duo_mcp.model.tree import StateTree
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import (
+from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import (
     ALLOWLIST,
     DENYLIST,
     ApprovalRequiredError,
@@ -29,8 +29,8 @@ from rodecaster_duo_mcp.safety import (
     refuse_unverified,
     verify_write,
 )
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport import MockTransport, SimulatedDevice
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 from tests import fixture_data as fx
 
 MUST_DENY = [
@@ -185,7 +185,7 @@ def test_gate_refusals(req: WriteRequest, code: str) -> None:
 
 
 def test_gate_refuses_faders_even_if_not_denylisted(monkeypatch: pytest.MonkeyPatch) -> None:
-    from rodecaster_duo_mcp.safety import gate as gate_mod
+    from rodecaster_mcp.safety import gate as gate_mod
 
     monkeypatch.setattr(gate_mod, "deny_reason", lambda *_: None)
     tree = duo_tree()
@@ -310,7 +310,7 @@ def test_dry_run_is_default_from_env_and_never_sends(caplog: pytest.LogCaptureFi
     w, t, dev = make_writer(env={})
     assert w.dry_run is True
     sent_before = list(t.writes)
-    with caplog.at_level(logging.INFO, logger="rodecaster_duo_mcp.safety"):
+    with caplog.at_level(logging.INFO, logger="rodecaster_mcp.safety"):
         result = w.write((28,), "channelOutputMute", jv.VBool(True))
     assert result.dry_run and not result.sent
     assert t.writes == sent_before
@@ -400,8 +400,8 @@ def test_verification_fails_when_something_else_changed() -> None:
 
 
 def _approve(monkeypatch: pytest.MonkeyPatch, node: Node, name: str, value: jv.Var) -> object:
-    from rodecaster_duo_mcp.safety import allowlist as allowlist_module
-    from rodecaster_duo_mcp.safety.allowlist import AllowEntry
+    from rodecaster_mcp.safety import allowlist as allowlist_module
+    from rodecaster_mcp.safety.allowlist import AllowEntry
 
     # TEST-ONLY: swap the built-in allowlist (WriteGate only accepts its subsets).
     entry = AllowEntry("CHANNEL", name, Tier.T1, jv.type_name(value))

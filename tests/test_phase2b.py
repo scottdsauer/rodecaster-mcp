@@ -11,13 +11,13 @@ import time
 
 import pytest
 
-from rodecaster_duo_mcp.model.capabilities import DeviceModel
-from rodecaster_duo_mcp.protocol import change as ch
-from rodecaster_duo_mcp.protocol import hid_framing as hf
-from rodecaster_duo_mcp.protocol import juce_var as jv
-from rodecaster_duo_mcp.protocol.errors import UnsafeFrameError
-from rodecaster_duo_mcp.protocol.valuetree import Node
-from rodecaster_duo_mcp.safety import (
+from rodecaster_mcp.model.capabilities import DeviceModel
+from rodecaster_mcp.protocol import change as ch
+from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.errors import UnsafeFrameError
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.safety import (
     ALLOWLIST,
     AllowEntry,
     SafeWriter,
@@ -26,8 +26,8 @@ from rodecaster_duo_mcp.safety import (
     WriteRefusedError,
     WriteRequest,
 )
-from rodecaster_duo_mcp.session import DeviceSession
-from rodecaster_duo_mcp.transport import (
+from rodecaster_mcp.session import DeviceSession
+from rodecaster_mcp.transport import (
     HidTransport,
     MockTransport,
     SimulatedDevice,
@@ -274,6 +274,6 @@ def test_partial_outbound_send_marks_transport_failed() -> None:
 
 
 def test_no_allowlisted_name_is_denied_by_the_outbound_guard() -> None:
-    from rodecaster_duo_mcp.safety.denylist import deny_property_reason
+    from rodecaster_mcp.safety.denylist import deny_property_reason
 
     assert [e.property for e in ALLOWLIST if deny_property_reason(e.property)] == []

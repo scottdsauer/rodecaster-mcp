@@ -43,4 +43,4 @@ jobs:
         run: uv run mypy src
 
       - name: Tests
-        run: uv run pytest --cov=rodecaster_duo_mcp --cov-report=term-missing
+        run: uv run pytest --cov=rodecaster_mcp --cov-report=term-missing
