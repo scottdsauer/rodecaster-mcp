@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 
 import pytest
-from hypothesis import given
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from rodecaster_mcp.protocol import constants as c
@@ -238,8 +238,21 @@ def test_reassembler_accepts_report3_when_asked() -> None:
         hf.Reassembler(accept_ids=frozenset({c.REPORT_MODE_OUT}))
 
 
+def _continuation_looks_like_head(body: bytes) -> bool:
+    """Whether a continuation report of ``body`` passes the lost-continuation check."""
+    pieces = [rep[1:].ljust(255, b"\x00") for rep in hf.fragment_as_device(body)[1:]]
+    return any(hf._looks_like_head(piece) for piece in pieces)
+
+
 @given(st.lists(st.binary(min_size=1, max_size=1500), max_size=5))
+@example([bytes(251) + bytes.fromhex("0300000004")])  # #66: must be skipped, not fail
 def test_property_fragment_and_reassemble_are_inverses(bodies: list[bytes]) -> None:
+    # Excluded on purpose (#66): a body whose continuation report is itself a
+    # valid one-report message (exact length, decodable change frame, zero
+    # padding) is indistinguishable from a lost continuation. The reassembler
+    # then abandons the message and the tree goes stale, the safe direction
+    # (see _looks_like_head and the test below). Real bodies hit this rarely.
+    assume(not any(_continuation_looks_like_head(b) for b in bodies))
     r = hf.Reassembler()
     out: list[hf.Inbound] = []
     for body in bodies:
@@ -253,6 +266,22 @@ def test_property_fragment_and_reassemble_are_inverses(bodies: list[bytes]) -> N
         assert [rep[1:] for rep in hf.fragment(body)] == [
             rep[1:] for rep in hf.fragment_as_device(body)
         ]
+
+
+def test_continuation_that_looks_like_a_head_fails_safe() -> None:
+    """#66: hypothesis found this body. Its second report reads as a complete
+    3-byte change frame (``ChildRemoved((), 0)``), so it's treated as a lost
+    continuation, as for a real drop: the message is abandoned, the tail is
+    delivered as its own frame, and an integrity error is counted, which marks
+    the session's tree stale so writes are refused until a full sync."""
+    body = bytes(251) + bytes.fromhex("0300000004")
+    assert _continuation_looks_like_head(body)
+    r = hf.Reassembler()
+    out: list[hf.Inbound] = []
+    for rep in hf.fragment_as_device(body):
+        out += r.push(rep)
+    assert out == [hf.Message(bytes.fromhex("040000"))]
+    assert r.integrity_errors == 1
 
 
 # --- TCP frame (Yeradon fixture container) ---------------------------------------------
