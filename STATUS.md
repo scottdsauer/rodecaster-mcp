@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: legacy-protocol approval form shows the code and target on the field (#57)
+
+- Only the 2026-07-28 path (`InputRequiredResult`) put the confirmation code and `NODE[..].prop old -> new` on the form field. The legacy path called `ctx.elicit(message, ApprovalForm)` with the bare field, so a client that renders only fields (as Claude Code did at the desk, 2026-11-28) showed no code and no target. That failed closed, but the first write couldn't be approved, or would be approved blind.
+- New `safety.approval.approval_form(approved, code)` builds a per-request `ApprovalForm` subclass with the same field title and description as `approval_schema`, and the legacy path uses it.
+- Tests: the field test now runs on both `auto` and `legacy`, and `test_both_paths_render_the_same_approval_field` guards against drift. `safety/`: needs both.
+
 ## 2026-11-29: a reader thread that fails to start no longer leaves the handle open (#56)
 
 - If `threading.Thread.start()` raised in `HidTransport.open()` (for example "can't start new thread"), the handle stayed open with nothing draining reports 2/4 (rule 3). The cleanup `close()` then raised on `join()` of the unstarted thread before closing the handle, and the next `open()` orphaned it and opened a second one.

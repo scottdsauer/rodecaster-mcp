@@ -390,7 +390,8 @@ async def _write_with_approval(
             input_requests={APPROVAL_INPUT_KEY: request}, request_state=token
         )
 
-    result = await ctx.elicit(message, appr.ApprovalForm)
+    # The code and target go on the field too, as on the modern path (#57).
+    result = await ctx.elicit(message, appr.approval_form(cause.approved, code))
     if result.action != "accept":
         raise ToolError(f"write not approved ({result.action}): nothing was sent.")
     if result.data.confirm_code.strip() != code:
