@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: framing round-trip property no longer fails at random (#66)
+
+- `test_property_fragment_and_reassemble_are_inverses` claimed any body round-trips, but a body whose continuation report is itself a valid one-report message (exact length, decodable change frame, zero padding), such as `bytes(251) + 0300000004`, trips the deliberate lost-continuation check (`_looks_like_head`). The reassembler is right to treat it as a drop, the safe direction.
+- The property now `assume`s that case away, with the reason in a comment, and pins the found body as an `@example`. The new `test_continuation_that_looks_like_a_head_fails_safe` asserts the exact behaviour: the message is abandoned, the tail is delivered as its own frame, and an integrity error is counted, so the tree goes stale and writes are refused until a full sync.
+- Tests only; no code change.
+
 ## 2026-11-29: an intact full sync is no longer discarded after a timed-out partial (#64)
 
 - `DeviceSession._handle` took the integrity baseline for a new message only when nothing was in progress. When a stale partial was still pending, `push()` abandoned it and started the new message from the same report, and that drop was blamed on the new message. So an intact full sync, the one `resync()` waits for, was discarded and resync timed out (about 10 s in the server, then a reconnect).
