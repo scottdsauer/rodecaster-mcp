@@ -23,10 +23,15 @@ from rodecaster_mcp.transport import MockTransport, SimulatedDevice
 from tests import fixture_data as fx
 
 
-def test_true_is_muted_and_hardware_verified_on_177() -> None:
+def test_true_is_muted_and_hardware_verified_on_duo_177_and_pro2_180() -> None:
     assert mute.MUTE_POLARITY is mute.MutePolarity.TRUE_IS_MUTED
-    assert dict(mute.MUTE_POLARITY_VERIFIED) == {(DeviceModel.DUO, "1.7.7"): "2026-11-25"}
-    assert mute.polarity_verified_summary() == "RØDECaster Duo 1.7.7 (2026-11-25)"
+    assert dict(mute.MUTE_POLARITY_VERIFIED) == {
+        (DeviceModel.DUO, "1.7.7"): "2026-11-25",
+        (DeviceModel.PRO2, "1.8.0"): "2026-11-30",
+    }
+    assert mute.polarity_verified_summary() == (
+        "RØDECaster Duo 1.7.7 (2026-11-25), RØDECaster Pro II 1.8.0 (2026-11-30)"
+    )
 
 
 def test_mapping() -> None:

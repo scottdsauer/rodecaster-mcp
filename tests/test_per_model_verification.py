@@ -36,6 +36,7 @@ from tests.test_safety_review import STRIP, allow_only, root, setup, yes
 DUO = DeviceModel.DUO
 PRO2 = DeviceModel.PRO2
 DUO_177 = (DUO, "1.7.7")
+PRO2_180 = (PRO2, "1.8.0")
 
 
 def ident(model: DeviceModel, fw: str | None) -> DeviceIdentity:
@@ -106,11 +107,14 @@ def test_gate_rejects_an_entry_with_forged_verification() -> None:
 # --- mute polarity ---------------------------------------------------------------------
 
 
-def test_mute_polarity_verified_only_on_duo_177() -> None:
-    assert set(mute.MUTE_POLARITY_VERIFIED) == {DUO_177}
+def test_mute_polarity_verified_only_on_duo_177_and_pro2_180() -> None:
+    assert set(mute.MUTE_POLARITY_VERIFIED) == {DUO_177, PRO2_180}
     assert mute.mute_polarity_verified(ident(DUO, "1.7.7"))
+    assert mute.mute_polarity_verified(ident(PRO2, "1.8.0"))
     assert not mute.mute_polarity_verified(ident(DUO, "1.7.4"))
     assert not mute.mute_polarity_verified(ident(PRO2, "1.7.7"))
+    assert not mute.mute_polarity_verified(ident(DUO, "1.8.0"))
+    assert not mute.mute_polarity_verified(ident(PRO2, None))
     assert not mute.mute_polarity_verified(ident(DUO, None))
 
 
