@@ -20,19 +20,27 @@ commands.
    versions match, that the README has the `mcp-name` marker, and that the
    description is 100 characters or fewer), `ruff check`, `ruff format --check`
    and `mypy src`.
-4. Merge to `main`, then tag: `git tag v0.1.0 && git push origin v0.1.0`.
+4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 ## 2. PyPI (first, because the registry only points at it)
+
+Pushing the tag publishes it. `.github/workflows/release.yml` checks that the tag
+matches `__version__`, runs the tests, builds, runs `twine check`, and publishes
+with **PyPI Trusted Publishing** (OIDC). No API token exists: PyPI trusts only
+`scottdsauer/rodecaster-mcp`, workflow `release.yml`, environment `pypi` (set up
+under the project's Publishing settings on pypi.org, 2026-11-29).
+
+Manual fallback, if the workflow can't be used:
 
 ```sh
 rm -rf dist && uv build
 uvx --from twine twine check dist/*
-uv publish                       # asks for a PyPI API token (or use trusted publishing)
+uv publish                       # asks for a PyPI API token
 ```
 
-Check from a clean shell: `uvx rodecaster-mcp` should start and wait on stdio
-(press Ctrl-C to stop it). The PyPI page must show the README, which carries the
-hidden `<!-- mcp-name: io.github.scottdsauer/rodecaster-mcp -->` line the
+Check from a clean shell: `uvx rodecaster-mcp@X.Y.Z` should start and wait on
+stdio (press Ctrl-C to stop it). The PyPI page must show the README, which carries
+the hidden `<!-- mcp-name: io.github.scottdsauer/rodecaster-mcp -->` line the
 registry uses to prove ownership.
 
 ## 3. MCP Registry

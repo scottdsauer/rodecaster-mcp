@@ -4,6 +4,6 @@ Not affiliated with or endorsed by RØDE Microphones. See PLAN.md for the
 architecture and CLAUDE.md for the non-negotiable safety rules.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = ["__version__"]
