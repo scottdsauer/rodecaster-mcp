@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: SMART pad templates concept, and a read-only list_pads (#85, refs)
+
+- Design spec `docs/specs/2026-11-29-smart-pad-templates-design.md`: the pad state model from our fixtures (SOUNDPADS holds one PAD per *configured* pad: 16 on Duo 1.7.7, 21 on 1.7.4, against 48 PADBUTTONs; 47 properties each, same set on both firmwares), the Transfer Mode upload flow and macOS volume handling, tool surface, manifest format, a CC0-only licence policy, failure modes, a desk-check list (D1-D10, folds in H13) and a three-phase plan.
+- **Proposals only, not applied:** a rule-2a amendment for appending PAD child nodes, and a narrow denylist exception for `transferModeType` / `remountPadStorage`. Both need a PR that Scott and Yash approve, plus desk sessions.
+- Five example manifests in `docs/specs/pad-templates/` (talk show, gaming, news, comedy, snapshot). The 12 sounds are CC0, each Freesound page checked 2026-11-29; the rest are placeholders. No audio in the repo; `sha256` is null until a real download.
+- New read-only tool `list_pads` (`domain/pads.py`): slot hints from `padIdx`, prior-art type labels, name, colour, file, envelope, duplicate/out-of-range `padIdx`. `mapping_verified: false` until H13. Present with `RCD_READ_ONLY`; sends only session-open.
+- Tests: `tests/test_pads.py` (fixtures + hand-set values, Pro II and unknown model, pads stay denylisted, the tool sends nothing) and `tests/test_pad_template_examples.py` (CC0-or-placeholder). THIRD_PARTY_NOTICES: rcp2-cli facts, AccessCaster as facts-only (GPL-3.0). No `safety/` change.
 ## 2026-11-29: console-checkup prompt and MCP integration tests (#27)
 
 - New prompt `console-checkup` (`show_type`, `channels`, both optional). It asks for the setup profile if it isn't given (unlisted channels are unknown, not unused), calls `run_checkup`, and presents findings by severity with why, source (kb_id + guide page) and `fix.status`, then the report's `advice`, the rules run and the rules skipped. It labels the assistant's own suggestions as opinion. It applies each fix only after an explicit yes to that fix, never batched, by calling exactly `fix.tool` / `fix.args`, and offers a re-run at the end. A read-only server gets a variant with manual steps only; the text names dry-run or live mode.

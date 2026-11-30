@@ -1,0 +1,80 @@
+# Example pad template (concept, issue #85). See interview-talk-show.yaml for the notes.
+format: rodecaster-pad-template
+format_version: 0
+id: news-segment-breaks
+name: News / segment breaks
+description: Stings and transitions between segments of a news or magazine show.
+models: [duo, pro2]
+author: rodecaster-mcp contributors
+pads:
+  - pad: 1
+    type: sound
+    name: Headline sting
+    colour_index: 0
+    replay: true
+    sound:
+      source_url: https://freesound.org/people/Qvantor/sounds/879280/
+      title: Dramatic Piano Sting
+      author: Qvantor
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 5.462
+      sample_rate_hz: 48000
+      sha256: null
+  - pad: 2
+    type: sound
+    name: Segment break
+    colour_index: 1
+    replay: true
+    sound:
+      source_url: https://freesound.org/people/xkeril/sounds/753345/
+      title: Short vibraphone melody
+      author: xkeril
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 12.631
+      sample_rate_hz: 48000
+      sha256: null
+  - pad: 3
+    type: sound
+    name: Transition
+    colour_index: 2
+    replay: true
+    sound:
+      source_url: https://freesound.org/people/xkeril/sounds/701104/
+      title: Whoosh stereo light (transition)
+      author: xkeril
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 2.316
+      sample_rate_hz: 48000
+      sha256: null
+  - pad: 4
+    type: sound
+    name: News open
+    colour_index: 3
+    replay: true
+    sound:
+      placeholder: true
+      want: "News-style show open, 5-15 s, CC0 only. Not chosen yet."
+  - pad: 5
+    type: sound
+    name: Weather / sport bed
+    colour_index: 4
+    replay: true
+    loop: true
+    sound:
+      placeholder: true
+      want: "Loopable light music bed, CC0 only. Not chosen yet."
+  - pad: 6
+    type: mixer
+    name: Duck
+    colour_index: 5
+    mixer_mode: ducking
+    trigger: latching

@@ -1,0 +1,45 @@
+# Example of what export_pad_template would write (concept, issue #85).
+# A snapshot of YOUR console's pads: a backup and a starting point for your own
+# template. It is personal by default: sounds you loaded yourself are not CC0,
+# so a snapshot is never shareable as-is. Values below are illustrative, not
+# read from any console.
+format: rodecaster-pad-template
+format_version: 0
+id: snapshot-2026-11-29-bank-2
+name: My pads (bank 2), snapshot
+description: Exported from a console by export_pad_template.
+models: [duo]                  # the model it was exported from
+author: "<you>"
+shareable: false               # true only if every sound entry is CC0 with a source_url
+snapshot:
+  exported_at: "2026-11-29T20:00:00Z"
+  model: duo
+  firmware: "1.7.7"
+  bank: 2
+  includes_audio: false        # true when the export also copied the files (Transfer Mode)
+pads:
+  - pad: 1
+    type: sound
+    name: My intro
+    colour_index: 0
+    replay: true
+    loop: false
+    gain_db: -12.0
+    envelope: {start: 0.0, fade_in: 0.0, fade_out: 1.0, stop: 1.0}
+    sound:
+      # Where the console had it. With includes_audio: true, local_file and sha256
+      # point at the copy made during export.
+      console_path: /Application/emmc-data/pads/7/My intro.wav
+      local_file: null
+      license: user-owned
+      sha256: null
+  - pad: 2
+    type: mixer
+    name: Censor
+    colour_index: 5
+    mixer_mode: censor
+    trigger: momentary
+  - pad: 3
+    type: unsupported           # FX, MIDI, Quick Dial or system pads: recorded, never applied
+    raw_pad_type: 2
+    name: Robot voice

@@ -1,0 +1,97 @@
+# Example pad template (concept, issue #85). See interview-talk-show.yaml for the notes.
+format: rodecaster-pad-template
+format_version: 0
+id: comedy
+name: Comedy
+description: Punchline and heckle reactions, plus a Censor pad.
+models: [duo, pro2]
+author: rodecaster-mcp contributors
+pads:
+  - pad: 1
+    type: sound
+    name: Rimshot
+    colour_index: 0
+    replay: true
+    envelope: null   # 62 s file of several rimshots: trim by ear first (see interview-talk-show.yaml)
+    sound:
+      source_url: https://freesound.org/people/OverlookHotelRecords/sounds/271208/
+      title: Baddum Tish - Comedy Rimshots - classic rim shot.wav
+      author: OverlookHotelRecords
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 61.943
+      sample_rate_hz: 44100
+      sha256: null
+  - pad: 2
+    type: sound
+    name: Laugh
+    colour_index: 1
+    replay: true
+    sound:
+      source_url: https://freesound.org/people/HowardV/sounds/581528/
+      title: live audience comedy show genuine laughter_moderate.wav
+      author: HowardV
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 16.359
+      sample_rate_hz: 48000
+      sha256: null
+  - pad: 3
+    type: sound
+    name: Crickets
+    colour_index: 2
+    replay: true
+    envelope: null   # 90 s field recording: trim to a few seconds by ear first
+    sound:
+      source_url: https://freesound.org/people/felix.blume/sounds/495396/
+      title: "Cricket, close recording: Santiago"
+      author: felix.blume
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 90.464
+      sample_rate_hz: 44100
+      sha256: null
+  - pad: 4
+    type: sound
+    name: Boo
+    colour_index: 3
+    replay: true
+    sound:
+      source_url: https://freesound.org/people/HowardV/sounds/264378/
+      title: crowd booing
+      author: HowardV
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 21.366
+      sample_rate_hz: 48000
+      sha256: null
+  - pad: 5
+    type: sound
+    name: Airhorn
+    colour_index: 4
+    replay: true
+    sound:
+      source_url: "https://freesound.org/people/P%C3%B3l/sounds/385922/"
+      title: S026_Airhorn_Bright_Sound_Mono.wav
+      author: Pól
+      license: CC0-1.0
+      license_url: http://creativecommons.org/publicdomain/zero/1.0/
+      license_checked: 2026-11-29
+      format: wav
+      duration_s: 3.750
+      sample_rate_hz: 48000
+      sha256: null
+  - pad: 6
+    type: mixer
+    name: Censor
+    colour_index: 5
+    mixer_mode: censor
+    trigger: momentary

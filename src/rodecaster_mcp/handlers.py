@@ -24,6 +24,7 @@ from rodecaster_mcp.checkup.profile import CheckupProfile
 from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import mute
+from rodecaster_mcp.domain import pads as pad_domain
 from rodecaster_mcp.model.capabilities import (
     TESTED_FIRMWARE,
     DeviceIdentity,
@@ -56,6 +57,9 @@ from rodecaster_mcp.schemas import (
     DeviceIdentityOut,
     LayoutSummary,
     NodeOut,
+    PadEnvelopeOut,
+    PadList,
+    PadOut,
     PathProperty,
     PropertyOut,
     RecorderState,
@@ -233,6 +237,61 @@ def list_channels(mgr: DeviceManager) -> ChannelList:
             note=UNVERIFIED_NOTE,
         ),
     )
+
+
+PADS_NOTE = (
+    "One entry per configured pad: empty slots have no record. bank/slot come from padIdx "
+    "and type_hint / mixer_mode_hint from prior art; none is hardware-verified yet (H13). "
+    "Read-only: pad content is denylisted, and loading sounds is not built (#85)."
+)
+
+
+def _pad_out(r: pad_domain.PadRecord) -> PadOut:
+    env = r.envelope
+    return PadOut(
+        position=r.position,
+        path=list(r.path),
+        pad_idx=r.pad_idx,
+        bank=r.bank,
+        slot=r.slot,
+        pad_type=r.pad_type,
+        type_hint=r.type_hint,
+        name=r.name,
+        colour_index=r.colour_index,
+        file_path=r.file_path,
+        active=r.active,
+        loop=r.loop,
+        replay=r.replay,
+        gain_db=r.gain_db,
+        mixer_mode=r.mixer_mode,
+        mixer_mode_hint=r.mixer_mode_hint,
+        envelope=PadEnvelopeOut(
+            start=env.start, fade_in=env.fade_in, fade_out=env.fade_out, stop=env.stop
+        ),
+    )
+
+
+def _pads(tree: StateTree) -> PadList:
+    t = pad_domain.pad_table(tree)
+    return PadList(
+        stale=tree.stale,
+        model=t.model.value,
+        pads_per_bank=t.pads_per_bank,
+        banks=t.banks,
+        slots=t.slots,
+        pad_buttons=t.pad_buttons,
+        selected_bank=t.selected_bank,
+        soundpads_path=None if t.soundpads_path is None else list(t.soundpads_path),
+        pads=[_pad_out(r) for r in t.records],
+        duplicate_pad_idx=list(t.duplicate_pad_idx),
+        out_of_range_pad_idx=list(t.out_of_range_pad_idx),
+        mapping_verified=pad_domain.MAPPING_VERIFIED,
+        note=PADS_NOTE,
+    )
+
+
+def list_pads(mgr: DeviceManager) -> PadList:
+    return _read(mgr, _pads)
 
 
 def _routing(tree: StateTree, channel: str | None, source: int | None) -> RoutingOut:
