@@ -62,6 +62,7 @@ from rodecaster_mcp.schemas import (
     ChannelList,
     CheckupReport,
     NodeOut,
+    PadList,
     PropertyOut,
     ReleaseOut,
     RoutingOut,
@@ -184,6 +185,16 @@ def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager)
         (mapping_verified=false): confirm with the user before acting on it.
         """
         return handlers.list_channels(mgr)
+
+    @mcp.tool(annotations=_READ)
+    def list_pads() -> PadList:
+        """List the SMART pads that are configured: slot, type, name, colour, file. Read-only.
+
+        Empty slots have no record. bank/slot (from padIdx) and type_hint are
+        prior-art labels, NOT hardware-verified (mapping_verified=false, H13).
+        Loading sounds onto pads is not supported.
+        """
+        return handlers.list_pads(mgr)
 
     @mcp.tool(annotations=_READ)
     def get_routing(

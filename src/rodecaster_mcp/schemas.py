@@ -117,6 +117,57 @@ class ChannelList(BaseModel):
     note: str
 
 
+class PadEnvelopeOut(BaseModel):
+    start: float | None = Field(description="padEnvStart: where playback begins, 0..1 of the file")
+    fade_in: float | None = Field(description="padEnvFadeIn: where the fade-up ends, 0..1")
+    fade_out: float | None = Field(description="padEnvFadeOut: where the fade-down begins, 0..1")
+    stop: float | None = Field(description="padEnvStop: where playback ends, 0..1")
+
+
+class PadOut(BaseModel):
+    position: int = Field(description="Record position under SOUNDPADS (stream order)")
+    path: list[int]
+    pad_idx: int | None = Field(description="Raw padIdx: which slot this record fills")
+    bank: int | None = Field(description="1-based bank derived from pad_idx. A HINT (H13)")
+    slot: int | None = Field(
+        description="1-based pad within the bank in padIdx order, which may not be the "
+        "physical position (prior art: Duo display order [0,3,1,4,2,5]). A HINT (H13)"
+    )
+    pad_type: int | None = Field(description="Raw padType code")
+    type_hint: str | None = Field(description="Prior-art label for padType. UNVERIFIED")
+    name: str | None
+    colour_index: int | None
+    file_path: str | None = Field(description="padFilePath on the console's pad storage")
+    active: bool | None = Field(description="padActive: playing / engaged right now")
+    loop: bool | None
+    replay: bool | None
+    gain_db: float | None = Field(description="padGain (dB, per prior art)")
+    mixer_mode: int | None = Field(description="Raw padMixerMode, Mixer pads only")
+    mixer_mode_hint: str | None = Field(description="Prior-art label for mixer_mode. UNVERIFIED")
+    envelope: PadEnvelopeOut
+
+
+class PadList(BaseModel):
+    stale: bool
+    model: str
+    pads_per_bank: int | None = Field(description="Duo: 6, Pro II: 8; None for an unknown model")
+    banks: int
+    slots: int | None
+    pad_buttons: int = Field(description="PADBUTTON nodes under PHYSICALINTERFACE")
+    selected_bank: int | None = Field(description="Raw GUI.selectedBank")
+    soundpads_path: list[int] | None
+    pads: list[PadOut] = Field(description="One entry per configured pad; empty slots have none")
+    duplicate_pad_idx: list[int] = Field(
+        description="padIdx values held by more than one record (polluted table, or a "
+        "sanitized fixture)"
+    )
+    out_of_range_pad_idx: list[int]
+    mapping_verified: bool = Field(
+        description="Whether bank/slot and the type labels are hardware-verified (H13)"
+    )
+    note: str
+
+
 class RoutingCellOut(BaseModel):
     bus: int
     bus_hint: str | None = Field(description="Prior-art output label. UNVERIFIED (H8)")

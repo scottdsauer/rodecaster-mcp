@@ -37,6 +37,7 @@ READ = {
     "server_info",
     "get_status",
     "list_channels",
+    "list_pads",
     "get_routing",
     "list_properties",
     "get_property",

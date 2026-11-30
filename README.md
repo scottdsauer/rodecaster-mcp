@@ -113,6 +113,7 @@ and tools do not accept them as channel names.
 | `server_info` | read | Version and safety flags |
 | `get_status` | read | Connection, model, firmware (and whether it is a tested version), tree freshness, layout, raw recorder state |
 | `list_channels` | read | Every strip: muted, cue, input source (+ unverified hint), processing toggles, master flag |
+| `list_pads` | read | Every configured SMART pad: slot (from `padIdx`, unverified), type hint, name, colour, file, envelope. Loading sounds is not supported yet (#85) |
 | `get_routing` | read | The mix matrix: per source, muted / disabled / linked in each bus (13 per source on the Duo and Pro II, read from the device). Optional `channel` or `source` filter |
 | `list_properties` | read | Raw: one node's properties (secrets redacted) with allowlist / denylist status, and its child runs. `path: []` is the root |
 | `get_property` | read | Raw: one property at a path (redacted) |
