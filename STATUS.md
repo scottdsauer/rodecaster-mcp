@@ -2,6 +2,14 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: console-checkup prompt and MCP integration tests (#27)
+
+- New prompt `console-checkup` (`show_type`, `channels`, both optional). It asks for the setup profile if it isn't given (unlisted channels are unknown, not unused), calls `run_checkup`, and presents findings by severity with why, source (kb_id + guide page) and `fix.status`, then the report's `advice`, the rules run and the rules skipped. It labels the assistant's own suggestions as opinion. It applies each fix only after an explicit yes to that fix, never batched, by calling exactly `fix.tool` / `fix.args`, and offers a re-run at the end. A read-only server gets a variant with manual steps only; the text names dry-run or live mode.
+- `podcast-preflight` now calls `run_checkup` with a profile built from the session plan instead of walking the tree by hand (spec addendum, MCP surface table). Routing and recorder steps stay, because the checkup doesn't cover the recording mix yet (#24).
+- Not included: relaying write-time `advisories`, which don't exist yet (#73 step 3).
+- README: `run_checkup`, `rodecaster://best-practices/{model}` and `console-checkup` added to the reference tables.
+- Tests: `tests/test_checkup_prompt.py` (11). They run the production rules through the MCP client and call the fix each finding names. A `live` fix (unmute Channel 1) is sent and verified and clears on re-run. A `needs_owner_approval` fix (processing bypass off) is refused with `not_hardware_verified` and nothing is sent. `dry_run_only` sends nothing. A read-only server reports `unavailable` and doesn't register the tool. Not in `safety/`; one reviewer.
+
 ## 2026-11-29: legacy-protocol approval form shows the code and target on the field (#57)
 
 - Only the 2026-07-28 path (`InputRequiredResult`) put the confirmation code and `NODE[..].prop old -> new` on the form field. The legacy path called `ctx.elicit(message, ApprovalForm)` with the bare field, so a client that renders only fields (as Claude Code did at the desk, 2026-11-28) showed no code and no target. That failed closed, but the first write couldn't be approved, or would be approved blind.

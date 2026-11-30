@@ -811,7 +811,7 @@ async def test_prompts(rig: Rig) -> None:
     server, _ = make_server(rig)
     async with Client(server) as client:
         names = {p.name for p in (await client.list_prompts()).prompts}
-        assert names == {"podcast-preflight", "troubleshoot-audio"}
+        assert names == {"console-checkup", "podcast-preflight", "troubleshoot-audio"}
         pre = await client.get_prompt("podcast-preflight", {"guests": "host on Channel 1"})
         text = pre.messages[0].content.text  # type: ignore[union-attr]
         assert "get_status" in text and "host on Channel 1" in text and "dry-run" in text
@@ -831,7 +831,8 @@ async def test_prompts_and_instructions_are_device_neutral(rig: Rig) -> None:
     async with Client(server) as client:
         pre = await client.get_prompt("podcast-preflight", {})
         ts = await client.get_prompt("troubleshoot-audio", {"symptom": "no audio"})
-        for prompt in (pre, ts):
+        ck = await client.get_prompt("console-checkup", {})
+        for prompt in (pre, ts, ck):
             text = prompt.messages[0].content.text  # type: ignore[union-attr]
             assert "RØDECaster Duo" not in text and not DUO_ASSUMED.search(text)
             assert re.search(r"\bmodel\b", text)  # tells the assistant to note the model
