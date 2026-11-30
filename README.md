@@ -210,10 +210,41 @@ where, with each project's copyright notice.
 
 ## How this differs from other RØDECaster projects
 
-Short version: **the protocol work is other people's; the Duo hardware
-verification, the safety design and the approval flow are ours.** If you only
-need to control a console from a script today, the projects above already do
-that. This one is for letting an AI assistant do it safely.
+Short version: **the protocol work is other people's. The Duo hardware
+verification, the safety design, the approval flow, the health-check framework
+and its RØDE knowledge base are ours.** If you only need to control a console
+from a script today, the projects above already do that. This one is for
+letting an AI assistant do it safely.
+
+### At a glance
+
+- **All Python, end to end.** The codec, USB framing, transport, safety gate,
+  MCP server and checkup engine are one typed Python package (mypy strict, ruff)
+  with four runtime dependencies (`mcp`, `hidapi`, `pydantic`, `pyyaml`). It
+  installs with `uvx rodecaster-mcp`, with no Rust toolchain or Node runtime.
+  The reference implementations are Rust (Yeradon, rcp2-cli) and JavaScript
+  (the Companion modules). rodey is Python too.
+- **Health-check framework with RØDE's guidance built in.** `run_checkup` audits
+  the console's live settings against a short profile of your show and returns
+  findings, each with a severity, the evidence, and a fix you can approve. It
+  never changes anything on its own: fixes go through the normal write tools,
+  one yes at a time. It ships with a knowledge base of **58 best practices drawn
+  from RØDE's user guides**, paraphrased and cited by guide, page and heading
+  ([docs/research/RODE-MANUAL-BEST-PRACTICES.md](docs/research/RODE-MANUAL-BEST-PRACTICES.md)).
+  It covers gain staging, processing, routing, recording and firmware, and 19
+  entries are wired to checkup rules. The assistant can read it at
+  `rodecaster://best-practices/duo` and `.../pro2`. You can see a real run in
+  [docs/examples/duo-health-check](docs/examples/duo-health-check/).
+- **A multi-agent code review of the whole codebase, with every finding fixed.**
+  Before release, about 10 reviewer agents each went over all of `src/` from a
+  different angle: line by line, cross-file call tracing, efficiency, design
+  level, and the project's safety rules. A verification pass then confirmed and
+  de-duplicated what they found. That gave 18 findings, 15 confirmed with a
+  reproduction, among them a mute that was sent but reported as refused, writes
+  that failed verification during recording, and an approval path that skipped
+  its checks. **All 18 are fixed and closed** (#32, #33, #45–#57, #63–#66),
+  and the test suite has grown to 884 tests. The full record is in
+  [docs/reviews/2026-11-28-deep-code-review.md](docs/reviews/2026-11-28-deep-code-review.md).
 
 ### What is not ours
 
