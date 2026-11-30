@@ -508,26 +508,90 @@ def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
         return (
             "Run a pre-recording check on the RØDECaster console." + who + "\n"
             "1. Call get_status. If connected is false, report the error and stop. Note the "
-            "model and firmware, whether it is a tested version, and whether the tree is "
-            "stale (if so, call resync).\n"
-            "2. Call list_channels. For each strip in use, report muted, cue and processing. "
-            "source_hint labels are unverified: ask the user to confirm which channel is "
-            "which person before changing anything.\n"
+            "model and firmware and whether it is a tested version.\n"
+            "2. Call run_checkup with a profile built from the session plan: show_type "
+            "(interview if there are guests, otherwise ask) and, for each channel the user "
+            'named, in_use true and who. Channels are "Channel N" by strip position; '
+            "source_hint labels are unverified, so confirm with the user which channel is "
+            "which person before building the profile. Report the findings, blockers first, "
+            "and the report's advice, citing each entry's kb_id. Both come from "
+            "rodecaster://best-practices/<duo|pro2>; read it only if you need more detail.\n"
             "3. Call get_routing for the channels in use and flag any bus where a used "
-            "source is muted or disabled (bus labels are unverified hints).\n"
+            "source is muted or disabled (bus labels are unverified hints; the checkup does "
+            "not cover the recording mix yet).\n"
             "4. Report the recorder's raw record_state (its meaning is not mapped yet).\n"
-            "Before the checklist, read rodecaster://best-practices/<duo|pro2> for the "
-            "detected model and add the RØDE advice that fits this session (the blockers "
-            "and warnings first), citing each entry's id and guide page.\n"
             + (
                 "5. The server is read-only: report what should change and tell the user "
                 "to make it on the console.\n"
                 if settings.read_only
-                else "5. Propose, but do not make, any mute/unmute changes. If the user "
-                "agrees, use unmute_channel / mute_channel and report whether it was a dry "
-                f"run (the server is in {'dry-run' if settings.dry_run else 'live'} mode).\n"
+                else "5. Propose, but do not make, each fix. Apply one only after the user "
+                "says yes to that fix, using the tool and args the finding gives, and report "
+                "whether it was a dry run (the server is in "
+                f"{'dry-run' if settings.dry_run else 'live'} mode).\n"
             )
             + "Finish with a short go / no-go checklist."
+        )
+
+    @mcp.prompt(name="console-checkup", title="Console checkup")
+    def console_checkup(
+        show_type: Annotated[
+            str,
+            Field(description="solo, interview, call_in, streaming or other; blank = ask"),
+        ] = "",
+        channels: Annotated[
+            str,
+            Field(
+                description="Who is on which channel and the mic type, e.g. 'host on "
+                "Channel 1 (dynamic), guest on Channel 2 (condenser)'; blank = ask"
+            ),
+        ] = "",
+    ) -> str:
+        """Audit the console's settings against RØDE's guidance, then fix with your OK."""
+        given = []
+        if show_type:
+            given.append(f"show type: {show_type}")
+        if channels:
+            given.append(f"channels: {channels}")
+        plan = (" The user said: " + "; ".join(given) + ".") if given else ""
+        if settings.read_only:
+            fixing = (
+                "4. The server is read-only, so nothing can be changed from here. For each "
+                "finding, give the user the steps to make the change on the console.\n"
+            )
+        else:
+            mode = "dry-run (nothing is sent)" if settings.dry_run else "live"
+            fixing = (
+                "4. Offer the fixes one at a time. Never apply a fix without the user's "
+                "explicit yes to that specific fix, and never batch them. On a yes, call the "
+                "finding's fix.tool with exactly its fix.args, then report the outcome: sent "
+                "and verified, dry run, or refused (give the refusal code and what it means). "
+                "Fix statuses: live = the server will send and verify it; dry_run_only = "
+                "nothing is sent; needs_owner_approval = the first real write of this "
+                "property on this model and firmware, so the console's owner must approve "
+                "it; unavailable = it can't be done from here (status_reason says why), so "
+                "give manual steps instead. For manual fixes, give the steps. "
+                f"The server is in {mode} mode.\n"
+            )
+        return (
+            "Run a settings checkup on the RØDECaster console." + plan + "\n"
+            "1. Build the setup profile. If the user hasn't said, ask: the show type (solo, "
+            "interview, call_in, streaming or other); which channels are in use and by whom; "
+            "and the mic type per channel (dynamic, condenser, other or unknown). Channels "
+            'are "Channel N" by strip position (list_channels shows them; source_hint '
+            "labels are unverified). Leave out channels the user didn't describe: unlisted "
+            "means unknown, not unused.\n"
+            "2. Call run_checkup with that profile. If the console is not available, report "
+            "the error and stop. Note the model and firmware it reports.\n"
+            "3. Present the findings grouped by severity (blockers, then warnings, then "
+            "tips). For each one give the title, the why, the source (cite the kb_id and "
+            "guide page when there is one) and the fix with its fix.status. Then list the "
+            "report's advice (from rodecaster://best-practices/<duo|pro2>): RØDE "
+            "recommendations the checkup can't verify from settings. "
+            "Say how many rules ran and which were skipped, so an empty report isn't taken "
+            "for a clean bill of health. If you add suggestions of your own, label them as "
+            "your opinion, not RØDE's.\n"
+            + fixing
+            + "5. When you're done, offer to run the checkup again to confirm."
         )
 
     @mcp.prompt(name="troubleshoot-audio", title="Troubleshoot audio")

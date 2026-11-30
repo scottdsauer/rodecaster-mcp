@@ -117,6 +117,7 @@ and tools do not accept them as channel names.
 | `list_properties` | read | Raw: one node's properties (secrets redacted) with allowlist / denylist status, and its child runs. `path: []` is the root |
 | `get_property` | read | Raw: one property at a path (redacted) |
 | `resync` | read | Ask for a fresh full sync (session-open only). Clears a stale tree |
+| `run_checkup` | read | Audit the settings against a short profile of your show: findings (blocker, warning, tip) with evidence, RØDE's reasoning and citation, and a fix whose `status` says whether the server would send it, dry-run it, need the owner's approval, or can't do it. Plus RØDE `advice` it can't check from settings. Never changes anything |
 | `release_device` | connection | Close the connection so the RØDECaster App / RØDE Central (or another Claude session) can use the console. Changes no console state |
 | `mute_channel` / `unmute_channel` | write | Mute or unmute a strip by name. Verification expects the source row's mix-cell side effects |
 | `set_processing` | write | Turn `hpf`, `noise_gate`, `compressor`, `deesser`, `aphex`, `eq` or `bypass_processing` on or off. HPF is tier 1; the rest need `RCD_WRITE_TIER=2` |
@@ -148,9 +149,10 @@ probably changed, so check its state before retrying (#47).
 |---|---|
 | `rodecaster://state` | The full state tree as JSON, with secrets redacted |
 | `rodecaster://channels/{name}` | One strip as JSON. Readable as `channel-1` or `1`; subscribe to the canonical `channel-N` form |
+| `rodecaster://best-practices/{model}` | RØDE's user-guide recommendations for `duo` or `pro2`, each with a citation. Static: never opens the console |
 | `rodecaster://protocol` | The discovered layout (strip / mix bases, counts, every root run), source and bus hints, and the allowlist |
 
-All three publish `notifications/resources/updated` over `subscriptions/listen`
+The state, channel and protocol resources publish `notifications/resources/updated` over `subscriptions/listen`
 (MCP 2026-07-28) when the console reports a change, once the device is open.
 Clients on older protocol versions are not offered `resources/subscribe`
 (the capability is advertised as false for them); they can re-read instead.
@@ -159,8 +161,13 @@ Bluetooth addresses, usernames, account codes, show UUIDs and SIP details.
 
 ### Prompts
 
-- `podcast-preflight` (`guests`, optional): checks connection, mutes, routing and
-  recorder state, and proposes (but does not make) changes.
+- `console-checkup` (`show_type`, `channels`, both optional): asks about your
+  show if you didn't say, runs `run_checkup`, presents the findings by severity
+  with RØDE's reasoning and a citation, then offers each fix one at a time and
+  applies it only after you say yes to that fix.
+- `podcast-preflight` (`guests`, optional): checks connection, runs the checkup
+  for the session, then routing and recorder state, and proposes (but does not
+  make) changes.
 - `troubleshoot-audio` (`symptom`): walks the read tools to find why audio is
   missing.
 
