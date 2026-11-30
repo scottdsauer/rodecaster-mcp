@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: release workflow also publishes to the MCP Registry
+
+- A new `registry` job in `.github/workflows/release.yml` runs after the PyPI job. It waits for PyPI to show the version, then downloads `mcp-publisher` v1.8.21 (pinned; the version that published 0.2.0 by hand) and verifies its cosign/sigstore signature. It checks both `server.json` versions against the tag, runs `validate`, then `login github-oidc` and `publish`. No secret: GitHub OIDC proves ownership of `io.github.scottdsauer/*`. The pattern follows the registry's GitHub Actions guide.
+- RELEASING.md: pushing the tag now publishes to both places. The manual `mcp-publisher` steps stay as a fallback.
+- Not exercised yet: OIDC login only works inside a tag-triggered run, so the first real test is the next release. If it fails, the manual fallback publishes, and PyPI isn't affected (the registry job runs last).
+
 ## 2026-11-29: release 0.2.0
 
 - Version 0.2.0 in `__init__.py` and both `server.json` fields. It's a minor bump: new tools since 0.1.0 alongside the fixes.
