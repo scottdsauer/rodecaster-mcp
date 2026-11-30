@@ -55,12 +55,28 @@ Timing and sizes are in §1.2.
 | Interface | 9 |
 | HID PID / bcdDevice on 1.8.0 | `0x0092` / `0x0180`. **Documentation only**: the PID changes with firmware, so never match on it |
 
-That was the **only** RØDE HID interface listed. `0x0092` is on prior-art
-source X's Pro II main-port list. The second `0xFF00` interface that source O
-warns about (PID `0x0026`, interface 3; X calls it the "secondary port") did
-**not** appear with the console on its main port. `select_device` (VID +
-usage page + product name) had exactly one candidate, interface 9, and that
-is the interface that answered session-open.
+With only the main port connected, that was the **only** RØDE HID interface
+listed. `0x0092` is on prior-art source X's Pro II main-port list.
+`select_device` (VID + usage page + product name) had exactly one candidate,
+interface 9, and that is the interface that answered session-open.
+
+**Secondary port (USB 2).** With a second cable from the console's USB 2 port
+to the same Mac (main port still connected), a second interface appeared, the
+one prior-art source O warns about:
+
+| | Main (USB 1) | Secondary (USB 2) |
+|---|---|---|
+| PID / bcdDevice | `0x0092` / `0x0180` | `0x0026` / `0x0180` |
+| hidapi product string | `RODECaster Pro II` (no Ø) | `RØDECaster Pro II` (with Ø) |
+| Usage page / usage | `0xFF00` / `1` | `0xFF00` / `1` |
+| Interface | **9** | 3 |
+
+hidapi listed the secondary interface **first**. Both match VID + usage page +
+product name (the match folds Ø), so only the interface-number rule (#54)
+tells them apart: `select_device` drops interface 3 and picks interface 9.
+That was checked by calling `select_device` on the live enumeration (nothing
+was opened). Matching by usage page alone, or taking the first entry, would
+have picked the wrong interface here.
 
 ### 1.2 Full sync (1.8.0)
 
@@ -188,9 +204,6 @@ report `channelInputSource = 9`.
 
 ## 5. Still to do on the Pro II
 
-- **Transport:** enumerate with a cable in the console's secondary USB-C
-  port, to see whether the `0x0026` interface appears there and confirm
-  `select_device` still picks interface 9.
 - **H16 equivalent:** confirm the physical controls keep responding while
   the server holds the console.
 - **P-H3:** mute polarity and mute-cascade size on the Pro II (CLAUDE.md
