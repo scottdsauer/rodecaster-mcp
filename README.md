@@ -51,6 +51,17 @@ can hang at "Synchronizing device" (desk check H15). The server checks for the
 app before it opens the console and before every write. If the app is running,
 it releases the console and asks you to quit the app (#32).
 
+**From PyPI (no clone needed):** `uvx` fetches and runs the released package.
+
+```sh
+claude mcp add rodecaster -- uvx rodecaster-mcp
+```
+
+For Claude Desktop, use `"command": "uvx", "args": ["rodecaster-mcp"]` in the
+config below. Pin a version with `rodecaster-mcp==0.1.0`.
+
+**From source** (to run the latest `main`, or to develop):
+
 ```sh
 git clone https://github.com/scottdsauer/rodecaster-mcp ~/Projects/rodecaster-mcp
 cd ~/Projects/rodecaster-mcp && uv sync
@@ -174,9 +185,9 @@ Bluetooth addresses, usernames, account codes, show UUIDs and SIP details.
 
 ### Not yet
 
-`set_routing`, `set_channel_level`, `list_pads` / `trigger_pad` and `recorder`
-are deferred until the console mappings they depend on are verified on
-hardware; [STATUS.md](STATUS.md) says why for each.
+`set_routing`, `set_channel_level`, `trigger_pad`, loading pad sounds (#85)
+and `recorder` are deferred until the console mappings they depend on are
+verified on hardware; [STATUS.md](STATUS.md) says why for each.
 
 ## Development
 
