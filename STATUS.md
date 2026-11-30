@@ -2,6 +2,18 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: release 0.2.0
+
+- Version 0.2.0 in `__init__.py` and both `server.json` fields. It's a minor bump: new tools since 0.1.0 alongside the fixes.
+- **New:**
+  - `run_checkup` (#25, #26) and the `console-checkup` prompt (#27);
+  - the RØDE best-practice knowledge base and `rodecaster://best-practices/{model}` (#73 step 1);
+  - read-only `list_pads` (#87);
+  - `podcast-preflight` now runs the checkup.
+- **Fixed:** every finding from the deep code review (#51-#53, #56, #57, #64-#66) and review L5 (volatile updates flooding subscribers, #89).
+- README pin example uses `uvx rodecaster-mcp@0.2.0`. RELEASING.md's tag command is generic.
+- **Release workflow:** `.github/workflows/release.yml` publishes to PyPI on a `v*` tag through Trusted Publishing (OIDC, environment `pypi`). No API token is used.
+
 ## 2026-11-29: volatile updates no longer flood resource subscribers (review L5)
 
 - Every applied notification bumped `StateTree.generation`, and the poller published `rodecaster://state` whenever the generation moved. So a playing pad (`padProgress`, about 20 Hz, H18) or a recording (`recordTimeMs`, `storageVolumeState`) sent a stream of `resources/updated` events. A slow client could hit the SDK's 1024-event listen backlog and be cut off.

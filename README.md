@@ -58,7 +58,7 @@ claude mcp add rodecaster -- uvx rodecaster-mcp
 ```
 
 For Claude Desktop, use `"command": "uvx", "args": ["rodecaster-mcp"]` in the
-config below. Pin a version with `rodecaster-mcp==0.1.0`.
+config below. Pin a version with `uvx rodecaster-mcp@0.2.0`.
 
 **From source** (to run the latest `main`, or to develop):
 
