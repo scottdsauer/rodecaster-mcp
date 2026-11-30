@@ -1,0 +1,39 @@
+# Structural fixture: Yash's RØDECaster Pro II, firmware 1.8.0. All values zeroed.
+model = "pro2"
+firmware = "1.8.0"
+transport = "usb-hid"
+capture_date = "2026-11-30"
+capture_source = "session-open only (checklist P-H1); one full-sync message (scripts/capture_full_sync.py)"
+format = "hid-message"  # u32le body_len | JUCE fullSync body (one HID message, not chunked)
+sanitation = "rodecaster_mcp.model.sanitize.sanitize_structure (scripts/make_structure_fixture.py)"
+preserved_values = ["SYSTEM.boardType", "SYSTEM.systemFirmwareVersion"]
+
+# The private capture this was built from (not committed).
+capture_reports = 614
+capture_report_size = 256
+capture_body_bytes = 156506
+capture_dropped_reports = 0
+capture_time_to_full_sync_s = 0.40
+
+# This file.
+fixture_bytes = 151316
+sha256 = "014420285d46e1eee9ee0204125f329dc2357f3c0225869266b250e782c60fed"
+
+expected_root_children = 702
+expected_nodes = 865
+expected_properties = 7007
+expected_root_runs = 44
+
+# discover_layout on this tree (see docs/PRO2-PROTOCOL.md).
+expected_faders = 9
+expected_channels = 10
+expected_first_channel = 28
+expected_sources = 30
+expected_first_mix = 76
+expected_mixes_per_source = 13
+expected_input_sources = 30
+expected_headphones = 4
+expected_effects = 11
+expected_pads = 24
+expected_sip_call_slots = 3
+expected_sip_registrations = 2
