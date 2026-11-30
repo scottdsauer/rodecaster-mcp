@@ -69,6 +69,7 @@ from rodecaster_mcp import app_guard
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.model.layout import Layout, discover_layout
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.model.volatile import is_volatile
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.safety.allowlist import Tier
 from rodecaster_mcp.safety.approval import OneShotGrants, grants_then
@@ -112,6 +113,8 @@ def default_transport_factory() -> Transport:
 class _Snapshot:
     session: DeviceSession | None = None
     generation: int = -1
+    content_generation: int = -1
+    """The tree's content_generation when taken: volatile updates don't move it (L5)."""
     layout: Layout | None = None
     channels: dict[str, str] = field(default_factory=dict)
     stale: bool = False
@@ -430,6 +433,11 @@ class DeviceManager:
         snap = self._snap
         if snap.session is not session or tree.generation == snap.generation:
             return []
+        if tree.content_generation == snap.content_generation:
+            # Only volatile properties moved (meters, padProgress at ~20 Hz while a pad
+            # plays): nothing a subscriber should re-read for (review L5).
+            snap.generation = tree.generation
+            return []
         new = _snapshot(session, tree)
         self._snap = new
         uris = _diff(snap, new)
@@ -461,14 +469,18 @@ def _snapshot(
 ) -> _Snapshot:
     layout, channels = _fingerprint(tree)
     if not with_state:
-        return _Snapshot(session, tree.generation, layout, channels, tree.stale)
+        return _Snapshot(
+            session, tree.generation, tree.content_generation, layout, channels, tree.stale
+        )
     # Unredacted is fine: only the hash is kept, in memory, and never published.
     # Redacting costs ~100 ms per tree (is_secret on every property).
     exported = tree.to_json(redact=False)
     exported.pop("generation")  # differs per session; only content counts
     doc = json.dumps(exported, sort_keys=True, default=str)
     state = hashlib.sha256(doc.encode()).hexdigest()
-    return _Snapshot(session, tree.generation, layout, channels, tree.stale, state)
+    return _Snapshot(
+        session, tree.generation, tree.content_generation, layout, channels, tree.stale, state
+    )
 
 
 def _fingerprint(tree: StateTree) -> tuple[Layout, dict[str, str]]:
@@ -480,7 +492,9 @@ def _channel_fingerprint(tree: StateTree, path: tuple[int, ...]) -> str:
     node = tree.node_at(path)
     if node is None:
         return ""
-    props = {k: jv.to_python(v) for k, v in node.properties.items()}
+    props = {
+        k: jv.to_python(v) for k, v in node.properties.items() if not is_volatile(node.type, k)
+    }
     return json.dumps([tree.stale, props], sort_keys=True, default=str)
 
 

@@ -27,30 +27,14 @@ confirm which properties stream on the Duo.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from fnmatch import fnmatchcase
-from typing import Final
 
 from rodecaster_mcp.model.diff import Difference, DiffKind, diff_trees
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.model.volatile import VOLATILE as VOLATILE  # re-exported
+from rodecaster_mcp.model.volatile import matches as _volatile_matches
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
 from rodecaster_mcp.safety.gate import ApprovedWrite
-
-VOLATILE: Final[tuple[tuple[str, str], ...]] = (
-    ("METER", "*"),
-    ("*", "meterLevel*"),
-    ("*", "meterPeak*"),
-    ("*", "mixLevelWithAnchor"),
-    ("RECORDER", "recordTimeMs"),
-    ("RECORDER", "recordBytesPerSecond"),
-    # H18 (Duo 1.7.7, DUO-PROTOCOL §8.7): stream on their own (#46).
-    ("STORAGEVOLUME", "storageVolumeState"),  # about 2 Hz while recording
-    ("PAD", "padProgress"),  # about 20 Hz while a pad plays
-)
-"""(node type, property) fnmatch patterns ignored by the diff. The last two are
-hardware-confirmed (H18); the rest are from prior art.
-
-Anchored on purpose (review L-4): ``GUI.metering`` is a setting, not a meter."""
 
 
 @dataclass(frozen=True)
@@ -65,7 +49,7 @@ class VerificationResult:
 
 
 def _matches(node_type: str, name: str, patterns: tuple[tuple[str, str], ...]) -> bool:
-    return any(fnmatchcase(node_type, t) and fnmatchcase(name, p) for t, p in patterns)
+    return _volatile_matches(node_type, name, patterns)
 
 
 def _node_type(root: Node, path: tuple[int, ...]) -> str:

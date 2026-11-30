@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: volatile updates no longer flood resource subscribers (review L5)
+
+- Every applied notification bumped `StateTree.generation`, and the poller published `rodecaster://state` whenever the generation moved. So a playing pad (`padProgress`, about 20 Hz, H18) or a recording (`recordTimeMs`, `storageVolumeState`) sent a stream of `resources/updated` events. A slow client could hit the SDK's 1024-event listen backlog and be cut off.
+- `StateTree.content_generation` moves with every change except a `PropertyChanged` of a volatile property. The poller returns nothing when only volatile properties moved. Channel fingerprints skip volatile properties too, so a strip meter doesn't publish its channel. `generation` is unchanged: write approvals still go stale on every update.
+- The volatile list moved from `safety/verify.py` to `model/volatile.py`, so verification and subscriptions share one list. `verify.VOLATILE` is re-exported as the same object, and the patterns themselves are unchanged. That move touches `safety/`.
+- Tests: `tests/test_volatile_subscriptions.py` (11). The 4 poller tests fail without the fix.
 ## 2026-11-29: repo cleanup (docs and config only)
 
 - README Setup: install from PyPI with `uvx rodecaster-mcp` (published since 0.1.0); "from source" stays for running `main`. "Not yet" no longer lists `list_pads`, which shipped in #87.
