@@ -1,8 +1,8 @@
 # Releasing
 
 How a version gets to PyPI and the official MCP Registry. Per CLAUDE.md, publishing
-to either is Scott's call: agents prepare a release, but a person runs the publish
-commands.
+to either is Scott's call. Pushing a `vX.Y.Z` tag publishes to both, so pushing the
+tag is that call.
 
 | Name | Value |
 |---|---|
@@ -45,12 +45,27 @@ registry uses to prove ownership.
 
 ## 3. MCP Registry
 
+Automatic too: after the PyPI job, the `registry` job in `release.yml` does five things:
+1. Waits until the PyPI JSON API shows the new version (up to about 5 minutes).
+2. Downloads `mcp-publisher` at a pinned version (`MCP_PUBLISHER_VERSION`) and verifies its sigstore signature with cosign.
+3. Checks that both `server.json` versions match the tag.
+4. Runs `validate`.
+5. Signs in with `mcp-publisher login github-oidc` and runs `publish`.
+
+There's no secret; the repo's GitHub OIDC identity proves it owns `io.github.scottdsauer/*`. Bump `MCP_PUBLISHER_VERSION` deliberately, never `releases/latest`.
+
+Check afterwards:
+
+```sh
+curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.scottdsauer/rodecaster-mcp"
+```
+
+Manual fallback (the publish step can be re-run from a Mac):
+
 ```sh
 brew install mcp-publisher       # or a release binary from github.com/modelcontextprotocol/registry
-mcp-publisher validate           # validates server.json
-mcp-publisher login github       # device flow; proves you own io.github.scottdsauer/*
-mcp-publisher publish
-curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.scottdsauer/rodecaster-mcp"
+mcp-publisher validate
+mcp-publisher login github && mcp-publisher publish   # device flow; the login expires within minutes
 ```
 
 A "PyPI package not found" error almost always means that PyPI doesn't have

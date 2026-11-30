@@ -1,8 +1,11 @@
 name: Release
 
-# Publishes to PyPI when a version tag (vX.Y.Z) is pushed, using PyPI Trusted
-# Publishing (OIDC): no API token exists anywhere. The PyPI project trusts only
-# this repo, this workflow file and the `pypi` environment.
+# On a version tag (vX.Y.Z): publish to PyPI, then to the official MCP Registry.
+# Both use GitHub OIDC, so no token or secret exists anywhere:
+# - PyPI Trusted Publishing trusts only this repo, this workflow file and the
+#   `pypi` environment.
+# - The registry's `login github-oidc` proves this repo belongs to scottdsauer,
+#   which owns the io.github.scottdsauer/* namespace.
 
 on:
   push:
@@ -54,3 +57,63 @@ jobs:
 
       - name: Publish to PyPI
         run: uv publish --trusted-publishing always dist/*
+
+  registry:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # OIDC for the MCP Registry
+      contents: read
+    env:
+      # Pinned on purpose (registry docs: never use releases/latest). Bump deliberately.
+      MCP_PUBLISHER_VERSION: v1.8.21
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Wait until PyPI serves this version
+        # The registry checks the PyPI package (and its mcp-name marker), so give the
+        # PyPI JSON API time to show the upload. Up to about 5 minutes.
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for i in $(seq 1 30); do
+            if curl -fsS "https://pypi.org/pypi/rodecaster-mcp/$version/json" >/dev/null; then
+              echo "PyPI has rodecaster-mcp $version"; exit 0
+            fi
+            echo "waiting for PyPI ($i/30)"; sleep 10
+          done
+          echo "PyPI never showed rodecaster-mcp $version"; exit 1
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: server.json matches the tag
+        run: |
+          test "$(jq -r .version server.json)" = "${GITHUB_REF_NAME#v}"
+          test "$(jq -r '.packages[0].version' server.json)" = "${GITHUB_REF_NAME#v}"
+
+      - name: Validate
+        run: ./mcp-publisher validate
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish to MCP Registry
+        run: ./mcp-publisher publish
