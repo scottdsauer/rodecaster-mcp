@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-30: Pro II P-H1 passes; docs/PRO2-PROTOCOL.md started
+
+- **P-H1 (Yash's Pro II, fw 1.8.0):** session-open alone produced a full sync; no report 1 was sent (the outbound guard refuses it). The Pro II does not need rodey's `0x4E`, so CLAUDE.md rule 1 needs no Pro II exception.
+- New `docs/PRO2-PROTOCOL.md`: transport from a hidapi enumerate (PID `0x0092`, interface 9, only one `0xFF00` interface on the main port), identity (`boardType` 0), the 702-child root layout (every family before RCSYNC in one run), and the layout `discover_layout` found (CHANNEL 28 × 10, MIX 76, 30 sources × 13 buses), which matches rodey's 1.7.3 map.
+- Read through the server's own read-only tools; no raw capture, so sync timing, report counts and the fixture (#8) are still to do.
+
 ## 2026-11-29: release workflow also publishes to the MCP Registry
 
 - A new `registry` job in `.github/workflows/release.yml` runs after the PyPI job. It waits for PyPI to show the version, then downloads `mcp-publisher` v1.8.21 (pinned; the version that published 0.2.0 by hand) and verifies its cosign/sigstore signature. It checks both `server.json` versions against the tag, runs `validate`, then `login github-oidc` and `publish`. No secret: GitHub OIDC proves ownership of `io.github.scottdsauer/*`. The pattern follows the registry's GitHub Actions guide.
