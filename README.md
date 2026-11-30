@@ -187,8 +187,7 @@ Bluetooth addresses, usernames, account codes, show UUIDs and SIP details.
 
 `set_routing`, `set_channel_level`, `trigger_pad`, loading pad sounds (#85)
 and `recorder` are deferred until the console mappings they depend on are
-verified on
-hardware; [STATUS.md](STATUS.md) says why for each.
+verified on hardware; [STATUS.md](STATUS.md) says why for each.
 
 ## Development
 
