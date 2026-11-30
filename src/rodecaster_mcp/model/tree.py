@@ -19,6 +19,7 @@ from enum import Enum
 from typing import Any
 
 from rodecaster_mcp.model.redaction import REDACTED, is_secret
+from rodecaster_mcp.model.volatile import is_volatile
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.errors import DecodeError
@@ -70,6 +71,10 @@ class StateTree:
     def __init__(self, root: Node, generation: int = 1) -> None:
         self.root = root
         self.generation = generation
+        self.content_generation = generation
+        """Like ``generation``, but not bumped by volatile property updates (meters,
+        ``padProgress``...). Subscriptions use it to stay quiet while those stream
+        (review L5); write approvals keep using ``generation``."""
         self.stale = False
         self.stale_reason: str | None = None
 
@@ -82,6 +87,7 @@ class StateTree:
 
     def copy(self) -> StateTree:
         t = StateTree(self.root.copy(), self.generation)
+        t.content_generation = self.content_generation
         t.stale = self.stale
         return t
 
@@ -155,6 +161,7 @@ class StateTree:
             self.stale_reason = reason
         self.stale = True
         self.generation += 1
+        self.content_generation += 1
 
     def _mark_stale(self) -> ApplyResult:
         self.mark_stale("delta did not fit the tree")
@@ -166,6 +173,7 @@ class StateTree:
             case ch.FullSync(root):
                 self.root = root
                 self.generation += 1
+                self.content_generation += 1
                 self.stale = False
                 self.stale_reason = None
                 return ApplyResult.REPLACED
@@ -175,6 +183,8 @@ class StateTree:
                     return self._mark_stale()
                 node.properties[name] = value  # JUCE appends a new name at the end
                 self.generation += 1  # every change invalidates outstanding approvals
+                if not is_volatile(node.type, name):
+                    self.content_generation += 1
                 return ApplyResult.APPLIED
             case ch.PropertyRemoved(path, name):
                 node = self.node_at(path)
@@ -182,6 +192,7 @@ class StateTree:
                     return self._mark_stale()
                 del node.properties[name]
                 self.generation += 1
+                self.content_generation += 1
                 return ApplyResult.APPLIED
             case _:
                 return self._apply_structural(frame)
