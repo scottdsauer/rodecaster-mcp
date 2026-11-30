@@ -12,7 +12,8 @@ add a `manifest.toml` (counts, sha256) and a `NOTICE.md` (provenance).
 the SSID, IP addresses, serial numbers, UUIDs and account names. Commit only a
 **structural** fixture: decode the capture, zero every value with
 `rodecaster_mcp.model.sanitize.sanitize_structure` (see
-`scripts/make_structure_fixture.py`), and add a test that scans the committed
+`scripts/make_structure_fixture.py`; record the private capture with
+`scripts/capture_full_sync.py`), and add a test that scans the committed
 bytes for the capture's private values. Notification vectors (paths, names,
 bools) are fine. The repo is private now but is planned to go public, and git
 history is forever.

@@ -8,12 +8,18 @@ checks are named `P-H<n>` (PLAN.md §4, Phase 1b).
 
 Unofficial and reverse-engineered. Not affiliated with RØDE Microphones.
 
-**Status: P-H1 only.** Everything below was read through this server's own
-read-only MCP tools (`get_status`, `list_channels`, `list_properties`,
-`get_routing`, `run_checkup`) at commit `dc1e2a0` (0.2.0), with dry-run on,
-plus a hidapi enumerate (which never opens a device) for §1.1. No raw HID
-capture was taken, so report counts, body size and timing are **not measured
-yet**. There is no Pro II fixture in the repo yet.
+**Status: P-H1 done, structural fixture in the repo.** Sources:
+- this server's own read-only MCP tools (`get_status`, `list_channels`,
+  `list_properties`, `get_routing`, `run_checkup`) at commit `dc1e2a0`
+  (0.2.0), with dry-run on;
+- a hidapi enumerate, which never opens a device (§1.1);
+- one raw full-sync capture with `scripts/capture_full_sync.py`, which sends
+  only session-open (§1.2). The raw file stays on Yash's machine.
+
+Fixture behind this page:
+- `fixtures/pro2-fw1.8.0/full-sync-structure.frame`: the 1.8.0 full sync with
+  every value zeroed (only `boardType` and `systemFirmwareVersion` kept),
+  checked by `tests/test_fixture_pro2_180.py`.
 
 ## 1. P-H1: session-open alone is enough (no report 1)
 
@@ -36,9 +42,7 @@ What this settles: rodey sends report 1 `N` (`0x4E`) on the Pro II (prior-art
 notes, source R), but **the Pro II does not need it**, at least on 1.8.0.
 CLAUDE.md rule 1 needs **no Pro II exception**. Re-check on new firmware.
 
-Not measured in P-H1 (needs a timed capture with the reader logging):
-time to full sync, report count, dropped reports, body size, report-2 ACK
-(the Duo's H2 saw none).
+Timing and sizes are in §1.2.
 
 ### 1.1 Transport (hidapi enumerate, macOS, console on its main USB-C port)
 
@@ -57,6 +61,25 @@ warns about (PID `0x0026`, interface 3; X calls it the "secondary port") did
 **not** appear with the console on its main port. `select_device` (VID +
 usage page + product name) had exactly one candidate, interface 9, and that
 is the interface that answered session-open.
+
+### 1.2 Full sync (1.8.0)
+
+`scripts/capture_full_sync.py`, 2026-11-30: open, one session-open report 3,
+read until the full sync is reassembled, drain 1 s more, close.
+
+| | Pro II 1.8.0 | Duo 1.7.7 (H1) |
+|---|---|---|
+| Time from session-open to full sync | **0.40 s** | 0.43 s |
+| Reports | **614** × 256 B report-4s | 584 |
+| Dropped reports / desyncs / integrity errors | 0 / 0 / 0 | 0 drops, 0 desyncs |
+| Body | **156,506 bytes**, one change-type-`02` message | 148,758 |
+| Report-2 ACK | none | none (H2) |
+| Reports in the 1 s after the sync | none | |
+| Nodes / properties | **865 / 7,007** | 847 / 6,663 |
+| Var types | bool 3,731, double 1,481, int 958, string 827, binary 8, int64 2 | bool 3,581, double 1,457, int 808, string 804, binary 10, int64 3 |
+
+No unknown var markers. Our codec round-trips the 1.8.0 tree byte for byte
+(after sanitizing; `tests/test_fixture_pro2_180.py`).
 
 ## 2. Identity
 
@@ -165,15 +188,11 @@ report `channelInputSource = 9`.
 
 ## 5. Still to do on the Pro II
 
-- **P-H1 timing:** a logged capture of the full sync (report count, drops,
-  body size, time), kept in `hw/out/` and never committed.
 - **Transport:** enumerate with a cable in the console's secondary USB-C
   port, to see whether the `0x0026` interface appears there and confirm
   `select_device` still picks interface 9.
 - **H16 equivalent:** confirm the physical controls keep responding while
   the server holds the console.
-- **Fixture:** a sanitized structure fixture in `fixtures/pro2-fw1.8.0/`
-  (`model/sanitize.py`), round-trip tested in CI.
 - **P-H3:** mute polarity and mute-cascade size on the Pro II (CLAUDE.md
   rule 4).
 - Map source and bus labels and the enum values above.

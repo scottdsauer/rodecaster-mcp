@@ -64,3 +64,29 @@ def duo177_body() -> bytes:
 def duo177_mute_events() -> tuple[dict[str, Any], ...]:
     data = tomllib.loads((DUO177_DIR / "mic1-mute-press.toml").read_text())
     return tuple(data["event"])
+
+
+# --- our own structural fixture: Yash's Pro II, FW 1.8.0, all values zeroed -------------
+
+PRO2_180_DIR = Path(__file__).resolve().parent.parent / "fixtures/pro2-fw1.8.0"
+PRO2_180_FRAME = PRO2_180_DIR / "full-sync-structure.frame"
+
+
+@cache
+def pro2_180_raw() -> bytes:
+    return PRO2_180_FRAME.read_bytes()
+
+
+@cache
+def pro2_180_manifest() -> dict[str, Any]:
+    return tomllib.loads((PRO2_180_DIR / "manifest.toml").read_text())
+
+
+@cache
+def pro2_180_body() -> bytes:
+    """The JUCE full-sync body (u32le length prefix checked and removed)."""
+    raw = pro2_180_raw()
+    length = int.from_bytes(raw[:4], "little")
+    if length != len(raw) - 4:
+        raise ValueError(f"{PRO2_180_FRAME.name}: length prefix {length} != {len(raw) - 4}")
+    return raw[4:]
