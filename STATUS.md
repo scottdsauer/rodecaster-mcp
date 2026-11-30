@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-29: repo cleanup (docs and config only)
+
+- README Setup: install from PyPI with `uvx rodecaster-mcp` (published since 0.1.0); "from source" stays for running `main`. "Not yet" no longer lists `list_pads`, which shipped in #87.
+- CLAUDE.md layout lists `checkup/` and the read-only pads module. The safety rules are untouched.
+- pyproject: `asyncio_default_fixture_loop_scope = "function"` silences pytest-asyncio's deprecation warning on every run.
+
 ## 2026-11-29: SMART pad templates concept, and a read-only list_pads (#85, refs)
 
 - Design spec `docs/specs/2026-11-29-smart-pad-templates-design.md`: the pad state model from our fixtures (SOUNDPADS holds one PAD per *configured* pad: 16 on Duo 1.7.7, 21 on 1.7.4, against 48 PADBUTTONs; 47 properties each, same set on both firmwares), the Transfer Mode upload flow and macOS volume handling, tool surface, manifest format, a CC0-only licence policy, failure modes, a desk-check list (D1-D10, folds in H13) and a three-phase plan.

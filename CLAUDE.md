@@ -102,7 +102,8 @@ src/rodecaster_mcp/
   protocol/      frame codec, handshake; constants.py (safety-pinned)
   model/         live state tree from dump + notifications
   safety/        allowlist, denylist, write-verify, dry-run
-  domain/        friendly names <-> objIDs, mute polarity
+  domain/        friendly names <-> objIDs, mute polarity, SMART pads (read-only)
+  checkup/       read-only checkup: rules, engine, RØDE best-practices knowledge base
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```
