@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-30: rule 4 and mute polarity cover the Pro II 1.8.0
+
+- CLAUDE.md rule 4 now records P-H3: on Yash's Pro II (fw 1.8.0), `true` = muted with a 13-cell linked cascade, as on the Duo. Evidence: `fixtures/pro2-fw1.8.0/mic1-mute-press.toml` (#93). A safety rule change, approved by both Scott and Yash (#94).
+- `domain/mute.py`: `MUTE_POLARITY_VERIFIED` gains `(PRO2, "1.8.0")`, so polarity-sensitive entries (`channelOutputMute`, `outputMonMute`) no longer fail the polarity check on that device. Real Pro II writes are still refused (`REAL_WRITE_MODELS` is the Duo only), and a first real write still needs Yash at the desk (rule 8).
+- Tests: the polarity map, its summary string, and that other firmware (Pro II 1.7.7, Duo 1.8.0, unknown) stays unverified.
+
 ## 2026-11-30: Pro II P-H3: true = muted, 13-cell cascade (fw 1.8.0)
 
 - On Yash's Pro II, pressing channel 1 mute sent `CHANNEL[28].channelOutputMute = true` and `mixMute = true` on `MIX[76..88]`, the 13 linked cells of source 0's row. Unmuting sent false on the same 14 paths. Same polarity as the Duo. `scripts/desk_watch.py` only; a resync afterwards showed 0 differences.

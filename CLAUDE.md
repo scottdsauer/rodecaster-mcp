@@ -47,12 +47,18 @@ other work.
    12 for the wireless source, whose bus-4 cell is unlinked). Mute
    verification must declare exactly those as expected side effects (#33).
    Re-verify on any new firmware.
-   **Duo only so far.** On the Pro II, polarity and cascade size are unverified
-   until checklist H3 is run on Yash's console; the cascade size must come from
-   each device's layout, never a hardcoded 13.
+   **Pro II: also verified** (checklist P-H3) on Yash's Pro II, firmware
+   1.8.0, 2026-11-30: pressing channel 1 mute sent
+   `CHANNEL[28].channelOutputMute = 02` and `mixMute = 02` on its 13 linked
+   cells (`MIX[76..88]`); unmuting sent `03` on the same paths
+   (`fixtures/pro2-fw1.8.0/mic1-mute-press.toml`).
+   Verification is per model and firmware: only Duo 1.7.7 and Pro II 1.8.0
+   so far. The cascade size must come from each device's layout, never a
+   hardcoded 13.
    Keep polarity in one place in the domain layer, test it, and never expose
    raw polarity in task-level tools.
-   (Rule changed by Scott, 2026-11-25; linked-cells-only by Scott, 2026-11-27.)
+   (Rule changed by Scott, 2026-11-25; linked-cells-only by Scott, 2026-11-27;
+   Pro II 1.8.0 by Yash, 2026-11-30, approved by both, 2026-12-01.)
 5. **Deny, permanently:** device reset, SD-card erase, firmware update/flash
    and show-delete properties, plus `systemChannelSelected = 0xFF` (it
    restarted a console). These belong on the denylist, not just "not on the

@@ -10,8 +10,10 @@ JUCE-correct implementation (Yeradon, gcdkgrnvle, x1h0, RitzOli); rodey's
 There is no override: the ``RCD_MUTE_POLARITY`` flag was removed once H3
 passed (setting it only logs a warning). Re-verify on any new firmware.
 
-Polarity is verified per ``(model, firmware)`` (issue #10): only the Duo on
-1.7.7 so far. The Pro II needs its own check (P-H3) before it counts.
+Polarity is verified per ``(model, firmware)`` (issue #10): the Duo on 1.7.7
+(H3) and the Pro II on 1.8.0 (P-H3, Yash's unit, 2026-11-30: channel 1 mute
+sent ``CHANNEL[28].channelOutputMute = 02``, unmute ``03``). Any other
+firmware needs its own check before it counts.
 
 Knowing the polarity is not the same as having written a mute: the
 ``channelOutputMute`` allowlist entry has an empty ``verified_on`` until the
@@ -43,13 +45,17 @@ class MutePolarity(Enum):
 
 
 MUTE_POLARITY: Final[MutePolarity] = MutePolarity("true_is_muted")
-"""The polarity the Duo uses (H3)."""
+"""The polarity the Duo (H3) and the Pro II (P-H3) use."""
 
 MUTE_POLARITY_VERIFIED: Final[Mapping[DeviceKey, str]] = MappingProxyType(
-    {(DeviceModel.DUO, "1.7.7"): "2026-11-25"}
+    {
+        (DeviceModel.DUO, "1.7.7"): "2026-11-25",
+        (DeviceModel.PRO2, "1.8.0"): "2026-11-30",
+    }
 )
 """Device key -> date the polarity check passed on it. Duo 1.7.7: Scott's unit,
-checklist H3. Each key carries its own date (a Pro II entry gets P-H3's date)."""
+checklist H3. Pro II 1.8.0: Yash's unit, checklist P-H3
+(``fixtures/pro2-fw1.8.0/mic1-mute-press.toml``)."""
 
 
 def polarity_verified_summary() -> str:
