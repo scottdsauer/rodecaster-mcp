@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-11-30: Pro II P-H3: true = muted, 13-cell cascade (fw 1.8.0)
+
+- On Yash's Pro II, pressing channel 1 mute sent `CHANNEL[28].channelOutputMute = true` and `mixMute = true` on `MIX[76..88]`, the 13 linked cells of source 0's row. Unmuting sent false on the same 14 paths. Same polarity as the Duo. `scripts/desk_watch.py` only; a resync afterwards showed 0 differences.
+- Differences from the Duo: the mute button is at `(0, 99)`, and the unmute applied after the button release, not before.
+- New `fixtures/pro2-fw1.8.0/mic1-mute-press.toml` (32 events, re-encoded with our codec) and three tests in `tests/test_fixture_pro2_180.py`. `docs/PRO2-PROTOCOL.md` §5.
+- Not in this PR: `MUTE_POLARITY_VERIFIED` and CLAUDE.md rule 4 (both-approve PR).
+
 ## 2026-11-30: Pro II P-H1 passes; structural fixture and docs/PRO2-PROTOCOL.md
 
 - **P-H1 (Yash's Pro II, fw 1.8.0):** session-open alone produced a full sync; no report 1 was sent (the outbound guard refuses it). The Pro II does not need rodey's `0x4E`, so CLAUDE.md rule 1 needs no Pro II exception.

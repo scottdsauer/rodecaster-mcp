@@ -8,7 +8,7 @@ checks are named `P-H<n>` (PLAN.md §4, Phase 1b).
 
 Unofficial and reverse-engineered. Not affiliated with RØDE Microphones.
 
-**Status: P-H1 done, structural fixture in the repo.** Sources:
+**Status: P-H1 and P-H3 done, structural fixture in the repo.** Sources:
 - this server's own read-only MCP tools (`get_status`, `list_channels`,
   `list_properties`, `get_routing`, `run_checkup`) at commit `dc1e2a0`
   (0.2.0), with dry-run on;
@@ -20,6 +20,8 @@ Fixture behind this page:
 - `fixtures/pro2-fw1.8.0/full-sync-structure.frame`: the 1.8.0 full sync with
   every value zeroed (only `boardType` and `systemFirmwareVersion` kept),
   checked by `tests/test_fixture_pro2_180.py`.
+- `fixtures/pro2-fw1.8.0/mic1-mute-press.toml`: the P-H3 mute-press
+  notifications (§5).
 
 ## 1. P-H1: session-open alone is enough (no report 1)
 
@@ -202,10 +204,56 @@ bus `bus_hint` labels are still unverified on the Pro II (Duo H7/H8
 equivalents to do). One oddity to check: strip 10 (master) and strip 5 both
 report `channelInputSource = 9`.
 
-## 5. Still to do on the Pro II
+## 5. Mute (P-H3, verified)
+
+**`channelOutputMute = true` (JUCE `0x02`) means muted on the Pro II too**,
+the same as the Duo (DUO-PROTOCOL.md §6). Checked on 2026-11-30 with
+`scripts/desk_watch.py` (session-open only, no writes; RØDECaster App not
+installed): Yash pressed the physical channel 1 mute button, waited about
+5 s, and pressed it again. Before the presses, strip 1 (`CHANNEL[28]`,
+`channelInputSource = 0`) was unmuted and all 13 cells of its mix row had
+`mixLink: true`.
+
+| t (ms) | Path | Node | Property | Value |
+|---|---|---|---|---|
+| 0 | (0, 99) | SOLOMUTEBUTTON | `mutePressed` | true |
+| 46 | (28,) | CHANNEL | `channelOutputMute` | **true** |
+| 49–68 | (76,) … (88,) | MIX × 13 | `mixMute` | true |
+| 159 | (0, 99) | SOLOMUTEBUTTON | `mutePressed` | false |
+| 5047 | (0, 99) | SOLOMUTEBUTTON | `mutePressed` | true |
+| 5193 | (0, 99) | SOLOMUTEBUTTON | `mutePressed` | false |
+| 5203 | (28,) | CHANNEL | `channelOutputMute` | **false** |
+| 5205–5218 | (76,) … (88,) | MIX × 13 | `mixMute` | false |
+
+- **Cascade:** 13 cells, exactly source 0's row,
+  `[first_mix + 13·source + 0..12]` = `MIX[76..88]`, within 25 ms of the
+  strip change. All 13 were linked, so this fits the linked-cells-only rule
+  (CLAUDE.md rule 4, #33). The cascade size comes from the layout (13
+  MIXMINUSES), not a constant.
+- **Unmute applied on release.** Muting changed the strip 46 ms after the
+  press, before the release, as on the Duo. Unmuting changed it only after
+  the release (10 ms later). On the Duo both changes came before the release.
+  This doesn't affect write verification: our writes never press a button.
+- **Button path:** `SOLOMUTEBUTTON` is at `(0, 99)` inside PHYSICALINTERFACE
+  on the Pro II; the Duo's Mic 1 mute is at `(0, 43)`.
+- A resync after both presses showed **0 differences** from the tree before
+  them.
+- As on the Duo, strip 0 has source 0, so this can't tell "row = strip index"
+  from "row = source code" (the Duo's H7).
+
+The 32 events, re-encoded with our codec, are in
+`fixtures/pro2-fw1.8.0/mic1-mute-press.toml`. The watcher logs decoded
+values, not raw bytes, so unlike the Duo file there is no `logged_tail`:
+the `0x02`/`0x03` bytes are what our codec (JUCE bool tags, tested against
+prior art) decoded as true/false.
+
+**Not yet in code.** `domain/mute.py`'s `MUTE_POLARITY_VERIFIED` and
+CLAUDE.md rule 4 still list only the Duo 1.7.7. Adding the Pro II 1.8.0
+changes a safety rule and a write gate, so it goes in its own PR that both
+Scott and Yash approve.
+
+## 6. Still to do on the Pro II
 
 - **H16 equivalent:** confirm the physical controls keep responding while
   the server holds the console.
-- **P-H3:** mute polarity and mute-cascade size on the Pro II (CLAUDE.md
-  rule 4).
 - Map source and bus labels and the enum values above.

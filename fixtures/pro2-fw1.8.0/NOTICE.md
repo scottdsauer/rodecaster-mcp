@@ -6,6 +6,7 @@
 |---|---|
 | `full-sync-structure.frame` | One full-sync message, `u32le body_len \| JUCE fullSync body`. sha256 in `manifest.toml`, checked by `tests/test_fixture_pro2_180.py`. |
 | `manifest.toml` | Provenance, counts and the layout `discover_layout` finds. |
+| `mic1-mute-press.toml` | The 32 notifications from pressing channel 1 mute twice (checklist P-H3). Paths, names and bools only. |
 
 ## How it was made
 

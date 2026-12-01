@@ -1,0 +1,303 @@
+# Mic 1 mute press and release on Yash's Pro II, firmware 1.8.0, 2026-11-30 (checklist P-H3).
+#
+# Source: scripts/desk_watch.py's log of two physical presses of the channel 1 mute
+# button (mute, then unmute), with the RØDECaster App not installed. The log printed
+# each notification's decoded path, property and old/new value. `body` is the
+# propertyChanged body re-encoded with our codec from (path, name, value); unlike the
+# Duo 1.7.7 file there is no `logged_tail`, because the watcher logs decoded values,
+# not raw bytes. No unit-specific data: only paths, names and bools.
+#
+# `t_ms` is milliseconds after the first event. Note the unmute order: the strip and
+# mix changes came AFTER the button release (the Duo's came before it both times).
+
+firmware = "1.8.0"
+capture_date = "2026-11-30"
+checklist = "P-H3"
+
+[[event]]
+press = "mute"
+t_ms = 0
+path = [0, 99]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = true
+body = "0101020001636d7574655072657373656400010102"
+
+[[event]]
+press = "mute"
+t_ms = 46
+path = [28]
+node = "CHANNEL"
+name = "channelOutputMute"
+value = true
+body = "010101011c6368616e6e656c4f75747075744d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 49
+path = [76]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101014c6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 51
+path = [77]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101014d6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 53
+path = [78]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101014e6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 54
+path = [79]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "010101014f6d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 55
+path = [80]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101506d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 56
+path = [81]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101516d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 58
+path = [82]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101526d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 60
+path = [83]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101536d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 61
+path = [84]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101546d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 63
+path = [85]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101556d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 65
+path = [86]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101566d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 67
+path = [87]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101576d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 68
+path = [88]
+node = "MIX"
+name = "mixMute"
+value = true
+body = "01010101586d69784d75746500010102"
+
+[[event]]
+press = "mute"
+t_ms = 159
+path = [0, 99]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = false
+body = "0101020001636d7574655072657373656400010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5047
+path = [0, 99]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = true
+body = "0101020001636d7574655072657373656400010102"
+
+[[event]]
+press = "unmute"
+t_ms = 5193
+path = [0, 99]
+node = "SOLOMUTEBUTTON"
+name = "mutePressed"
+value = false
+body = "0101020001636d7574655072657373656400010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5203
+path = [28]
+node = "CHANNEL"
+name = "channelOutputMute"
+value = false
+body = "010101011c6368616e6e656c4f75747075744d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5205
+path = [76]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101014c6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5205
+path = [77]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101014d6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5206
+path = [78]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101014e6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5207
+path = [79]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "010101014f6d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5207
+path = [80]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101506d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5209
+path = [81]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101516d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5210
+path = [82]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101526d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5212
+path = [83]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101536d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5212
+path = [84]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101546d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5214
+path = [85]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101556d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5215
+path = [86]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101566d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5217
+path = [87]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101576d69784d75746500010103"
+
+[[event]]
+press = "unmute"
+t_ms = 5218
+path = [88]
+node = "MIX"
+name = "mixMute"
+value = false
+body = "01010101586d69784d75746500010103"

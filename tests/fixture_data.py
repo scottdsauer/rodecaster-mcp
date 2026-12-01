@@ -90,3 +90,9 @@ def pro2_180_body() -> bytes:
     if length != len(raw) - 4:
         raise ValueError(f"{PRO2_180_FRAME.name}: length prefix {length} != {len(raw) - 4}")
     return raw[4:]
+
+
+@cache
+def pro2_180_mute_events() -> tuple[dict[str, Any], ...]:
+    data = tomllib.loads((PRO2_180_DIR / "mic1-mute-press.toml").read_text())
+    return tuple(data["event"])

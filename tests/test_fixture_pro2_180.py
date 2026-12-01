@@ -1,4 +1,4 @@
-"""Our structural Pro II FW 1.8.0 fixture: integrity, privacy, layout (P-H1)."""
+"""Our structural Pro II FW 1.8.0 fixture: integrity, privacy, layout (P-H1), mute (P-H3)."""
 
 from __future__ import annotations
 
@@ -143,3 +143,42 @@ def test_layout_matches_manifest() -> None:
     assert lay.mix_runs == ((76, 390),)
     assert [lay.mix_cell(0, b) for b in range(13)] == [(i,) for i in range(76, 89)]
     assert lay.mix_cell(29, 12) == (465,)
+
+
+# --- mute vectors (P-H3) ------------------------------------------------------------------
+
+
+def test_mute_vectors_reencode_and_decode() -> None:
+    events = fx.pro2_180_mute_events()
+    assert len(events) == 32
+    for e in events:
+        frame = ch.PropertyChanged(tuple(e["path"]), e["name"], jv.VBool(e["value"]))
+        body = ch.encode_change(frame)
+        assert body.hex() == e["body"]
+        assert ch.decode_change(bytes.fromhex(e["body"])) == frame
+
+
+def test_mute_vectors_show_true_is_muted_and_the_13_cell_cascade() -> None:
+    lay = discover_layout(tree())
+    row = [lay.mix_cell(0, b)[0] for b in range(lay.mixes_per_source)]
+    assert row == list(range(76, 89))
+    for press, value, marker in (("mute", True, "02"), ("unmute", False, "03")):
+        events = [e for e in fx.pro2_180_mute_events() if e["press"] == press]
+        assert len(events) == 16
+        strip = [e for e in events if e["name"] == "channelOutputMute"]
+        assert len(strip) == 1 and strip[0]["path"] == [28] and strip[0]["value"] is value
+        assert strip[0]["body"].endswith("01" + marker)  # JUCE 0x02 = true = muted
+        cascade = [e for e in events if e["name"] == "mixMute"]
+        assert [e["path"] for e in cascade] == [[i] for i in row]
+        assert all(e["node"] == "MIX" and e["value"] is value for e in cascade)
+        assert cascade[-1]["t_ms"] - strip[0]["t_ms"] <= 25
+        buttons = [(e["path"], e["value"]) for e in events if e["name"] == "mutePressed"]
+        assert buttons == [([0, 99], True), ([0, 99], False)]
+
+
+def test_unmute_settles_after_the_button_release() -> None:
+    # Unlike the Duo 1.7.7 capture, the Pro II's unmute applied on release.
+    mute = [e["name"] for e in fx.pro2_180_mute_events() if e["press"] == "mute"]
+    unmute = [e["name"] for e in fx.pro2_180_mute_events() if e["press"] == "unmute"]
+    assert mute[:2] == ["mutePressed", "channelOutputMute"] and mute[-1] == "mutePressed"
+    assert unmute[:3] == ["mutePressed", "mutePressed", "channelOutputMute"]
