@@ -58,8 +58,7 @@ other work.
    Keep polarity in one place in the domain layer, test it, and never expose
    raw polarity in task-level tools.
    (Rule changed by Scott, 2026-11-25; linked-cells-only by Scott, 2026-11-27;
-   Pro II 1.8.0 proposed by Yash, 2026-11-30; needs Scott's and Yash's
-   approval before merging.)
+   Pro II 1.8.0 by Yash, 2026-11-30, approved by both, 2026-12-01.)
 5. **Deny, permanently:** device reset, SD-card erase, firmware update/flash
    and show-delete properties, plus `systemChannelSelected = 0xFF` (it
    restarted a console). These belong on the denylist, not just "not on the
