@@ -17,6 +17,13 @@ A write is permitted only if ALL of these hold (checked in this order):
 8. the value's var type matches both the entry and the current value;
 9. the entry's validator accepts the value in context.
 
+:meth:`WriteGate.check_recovery` is the one exception (``restore_snapshot``
+only; see :mod:`.recovery`): steps 0-6 are the same, and an allowlisted
+property still goes through 7-9 (minus the tier step); a property that is **not**
+allowlisted may pass instead on snapshot evidence of the same model,
+firmware, path, type and value, on a settings node. It is issued with a
+synthetic entry that is never verified (so the owner approves every one).
+
 :class:`ApprovedWrite` can only be created inside :meth:`WriteGate.check`
 (review M-1); constructing one directly, or via ``dataclasses.replace``,
 raises ``TypeError``. A custom ``allowlist`` may only be a subset of the
@@ -36,13 +43,21 @@ import threading
 from dataclasses import dataclass
 from typing import Final
 
-from rodecaster_mcp.model.capabilities import DeviceModel
-from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
+from rodecaster_mcp.model.tree import StateTree, Step
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.errors import UnsafeFrameError
 from rodecaster_mcp.safety import allowlist as _allowlist
-from rodecaster_mcp.safety.allowlist import AllowEntry, Tier, WriteContext, index_entries
+from rodecaster_mcp.safety.allowlist import (
+    AllowEntry,
+    Tier,
+    WriteContext,
+    find_entry,
+    first_run,
+    index_entries,
+)
 from rodecaster_mcp.safety.denylist import deny_node_reason, deny_reason
+from rodecaster_mcp.safety.recovery import RECOVERY_TYPES, RecoveryEvidence, recovery_refusal
 
 Path = tuple[int, ...]
 
@@ -82,6 +97,13 @@ class ApprovedWrite:
     node_type: str
     previous: jv.Var
     generation: int
+    recovery: RecoveryEvidence | None = None
+    """Set for every recovery write (owner approval every time)."""
+
+    @property
+    def allowlisted(self) -> bool:
+        """The entry is a built-in allowlist entry (not a synthetic recovery one)."""
+        return any(self.entry == e for e in _allowlist.ALLOWLIST)
 
     def __post_init__(self) -> None:
         if not getattr(_ISSUING, "active", False):
@@ -96,11 +118,16 @@ class ApprovedWrite:
 
 
 def _issue(
-    request: WriteRequest, entry: AllowEntry, node_type: str, previous: jv.Var, generation: int
+    request: WriteRequest,
+    entry: AllowEntry,
+    node_type: str,
+    previous: jv.Var,
+    generation: int,
+    recovery: RecoveryEvidence | None = None,
 ) -> ApprovedWrite:
     _ISSUING.active = True
     try:
-        return ApprovedWrite(request, entry, node_type, previous, generation)
+        return ApprovedWrite(request, entry, node_type, previous, generation, recovery)
     finally:
         _ISSUING.active = False
 
@@ -170,8 +197,96 @@ class WriteGate:
         self._index = index_entries(tuple(entries))
 
     def check(
-        self, tree: StateTree, req: WriteRequest, *, partial_inbound: bool = False
+        self,
+        tree: StateTree,
+        req: WriteRequest,
+        *,
+        partial_inbound: bool = False,
+        recovery: RecoveryEvidence | None = None,
     ) -> ApprovedWrite:
+        """The one entry point. ``recovery`` (restore_snapshot only) applies the
+        recovery exception (:mod:`.recovery`) instead of steps 7-9 as written."""
+        node_type, steps, ancestors, current = self._base(tree, req, partial_inbound)
+        if recovery is None:
+            return self._allowlisted(tree, req, node_type, steps, ancestors, current)
+        return self._recovery(tree, req, recovery, node_type, steps, ancestors, current)
+
+    def check_recovery(
+        self,
+        tree: StateTree,
+        req: WriteRequest,
+        evidence: RecoveryEvidence,
+        *,
+        partial_inbound: bool = False,
+    ) -> ApprovedWrite:
+        """Shorthand for ``check(tree, req, recovery=evidence)``."""
+        return self.check(tree, req, partial_inbound=partial_inbound, recovery=evidence)
+
+    def _recovery(
+        self,
+        tree: StateTree,
+        req: WriteRequest,
+        evidence: RecoveryEvidence,
+        node_type: str,
+        steps: list[Step],
+        ancestors: tuple[str, ...],
+        current: jv.Var,
+    ) -> ApprovedWrite:
+        """The evidence first, for every recovery write; then either the
+        allowlist entry without its tier step, or a synthetic entry."""
+
+        def refuse(code: str, message: str) -> WriteRefusedError:
+            return WriteRefusedError(code, message)
+
+        ident = detect_model(tree.root)
+        if ident.firmware is None or evidence.firmware is None:
+            raise refuse("recovery_device", "the firmware version is unknown")
+        if (evidence.model, evidence.firmware) != (ident.model.value, ident.firmware):
+            raise refuse(
+                "recovery_device",
+                f"snapshot is from {evidence.model} {evidence.firmware}; the console is "
+                f"{ident.model.value} {ident.firmware}",
+            )
+        if (evidence.path, evidence.node_type, evidence.name) != (req.path, node_type, req.name):
+            raise refuse("recovery_evidence", "the snapshot evidence is for a different property")
+        want = jv.type_name(req.value)
+        if want not in RECOVERY_TYPES:
+            raise refuse("type_mismatch", f"recovery writes only bool/int/double, not {want}")
+        if want != jv.type_name(current) or want != evidence.value_type:
+            raise refuse(
+                "type_mismatch",
+                f"value is {want}; {req.name} is {jv.type_name(current)} "
+                f"(snapshot: {evidence.value_type})",
+            )
+        if jv.to_python(req.value) != evidence.value:
+            raise refuse("recovery_evidence", "only the snapshot's own value may be written")
+        if (node_type, req.name) in self._index:
+            return self._allowlisted(
+                tree, req, node_type, steps, ancestors, current, recovery=evidence
+            )
+        if find_entry(node_type, req.name) is not None:
+            # On the built-in allowlist but narrowed out of this gate: never recovered.
+            raise refuse("not_allowlisted", f"{node_type}.{req.name} is not allowlisted here")
+        if (reason := recovery_refusal(node_type, req.name)) is not None:
+            raise refuse("not_recoverable", reason)
+        if (err := first_run(WriteContext(tree, req.path, steps, req.value))) is not None:
+            raise refuse("invalid_value", err)
+        entry = AllowEntry(
+            node_type,
+            req.name,
+            Tier.T3,
+            want,
+            validate=first_run,
+            note=f"recovery from snapshot {evidence.snapshot_id}; not allowlisted",
+            parents=ancestors,
+        )
+        return _issue(req, entry, node_type, current, tree.generation, evidence)
+
+    def _base(
+        self, tree: StateTree, req: WriteRequest, partial_inbound: bool
+    ) -> tuple[str, list[Step], tuple[str, ...], jv.Var]:
+        """Steps 0-6, shared by :meth:`check` and :meth:`check_recovery`."""
+
         def refuse(code: str, message: str) -> WriteRefusedError:
             return WriteRefusedError(code, message)
 
@@ -203,15 +318,37 @@ class WriteGate:
         current = node.properties.get(req.name)
         if current is None:
             raise refuse("not_on_node", f"{node.type}{list(req.path)} has no {req.name!r}")
-        entry = self._index.get((node.type, req.name))
+        return node.type, steps, ancestors, current
+
+    def _allowlisted(
+        self,
+        tree: StateTree,
+        req: WriteRequest,
+        node_type: str,
+        steps: list[Step],
+        ancestors: tuple[str, ...],
+        current: jv.Var,
+        *,
+        recovery: RecoveryEvidence | None = None,
+    ) -> ApprovedWrite:
+        """Steps 7-9: the allowlist entry, its type and its validator.
+
+        With ``recovery`` (already checked against the request) the tier step is
+        skipped and the approval carries the evidence, so the writer asks the
+        owner every time and the send re-checks it the same way."""
+
+        def refuse(code: str, message: str) -> WriteRefusedError:
+            return WriteRefusedError(code, message)
+
+        entry = self._index.get((node_type, req.name))
         if entry is None:
-            raise refuse("not_allowlisted", f"{node.type}.{req.name} is not allowlisted")
+            raise refuse("not_allowlisted", f"{node_type}.{req.name} is not allowlisted")
         if ancestors != entry.parents:
             raise refuse(
-                "wrong_parent", f"{node.type} under {ancestors}; allowlisted under {entry.parents}"
+                "wrong_parent", f"{node_type} under {ancestors}; allowlisted under {entry.parents}"
             )
-        if entry.tier > self.max_tier:
-            raise refuse("tier", f"{node.type}.{req.name} is tier {int(entry.tier)}")
+        if entry.tier > self.max_tier and recovery is None:
+            raise refuse("tier", f"{node_type}.{req.name} is tier {int(entry.tier)}")
         want = jv.type_name(req.value)
         if want != entry.value_type or want != jv.type_name(current):
             raise refuse(
@@ -223,4 +360,4 @@ class WriteGate:
             ctx = WriteContext(tree, req.path, steps, req.value)
             if (err := entry.validate(ctx)) is not None:
                 raise refuse("invalid_value", err)
-        return _issue(req, entry, node.type, current, tree.generation)
+        return _issue(req, entry, node_type, current, tree.generation, recovery)

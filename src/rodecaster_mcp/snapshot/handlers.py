@@ -197,14 +197,16 @@ def plan_restore(
     limit: int,
     *,
     read_only: bool = False,
+    recovery: bool = False,
 ) -> RestorePlanOut:
     snap = _load(store, snapshot_id)
     gate = WriteGate(max_tier=mgr.write_tier)
-    plan, resynced = _fresh(mgr, lambda tree: make_plan(snap, tree, gate))
+    plan, resynced = _fresh(mgr, lambda tree: make_plan(snap, tree, gate, recovery=recovery))
     plan_id = plan.plan_id if plan.refused is None and plan.writes else None
     if plan_id is not None:
         plans.issue(plan)
     needs = sum(1 for w in plan.writes if not w.hardware_verified)
+    recovered = sum(1 for w in plan.writes if w.recovery is not None)
     if plan.refused is not None:
         message = f"Can't restore this snapshot: {plan.refused}. Nothing will be written."
     elif not plan.writes and not plan.by_hand:
@@ -222,6 +224,12 @@ def plan_restore(
         message = (
             f"{len(plan.writes)} setting(s) can be restored"
             + (f" ({needs} will ask for the owner's approval)" if needs else "")
+            + (
+                f"; {recovered} of them only under the recovery exception (the owner types "
+                "a confirmation code for each)"
+                if recovered
+                else ""
+            )
             + f"; {len(plan.by_hand)} must be changed by hand. Show the user this plan and "
             "call restore_snapshot with plan_id only after they say yes."
             + (" Dry-run is on: nothing will be sent." if mgr.dry_run else "")
@@ -234,7 +242,13 @@ def plan_restore(
         resynced=resynced,
         write_count=len(plan.writes),
         writes=[
-            _item(w.change, tier=w.tier, hardware_verified=w.hardware_verified)
+            _item(
+                w.change,
+                tier=w.tier,
+                hardware_verified=w.hardware_verified,
+                recovery=w.recovery is not None,
+                allowlisted=w.allowlisted,
+            )
             for w in plan.writes  # never cut: a plan_id covers every write
         ],
         needs_approval=needs,
@@ -323,7 +337,7 @@ def restore_snapshot(
     for i, w in enumerate(plan.writes):
         summary = w.change.restore_summary
         try:
-            out = handlers.restore_property(mgr, w.path, w.name, w.target)
+            out = handlers.restore_property(mgr, w.path, w.name, w.target, w.recovery)
         except handlers.ApprovalNeededError as exc:
             if not any(s.sent for s in done):
                 raise  # nothing sent yet: the server asks the owner, then re-runs

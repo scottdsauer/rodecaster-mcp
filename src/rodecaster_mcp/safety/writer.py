@@ -51,6 +51,7 @@ from rodecaster_mcp.safety.gate import (
     WriteRequest,
     clear_for_send,
 )
+from rodecaster_mcp.safety.recovery import RecoveryEvidence
 from rodecaster_mcp.safety.verify import VOLATILE, VerificationResult, verify_write
 from rodecaster_mcp.transport.errors import TransportError
 
@@ -186,15 +187,28 @@ class SafeWriter:
         self.dry_run_log: list[DryRunRecord] = []
 
     def write(
-        self, path: tuple[int, ...], name: str, value: jv.Var, *, generation: int | None = None
+        self,
+        path: tuple[int, ...],
+        name: str,
+        value: jv.Var,
+        *,
+        generation: int | None = None,
+        recovery: RecoveryEvidence | None = None,
     ) -> WriteResult:
+        """Write one property. ``recovery`` (restore_snapshot only) lets a property
+        that is not allowlisted pass on snapshot evidence (:mod:`.recovery`)."""
         # One lock from pump to verification: nothing can change the tree
         # between the gate check and the send (review M-6).
         with self.session.lock:
-            return self._write_locked(path, name, value, generation)
+            return self._write_locked(path, name, value, generation, recovery)
 
     def _write_locked(
-        self, path: tuple[int, ...], name: str, value: jv.Var, generation: int | None
+        self,
+        path: tuple[int, ...],
+        name: str,
+        value: jv.Var,
+        generation: int | None,
+        recovery: RecoveryEvidence | None = None,
     ) -> WriteResult:
         self.session.pump()
         for _ in range(PARTIAL_INBOUND_PUMPS):
@@ -206,6 +220,7 @@ class SafeWriter:
             tree,
             WriteRequest(path, name, value, generation),
             partial_inbound=self.session.partial_inbound,
+            recovery=recovery,
         )
 
         if approved.previous == value:
@@ -248,6 +263,16 @@ class SafeWriter:
                 f"not hardware-verified on {label}; the first real write of this "
                 "property on this model and firmware needs explicit approval at the "
                 "desk from the console's owner (CLAUDE.md rule 8)"
+            )
+        if approved.recovery is not None:
+            what = (
+                "above the enabled write tier"
+                if approved.allowlisted
+                else "that is NOT on the allowlist"
+            )
+            reasons.append(
+                f"recovery write of a property {what}, back to the value in snapshot "
+                f"{approved.recovery.snapshot_id}; recovery writes ask every time"
             )
         if approved.entry.polarity_sensitive and not mute_polarity_verified(ident):
             reasons.append(f"mute polarity is UNVERIFIED on {label} (CLAUDE.md rule 4)")

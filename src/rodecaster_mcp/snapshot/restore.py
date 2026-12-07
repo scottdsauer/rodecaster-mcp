@@ -16,6 +16,11 @@ Every change in ``compare(snapshot, tree)`` lands in exactly one bucket:
   not listed as a chore;
 * ``by_hand``: anything else, with the gate's reason.
 
+With ``recovery=True`` (the recovery exception, ``safety.recovery``), a
+change the normal gate refuses is tried again through
+``WriteGate.check_recovery`` with the snapshot's own value as evidence; if it
+passes, it becomes a write with ``recovery`` set (owner approval every time).
+
 A snapshot from another model or firmware, or a diff with added or removed
 nodes (positions may have shifted), is refused as a whole. Planning never
 writes: ``WriteGate.check`` only inspects the tree.
@@ -34,6 +39,7 @@ from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.safety.allowlist import find_entry
 from rodecaster_mcp.safety.gate import WriteGate, WriteRefusedError, WriteRequest
+from rodecaster_mcp.safety.recovery import RecoveryEvidence
 from rodecaster_mcp.snapshot.capture import JsonValue, Path, Snapshot
 from rodecaster_mcp.snapshot.compare import PropertyChange, compare
 
@@ -54,6 +60,9 @@ class RestoreWrite:
     change: PropertyChange
     tier: int
     hardware_verified: bool
+    recovery: RecoveryEvidence | None = None
+    """Set when only the recovery exception permits this write."""
+    allowlisted: bool = True
 
     @property
     def path(self) -> Path:
@@ -117,11 +126,34 @@ def _order(w: RestoreWrite) -> tuple[int, Path, str]:
 
 
 def _plan_id(snapshot: Snapshot, writes: list[RestoreWrite]) -> str:
-    body = json.dumps([snapshot.id, [[list(w.path), w.name, w.target] for w in writes]])
+    body = json.dumps(
+        [
+            snapshot.id,
+            [[list(w.path), w.name, w.target, w.recovery is not None] for w in writes],
+        ]
+    )
     return hashlib.sha256(body.encode()).hexdigest()[:12]
 
 
-def make_plan(snapshot: Snapshot, tree: StateTree, gate: WriteGate) -> RestorePlan:
+def evidence(snapshot: Snapshot, change: PropertyChange, value: jv.Var) -> RecoveryEvidence:
+    """What the snapshot recorded for ``change``: the recovery gate's evidence."""
+    target = jv.to_python(value)
+    assert isinstance(target, bool | int | float)  # to_var only builds these
+    return RecoveryEvidence(
+        snapshot.id,
+        snapshot.model,
+        snapshot.firmware,
+        change.path,
+        change.node_type,
+        change.name,
+        jv.type_name(value),
+        target,
+    )
+
+
+def make_plan(
+    snapshot: Snapshot, tree: StateTree, gate: WriteGate, *, recovery: bool = False
+) -> RestorePlan:
     diff = compare(snapshot, tree)
     refused = None
     if not diff.same_device:
@@ -155,10 +187,25 @@ def make_plan(snapshot: Snapshot, tree: StateTree, gate: WriteGate) -> RestorePl
                 ByHand(c, "only on/off, whole-number and number settings can be written")
             )
             continue
+        req = WriteRequest(c.path, c.name, value)
         try:
-            approved = gate.check(tree, WriteRequest(c.path, c.name, value))
+            approved = gate.check(tree, req)
         except WriteRefusedError as exc:
-            by_hand.append(ByHand(c, str(exc)))
+            if not recovery:
+                by_hand.append(ByHand(c, str(exc)))
+                continue
+            ev = evidence(snapshot, c, value)
+            try:
+                approved = gate.check(tree, req, recovery=ev)
+            except WriteRefusedError as rec_exc:
+                by_hand.append(ByHand(c, f"{exc}; recovery: {rec_exc}"))
+                continue
+            # Recovery writes always ask the owner: never shown as verified.
+            writes.append(
+                RestoreWrite(
+                    c, int(approved.entry.tier), False, ev, allowlisted=approved.allowlisted
+                )
+            )
             continue
         writes.append(RestoreWrite(c, int(approved.entry.tier), approved.entry.verified_for(ident)))
 

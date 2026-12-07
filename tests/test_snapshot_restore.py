@@ -255,11 +255,13 @@ async def test_restore_stops_at_the_first_failure(monkeypatch: pytest.MonkeyPatc
     calls: list[tuple[int, ...]] = []
     real = snap_handlers.handlers.restore_property
 
-    def flaky(m: object, path: tuple[int, ...], name: str, target: object) -> object:
+    def flaky(
+        m: object, path: tuple[int, ...], name: str, target: object, recovery: object = None
+    ) -> object:
         calls.append(path)
         if len(calls) == 2:
             raise ToolError("write refused [boom]: test")
-        return real(m, path, name, target)  # type: ignore[arg-type]
+        return real(m, path, name, target, recovery)  # type: ignore[arg-type]
 
     monkeypatch.setattr(snap_handlers.handlers, "restore_property", flaky)
     async with Client(server) as c:
@@ -507,3 +509,111 @@ async def test_take_snapshot_refuses_an_auto_label() -> None:
         err = await call_error(c, "take_snapshot", {"label": "Auto: before show"})
         listed = await call(c, "list_snapshots")
     assert "bad_label" in err and listed["snapshots"] == []
+
+
+# --- the recovery exception (spec §5) -----------------------------------------------------
+
+
+def test_recovery_plans_non_allowlisted_and_higher_tier_settings() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, (26,), "channelDepth", jv.VDouble.of(0.75))  # not allowlisted
+    _set(tree, (26,), "hpfFrequency", jv.VDouble.of(0.6670458912849426))  # tier 3
+    plain = make_plan(snap, tree, T1)
+    assert plain.writes == [] and len(plain.by_hand) == 2
+    plan = make_plan(snap, tree, T1, recovery=True)
+    assert plan.by_hand == []
+    by_name = {w.name: w for w in plan.writes}
+    depth, hpf = by_name["channelDepth"], by_name["hpfFrequency"]
+    assert depth.recovery is not None and depth.allowlisted is False
+    assert depth.recovery.value == depth.target and depth.recovery.snapshot_id == snap.id
+    assert hpf.recovery is not None and hpf.allowlisted is True
+    assert not depth.hardware_verified and not hpf.hardware_verified
+    assert plan.plan_id != plain.plan_id
+
+
+def test_recovery_still_refuses_non_settings_with_both_reasons() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, (26,), "channelInputSource", jv.VInt(5))  # denylisted: leaks ungated audio
+    inputs = next(i for i, n in enumerate(tree.root.children) if n.type == "INPUTSOURCE")
+    _set(tree, (inputs,), "inputId", jv.VInt(99))  # identity: never recovered
+    plan = make_plan(snap, tree, T1, recovery=True)
+    assert plan.writes == []
+    reasons = {h.change.name: h.reason for h in plan.by_hand}
+    assert "recovery: write refused [denylisted]" in reasons["channelInputSource"]
+    assert "not_allowlisted" in reasons["inputId"]
+    assert "recovery: write refused [not_recoverable]" in reasons["inputId"]
+
+
+def test_recovery_still_folds_sends_under_a_by_hand_strip_mute() -> None:
+    # Channel 2 (source 19): with recovery on, its 12 mixMute cells (tier 3,
+    # allowlisted) become writable, but the strip mute is still refused (no
+    # mapped cascade, rule 4). They must follow it, never be written one by one.
+    tree = _tree()
+    _sources(tree, ch1=0, ch2=19)
+    snap = capture(tree, now=T0)
+    _set(tree, (27,), "channelOutputMute", jv.VBool(True))
+    cells = (*range(380, 384), *range(385, 393))
+    for cell in cells:
+        _set(tree, (cell,), "mixMute", jv.VBool(True))
+    plan = make_plan(snap, tree, T1, recovery=True)
+    assert plan.writes == []
+    [hand] = plan.by_hand
+    assert "invalid_value" in hand.reason and "12 linked mix sends follow it" in hand.reason
+    assert [c.path for c in plan.follows] == [(cell,) for cell in cells]
+
+
+async def test_recovery_restore_asks_the_owner_with_a_code_and_verifies() -> None:
+    rig = Rig()
+    s = Settings(dry_run=False, approval="elicit")
+    mgr = DeviceManager(dry_run=False, write_tier=1, transport_factory=rig.factory)
+    server = build_server(s, manager=mgr)
+    owner = Owner()
+    async with Client(server, elicitation_callback=owner) as c:
+        await call(c, "take_snapshot", {"label": "before show"})
+        _hand_change(rig, mgr, (26,), "channelDepth", jv.VDouble.of(0.75))
+        plain = await call(c, "plan_restore")
+        assert plain["write_count"] == 0 and plain["by_hand_count"] == 1
+        plan = await call(c, "plan_restore", {"recovery": True})
+        [item] = plan["writes"]
+        assert item["recovery"] is True and item["allowlisted"] is False
+        assert "recovery exception" in plan["message"]
+        assert rig.property_writes() == []
+        # Nothing sent yet, so the owner is asked inside this call.
+        out = await call(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
+    [prompt] = owner.prompts
+    assert "channelDepth" in prompt and "NOT on the allowlist" in prompt
+    [step] = out["done"]
+    assert step["sent"] and step["verified"] and step["owner_approved"]
+    assert (
+        rig.root.children[26].properties["channelDepth"]
+        == Rig().root.children[26].properties["channelDepth"]
+    )
+
+
+async def test_recovery_restore_is_refused_without_approval_mode() -> None:
+    rig = Rig()
+    s = Settings(dry_run=False, approval="off")
+    mgr = DeviceManager(dry_run=False, write_tier=1, transport_factory=rig.factory)
+    server = build_server(s, manager=mgr)
+    async with Client(server) as c:
+        await call(c, "take_snapshot")
+        _hand_change(rig, mgr, (26,), "channelDepth", jv.VDouble.of(0.75))
+        plan = await call(c, "plan_restore", {"recovery": True})
+        err = await call_error(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
+    assert "not_hardware_verified" in err and rig.property_writes() == []
+
+
+async def test_recovery_restore_with_the_wrong_code_sends_nothing() -> None:
+    rig = Rig()
+    s = Settings(dry_run=False, approval="elicit")
+    mgr = DeviceManager(dry_run=False, write_tier=1, transport_factory=rig.factory)
+    server = build_server(s, manager=mgr)
+    owner = Owner(code="00000")  # never a valid 4-digit code
+    async with Client(server, elicitation_callback=owner) as c:
+        await call(c, "take_snapshot")
+        _hand_change(rig, mgr, (26,), "channelDepth", jv.VDouble.of(0.75))
+        plan = await call(c, "plan_restore", {"recovery": True})
+        await call_error(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
+    assert len(owner.prompts) == 1 and rig.property_writes() == []

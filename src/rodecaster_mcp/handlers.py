@@ -40,6 +40,7 @@ from rodecaster_mcp.protocol.valuetree import Node
 from rodecaster_mcp.safety.allowlist import ALLOWLIST, AllowEntry, find_entry
 from rodecaster_mcp.safety.denylist import deny_node_reason, deny_reason
 from rodecaster_mcp.safety.gate import WriteRefusedError, WriteRequest
+from rodecaster_mcp.safety.recovery import RecoveryEvidence
 from rodecaster_mcp.safety.writer import (
     REAL_WRITE_MODELS,
     ApprovalRequiredError,
@@ -494,8 +495,17 @@ class SentNotVerifiedError(ToolError):
     """
 
 
-def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target]) -> WriteOutcome:
-    """Resolve the target and write it in one critical section (review M2)."""
+def _write(
+    mgr: DeviceManager,
+    tool: str,
+    resolve: Callable[[StateTree], _Target],
+    *,
+    recovery: RecoveryEvidence | None = None,
+) -> WriteOutcome:
+    """Resolve the target and write it in one critical section (review M2).
+
+    ``recovery`` (restore_snapshot only) routes the gate through
+    ``check_recovery``: the recovery exception to rule 2."""
     try:
         for attempt in range(WRITE_ATTEMPTS):
             with mgr.write_txn() as (tree, writer):
@@ -511,6 +521,7 @@ def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target
                         writer.gate.check(
                             tree,
                             WriteRequest(target.path, target.name, target.value, tree.generation),
+                            recovery=recovery,
                         )
                     except WriteRefusedError as exc:
                         if exc.code == "stale_generation" and attempt + 1 < WRITE_ATTEMPTS:
@@ -519,7 +530,11 @@ def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target
                     mgr.before_write(tree, tool)  # auto snapshot; raises to refuse (#102)
                 try:
                     result = writer.write(
-                        target.path, target.name, target.value, generation=tree.generation
+                        target.path,
+                        target.name,
+                        target.value,
+                        generation=tree.generation,
+                        recovery=recovery,
                     )
                 except WriteRefusedError as exc:
                     if exc.code == "stale_generation" and attempt + 1 < WRITE_ATTEMPTS:
@@ -559,7 +574,8 @@ def _outcome(
 ) -> WriteOutcome:
     approved = result.approved
     ident = _identity(tree)
-    verified_here = approved.entry.verified_for(ident)
+    # A recovery write asks the owner every time, verified entry or not.
+    verified_here = approved.entry.verified_for(ident) and approved.recovery is None
     expected = approved.entry.verification.expected(tree, target.path, target.value)
     if result.noop:
         message = f"Already {_describe(target.semantic, target.after)}: nothing was sent."
@@ -576,6 +592,11 @@ def _outcome(
             )
         elif verified_here:
             message = f"{prefix}."
+        elif approved.recovery is not None:
+            message = (
+                f"{prefix}; this is a recovery write, so a real one asks for the console "
+                "owner's confirmation code every time."
+            )
         else:
             message = (
                 f"{prefix}; but this property is not hardware-verified on "
@@ -727,7 +748,11 @@ def set_property(
 
 
 def restore_property(
-    mgr: DeviceManager, path: tuple[int, ...], name: str, target: Any
+    mgr: DeviceManager,
+    path: tuple[int, ...],
+    name: str,
+    target: Any,
+    recovery: RecoveryEvidence | None = None,
 ) -> WriteOutcome:
     """Write one snapshot value back (restore_snapshot, #102), through the normal path.
 
@@ -761,7 +786,7 @@ def restore_property(
             after=jv.to_python(var),
         )
 
-    return _write(mgr, "restore_snapshot", resolve)
+    return _write(mgr, "restore_snapshot", resolve, recovery=recovery)
 
 
 # --- resources ----------------------------------------------------------------------

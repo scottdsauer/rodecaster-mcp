@@ -33,6 +33,24 @@ other work.
    only to `(objID, property)` paths that are present in the device's own state
    dump **and** on the explicit allowlist. No sweeps, no "try it and see". A
    past sweep permanently added properties to objects that never had them.
+   **One exception, recovery** (`safety/recovery.py`): `restore_snapshot`, with
+   `plan_restore(recovery=true)`, may put back a property that is not
+   allowlisted, only if all of these hold:
+   - it is the exact value a snapshot recorded at that path, on a node of that
+     type, on the same model and firmware;
+   - the property already exists on the live node;
+   - the value is a bool or number of the live type;
+   - it is on a settings node, and its name is not a link, request, state,
+     status, ID, position, serial or meter property;
+   - it passes every other gate check (denylist, faders, stale tree).
+
+   Such a write is never marked verified, so the owner types the 4-digit
+   confirmation code for every one (rule 8). It is verified strictly: any other
+   change fails it and restore stops. Allowlisted properties in a recovery keep
+   their own checks but skip the write tier. Not on the Pro II until real writes
+   are allowed there.
+   (Rule changed by Scott as repo owner, 2026-12-07, spec §5, PR #108; merged
+   before Yash's review, which follows.)
 3. **Always drain input reports.** The firmware sends notifications with a
    blocking write; if nothing reads reports 2/4, the physical controls freeze
    until the cable is replugged. The transport's reader must never stop while

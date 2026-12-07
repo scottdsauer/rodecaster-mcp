@@ -137,8 +137,12 @@ def approval_summary(approved: ApprovedWrite, code: str) -> str:
     description: the owner must always be able to see what is approved and the code.
     """
     r = approved.request
+    recovery = ""
+    if approved.recovery is not None:
+        what = "above the write tier" if approved.allowlisted else "NOT on the allowlist"
+        recovery = f"RECOVERY of a setting {what}, from snapshot {approved.recovery.snapshot_id}. "
     return (
-        f"Approve {approved.node_type}{list(r.path)}.{r.name}: "
+        f"{recovery}Approve {approved.node_type}{list(r.path)}.{r.name}: "
         f"{jv.to_python(approved.previous)!r} -> {jv.to_python(r.value)!r}. "
         f"Type {code} to send it."
     )
