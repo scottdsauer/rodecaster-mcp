@@ -1,0 +1,271 @@
+"""Configuration snapshots: capture, local store, diff against the live tree (#102).
+
+Mock trees only; no hardware.
+"""
+
+from __future__ import annotations
+
+import json
+import stat
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from mcp.client import Client
+
+from rodecaster_mcp.domain import units
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.protocol.valuetree import Node
+from rodecaster_mcp.snapshot.capture import Snapshot, capture
+from rodecaster_mcp.snapshot.compare import compare
+from rodecaster_mcp.snapshot.store import SnapshotNotFoundError, SnapshotStore, default_dir
+from tests.test_mcp_server import Rig, call, call_error, make_server, rig_root
+
+MIC1 = (26,)
+T0 = datetime(2026, 12, 7, 15, 30, 12, tzinfo=UTC)
+
+
+def _tree() -> StateTree:
+    root = rig_root()
+    root.children[26].properties["hpfFrequency"] = jv.VDouble.of(0.5270460247993469)
+    return StateTree(root)
+
+
+def _set(tree: StateTree, path: tuple[int, ...], name: str, value: jv.Var) -> None:
+    node = tree.node_at(path)
+    assert node is not None
+    node.properties[name] = value
+
+
+# --- units ------------------------------------------------------------------------------
+
+
+def test_hpf_unit_map_matches_h21() -> None:
+    # DUO-PROTOCOL §9.3: 70.0 Hz <-> 0.527046, 100.1 Hz <-> 0.667046 (verified by prediction).
+    assert units.hpf_hz(0.5270460247993469) == pytest.approx(70.0, abs=0.05)
+    assert units.hpf_hz(0.6670458912849426) == pytest.approx(100.09, abs=0.05)
+    assert units.hpf_stored(100.0) == pytest.approx(0.6667, abs=1e-4)
+
+
+def test_describe_value_only_converts_known_units() -> None:
+    assert units.describe("CHANNEL", "hpfFrequency", 0.5270460247993469) == "70.0 Hz"
+    assert units.describe("CHANNEL", "eqLowGain", 0.59375) is None
+    assert units.describe("CHANNEL", "hpfFrequency", "not a number") is None
+
+
+# --- capture ----------------------------------------------------------------------------
+
+
+def test_capture_skips_secrets_and_volatile() -> None:
+    tree = _tree()
+    net = Node("NETWORK", {"wifiPSK": jv.VString("hunter2"), "wifiOn": jv.VBool(True)})
+    tree.root.children.append(net)
+    pad = tree.node_at((253, 0))
+    assert pad is not None
+    pad.properties["padProgress"] = jv.VDouble.of(0.5)
+    snap = capture(tree, label="before show", now=T0)
+    net_rec = snap.nodes[(len(tree.root.children) - 1,)]
+    assert net_rec.node_type == "NETWORK"
+    assert "wifiPSK" not in net_rec.properties  # never stored, not even redacted
+    assert net_rec.properties["wifiOn"] is True
+    assert "padProgress" not in snap.nodes[(253, 0)].properties
+    assert snap.nodes[MIC1].properties["hpfFrequency"] == 0.5270460247993469
+    assert "hunter2" not in json.dumps(snap.to_json())
+
+
+def test_capture_identity_and_id() -> None:
+    snap = capture(_tree(), label="Before show #1!", now=T0)
+    assert snap.id == "20261207-153012-before-show-1"
+    assert snap.label == "Before show #1!"
+    assert snap.taken_at == T0
+    assert snap.model == "RØDECaster Duo"
+    assert snap.firmware == "1.7.7"
+    assert capture(_tree(), now=T0).id == "20261207-153012"
+
+
+def test_snapshot_json_round_trip() -> None:
+    snap = capture(_tree(), label="x", now=T0)
+    again = Snapshot.from_json(json.loads(json.dumps(snap.to_json())))
+    assert again == snap
+
+
+def test_label_too_long_is_refused() -> None:
+    with pytest.raises(ValueError, match="60"):
+        capture(_tree(), label="x" * 61, now=T0)
+
+
+# --- store ------------------------------------------------------------------------------
+
+
+def test_store_save_list_load_latest(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path / "snaps")
+    first = capture(_tree(), label="a", now=T0)
+    second = capture(_tree(), now=T0.replace(minute=45))
+    p1 = store.save(first)
+    store.save(second)
+    assert [s.id for s in store.list()] == [second.id, first.id]  # newest first
+    assert store.latest() == second
+    assert store.load(first.id) == first
+    assert stat.S_IMODE((tmp_path / "snaps").stat().st_mode) == 0o700
+    assert stat.S_IMODE(p1.stat().st_mode) == 0o600
+
+
+def test_store_same_second_gets_a_suffix(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    a = store.save(capture(_tree(), now=T0))
+    b = store.save(capture(_tree(), now=T0))
+    assert a.name == "20261207-153012.json"
+    assert b.name == "20261207-153012-2.json"
+    assert {s.id for s in store.list()} == {"20261207-153012", "20261207-153012-2"}
+
+
+def test_store_missing_and_empty(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path / "none")
+    assert store.list() == []
+    assert store.latest() is None
+    with pytest.raises(SnapshotNotFoundError):
+        store.load("nope")
+
+
+@pytest.mark.parametrize("bad", ["../etc/passwd", "a/b", "", ".hidden"])
+def test_store_rejects_path_like_ids(tmp_path: Path, bad: str) -> None:
+    with pytest.raises(SnapshotNotFoundError):
+        SnapshotStore(tmp_path).load(bad)
+
+
+def test_store_skips_unreadable_files(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    store.save(capture(_tree(), now=T0))
+    (tmp_path / "junk.json").write_text("{not json")
+    assert [s.id for s in store.list()] == ["20261207-153012"]
+
+
+def test_default_dir_follows_env(tmp_path: Path) -> None:
+    assert default_dir({"RCD_SNAPSHOT_DIR": str(tmp_path / "x")}) == tmp_path / "x"
+    assert default_dir({"XDG_STATE_HOME": str(tmp_path)}) == (
+        tmp_path / "rodecaster-mcp" / "snapshots"
+    )
+    assert default_dir({"HOME": str(tmp_path)}) == (
+        tmp_path / ".local" / "state" / "rodecaster-mcp" / "snapshots"
+    )
+
+
+# --- compare ----------------------------------------------------------------------------
+
+
+def test_no_changes() -> None:
+    tree = _tree()
+    diff = compare(capture(tree, now=T0), tree)
+    assert diff.changes == []
+    assert diff.added_nodes == [] and diff.removed_nodes == []
+    assert diff.same_device
+
+
+def test_hpf_change_is_named_and_in_hz() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, MIC1, "hpfFrequency", jv.VDouble.of(0.6670458912849426))
+    [c] = compare(snap, tree).changes
+    assert (c.path, c.node_type, c.name, c.kind) == (MIC1, "CHANNEL", "hpfFrequency", "changed")
+    assert c.where == "Channel 1"
+    assert c.before == 0.5270460247993469 and c.after == 0.6670458912849426
+    assert c.summary == "Channel 1 hpfFrequency: 70.0 Hz -> 100.1 Hz"
+
+
+def test_unknown_units_show_raw_values() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, MIC1, "eqLowGain", jv.VDouble.of(0.75))
+    [c] = compare(snap, tree).changes
+    assert c.summary.endswith("eqLowGain: 0.0 -> 0.75")
+
+
+def test_property_added_and_removed() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    node = tree.node_at(MIC1)
+    assert node is not None
+    del node.properties["hpfOn"]
+    node.properties["brandNew"] = jv.VInt(3)
+    kinds = {(c.name, c.kind) for c in compare(snap, tree).changes}
+    assert kinds == {("hpfOn", "removed"), ("brandNew", "added")}
+
+
+def test_structural_changes_are_listed_not_diffed() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    tree.root.children.append(Node("RECORDING", {"recordingTotalCount": jv.VInt(1)}))
+    diff = compare(snap, tree)
+    assert [(n.path, n.node_type) for n in diff.added_nodes] == [
+        ((len(tree.root.children) - 1,), "RECORDING")
+    ]
+    assert diff.changes == []  # properties of an added node aren't "changes"
+
+
+def test_secret_and_volatile_changes_are_ignored() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    pad = tree.node_at((253, 0))
+    assert pad is not None
+    pad.properties["padProgress"] = jv.VDouble.of(0.9)
+    show = next(c for c in tree.root.children if c.type == "CURRENTSHOW")
+    show.properties["currentShowUUID"] = jv.VString("changed")
+    assert compare(snap, tree).changes == []
+
+
+def test_different_device_is_flagged() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    other = Snapshot.from_json({**snap.to_json(), "firmware": "1.7.4"})
+    assert not compare(other, tree).same_device
+
+
+def test_an_added_subtree_is_one_entry() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    rec = Node("RECORDING", {}, [Node("TRACK", {}), Node("TRACK", {})])
+    tree.root.children.append(rec)
+    diff = compare(snap, tree)
+    assert [n.node_type for n in diff.added_nodes] == ["RECORDING"]
+
+
+# --- MCP tools --------------------------------------------------------------------------
+
+
+async def test_tools_take_list_and_diff() -> None:
+    rig = Rig()
+    server, _mgr = make_server(rig)
+    async with Client(server) as client:
+        err = await call_error(client, "diff_snapshot")
+        assert "no_snapshot" in err
+        taken = await call(client, "take_snapshot", {"label": "before H21"})
+        assert taken["label"] == "before H21"
+        assert taken["model"] == "RØDECaster Duo"
+        listed = await call(client, "list_snapshots")
+        assert [s["id"] for s in listed["snapshots"]] == [taken["id"]]
+        clean = await call(client, "diff_snapshot")
+        assert clean["change_count"] == 0 and clean["same_device"] is True
+        # The console changes HPF by hand: the device pushes the new value.
+        rig.device.root.children[26].properties["hpfFrequency"] = jv.VDouble.of(0.6670458912849426)
+        await call(client, "resync")
+        diff = await call(client, "diff_snapshot", {"snapshot_id": taken["id"]})
+        assert diff["change_count"] == 1
+        [c] = diff["changes"]
+        assert c["where"] == "Channel 1" and c["name"] == "hpfFrequency"
+        assert c["summary"].endswith("-> 100.1 Hz")
+        assert "unknown_snapshot" in await call_error(
+            client, "diff_snapshot", {"snapshot_id": "20990101-000000"}
+        )
+
+
+async def test_diff_limit_truncates() -> None:
+    rig = Rig()
+    server, _ = make_server(rig)
+    async with Client(server) as client:
+        await call(client, "take_snapshot")
+        for i in range(26, 30):
+            rig.device.root.children[i].properties["eqLowGain"] = jv.VDouble.of(0.9)
+        await call(client, "resync")
+        diff = await call(client, "diff_snapshot", {"limit": 2})
+        assert diff["change_count"] == 4 and len(diff["changes"]) == 2 and diff["truncated"]

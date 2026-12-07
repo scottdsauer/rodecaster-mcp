@@ -356,3 +356,54 @@ class CheckupReport(BaseModel):
     )
     kb_version: str
     note: str
+
+
+# --- configuration snapshots (#102) ----------------------------------------------------
+
+
+class SnapshotInfo(BaseModel):
+    """One stored snapshot (secrets and volatile properties were never stored)."""
+
+    id: str
+    label: str | None
+    taken_at: str = Field(description="ISO 8601, with time zone")
+    model: str
+    firmware: str | None
+    nodes: int
+    properties: int
+
+
+class SnapshotList(BaseModel):
+    directory: str = Field(description="Where snapshots live on this machine (never uploaded)")
+    snapshots: list[SnapshotInfo] = Field(description="Newest first")
+
+
+class PropertyChangeOut(BaseModel):
+    where: str = Field(description='"Channel N" for channel strips, else TYPE[path]')
+    path: list[int]
+    node_type: str
+    name: str
+    kind: str = Field(description="changed | added | removed")
+    before: JsonValue
+    after: JsonValue
+    summary: str = Field(description="One line; real units where verified (e.g. HPF in Hz)")
+
+
+class NodeChangeOut(BaseModel):
+    path: list[int]
+    node_type: str
+
+
+class SnapshotDiffOut(BaseModel):
+    snapshot: SnapshotInfo
+    live_model: str
+    live_firmware: str | None
+    same_device: bool = Field(
+        description="False when model or firmware differ from the snapshot's: read with care"
+    )
+    resynced: bool = Field(description="True if the tree was stale and was resynced first")
+    change_count: int
+    changes: list[PropertyChangeOut]
+    truncated: bool = Field(description="True if more than `limit` changes exist")
+    added_nodes: list[NodeChangeOut]
+    removed_nodes: list[NodeChangeOut]

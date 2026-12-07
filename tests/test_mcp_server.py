@@ -43,7 +43,10 @@ READ = {
     "get_property",
     "resync",
     "run_checkup",
+    "list_snapshots",
+    "diff_snapshot",
 }
+SNAPSHOT_WRITE = "take_snapshot"  # writes a local file, never the console
 
 
 def fixture_root() -> Node:
@@ -162,7 +165,7 @@ async def test_tool_listing_full(rig: Rig) -> None:
     server, _ = make_server(rig)
     async with Client(server) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
-        assert set(tools) == READ | MUTATING | {RELEASE}
+        assert set(tools) == READ | MUTATING | {RELEASE, SNAPSHOT_WRITE}
         rel = tools[RELEASE].annotations
         assert rel is not None and rel.read_only_hint is False
         assert rel.destructive_hint is False and rel.idempotent_hint is True
@@ -182,7 +185,7 @@ async def test_read_only_mode_omits_every_mutating_tool(rig: Rig) -> None:
     server, _ = make_server(rig, read_only=True)
     async with Client(server) as c:
         names = {t.name for t in (await c.list_tools()).tools}
-        assert names == READ | {RELEASE}
+        assert names == READ | {RELEASE, SNAPSHOT_WRITE}
         result = await c.call_tool("mute_channel", {"channel": "Channel 1"})
         assert result.is_error
     assert rig.property_writes() == []
