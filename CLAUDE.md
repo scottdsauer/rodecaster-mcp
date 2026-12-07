@@ -110,6 +110,7 @@ src/rodecaster_mcp/
   safety/        allowlist, denylist, write-verify, dry-run
   domain/        friendly names <-> objIDs, mute polarity, SMART pads (read-only)
   checkup/       read-only checkup: rules, engine, RØDE best-practices knowledge base
+  audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```

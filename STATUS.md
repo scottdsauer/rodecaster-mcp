@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: voice check phases 0–1 (#95)
+
+- **Phase 0:** `docs/runbooks/voice-check-desk-check.md` (H21; Pro II P-H) and `scripts/voice_check_probe.py` (device list, per-channel levels, test tone; saves no audio). The Duo shows up as "Main Multitrack" (20 in / 2 out) and "Chat" (2 in / 2 out).
+- **Phase 1:** new optional `audiocheck` package (`pip install rodecaster-mcp[audio]`: numpy, pyloudnorm). `analyze` measures loudness, true peak, clipping, noise floor, 50/60 Hz hum in pauses, low/high tone balance, echo and reverb decay. `grade` gives pass/warn/fail per category (level, noise, tone, effects) with blamed settings; effects need two signals (audio and setting). `python -m rodecaster_mcp.audiocheck file.wav` grades any WAV.
+- Thresholds are provisional, set on synthetic fixtures; real takes in runbook step 5 recalibrate them. No voice recordings in the repo. CI now installs extras; the server never imports numpy (guard test).
+
 ## 2026-12-07: voice check phases 0–1 plan (#95)
 
 - New `docs/plans/2026-12-07-voice-check-phase-0-1.md`: the H21 desk-check runbook and probe script, then the optional `audiocheck` package (analyzer, per-category grader, WAV CLI). All the code in it was run before it was written up. Phases 2–4 are planned after H21.
