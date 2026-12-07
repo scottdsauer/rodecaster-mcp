@@ -67,10 +67,15 @@ from rodecaster_mcp.schemas import (
     ReleaseOut,
     RoutingOut,
     ServerInfo,
+    SnapshotDiffOut,
+    SnapshotInfo,
+    SnapshotList,
     Status,
     TreeState,
     WriteOutcome,
 )
+from rodecaster_mcp.snapshot import handlers as snap_handlers
+from rodecaster_mcp.snapshot.store import SnapshotStore, default_dir
 
 SERVER_NAME = "rodecaster"
 POLL_INTERVAL_S = 0.1
@@ -105,6 +110,8 @@ rodecaster://best-practices/pro2. Read the one for the detected model before
 advising on setup, troubleshooting or a pre-show check, and cite the entry.
 For a settings audit, ask the user about their show, then call run_checkup with
 that profile. It is read-only; apply a fix only after the user says yes to it.
+Before any settings change (by a tool, or by the user on the console), call
+take_snapshot; afterwards diff_snapshot shows exactly what changed.
 """
 
 
@@ -125,6 +132,8 @@ Processor = Literal[
 _READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
 _TOGGLE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
 _RAW_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True)
+_SNAPSHOT = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
+"""take_snapshot writes a local file; it never changes console state."""
 _RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
 """release_device changes no console state, but it does change the server's (it closes
 the connection and ends change notifications until the next call), so it is not
@@ -271,6 +280,47 @@ def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager)
         for it to finish (and verify) first.
         """
         return handlers.release_device(mgr)
+
+
+def _register_snapshot_tools(mcp: MCPServer, mgr: DeviceManager, store: SnapshotStore) -> None:
+    """Configuration snapshots (#102). None of them change console state. Always registered."""
+
+    @mcp.tool(annotations=_SNAPSHOT)
+    def take_snapshot(
+        label: Annotated[
+            str | None,
+            Field(description='Short name, e.g. "before show" (60 characters max)'),
+        ] = None,
+    ) -> SnapshotInfo:
+        """Save a snapshot of the console's current settings on this machine.
+
+        Take one before changing settings (with a tool or by hand on the console),
+        so diff_snapshot can show exactly what changed afterwards. Secrets (Wi-Fi
+        password, serials, addresses) and volatile values (meters) are never stored.
+        Reads the console only; resyncs first if the tree is stale.
+        """
+        return snap_handlers.take_snapshot(mgr, store, label)
+
+    @mcp.tool(annotations=_READ)
+    def list_snapshots() -> SnapshotList:
+        """List saved snapshots, newest first, and where they are stored."""
+        return snap_handlers.list_snapshots(store)
+
+    @mcp.tool(annotations=_READ)
+    def diff_snapshot(
+        snapshot_id: Annotated[
+            str | None, Field(description="From list_snapshots; default: the newest")
+        ] = None,
+        limit: Annotated[int, Field(ge=1, le=1000, description="Max changes listed")] = 100,
+    ) -> SnapshotDiffOut:
+        """Compare a snapshot with the console now: every setting that differs.
+
+        Lists changed, added and removed properties (old -> new, real units where
+        verified, e.g. HPF in Hz) and nodes added or removed (pads, recordings).
+        Read-only. If same_device is false, the model or firmware changed since the
+        snapshot. Resyncs first if the tree is stale.
+        """
+        return snap_handlers.diff_snapshot(mgr, store, snapshot_id, limit)
 
 
 def _register_mutating_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager) -> None:
@@ -636,6 +686,7 @@ def build_server(
     *,
     transport_factory: TransportFactory | None = None,
     manager: DeviceManager | None = None,
+    snapshot_store: SnapshotStore | None = None,
 ) -> MCPServer:
     """Construct the MCP server with tools registered according to ``settings``.
 
@@ -674,6 +725,7 @@ def build_server(
         subscriptions=bus,
     )
     _register_read_tools(mcp, settings, mgr)
+    _register_snapshot_tools(mcp, mgr, snapshot_store or SnapshotStore(default_dir()))
     if not settings.read_only:
         _register_mutating_tools(mcp, settings, mgr)
     _register_resources(mcp, mgr)

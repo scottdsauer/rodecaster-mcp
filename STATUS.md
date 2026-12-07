@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: configuration snapshots, read-only part (#102)
+
+- New `snapshot/` package and three tools: `take_snapshot(label)` (local file only), `list_snapshots`, `diff_snapshot(id, limit)`. Secrets (`model.redaction`) and volatile properties are never stored; files are 0600 in a 0700 dir (`RCD_SNAPSHOT_DIR`, else XDG state). Diff names channel strips ("Channel 1") and shows HPF in Hz via the new `domain/units.py` (only hardware-verified mappings: HPF 20–200 Hz, skew 0.5, H21).
+- Live on Scott's Duo 1.7.7: 848 nodes / 5,854 properties captured; 0 changes after 20 s idle and after a resync (no unmarked self-changing properties). The multitrack Bypass switches (`outputMultiBypass`, `recordingProcessingBypass`) are in the tree, so hand changes there show up in a diff.
+- Server instructions now say: take_snapshot before any settings change. Restore (a real write) is the next step on #102.
+
 ## 2026-12-07: H21 desk check on the Duo (#95)
 
 - New `docs/DUO-PROTOCOL.md` §9: the 20-channel USB multitrack layout (mix + one stereo pair per strip), raw tracks via Pre-fader + Bypass processing (confirmed by the analyzer: gate floor −86 vs −72 dBFS), playback paths (Main output goes nowhere; Chat reaches speakers but not headphones, so there is no private preview path yet), and the processing unit map: JUCE skew-0.5 ranges, with HPF 20–200 Hz verified by prediction, ratios, compressor threshold and makeup gain fitted; EQ gain and gate/de-esser thresholds still open.

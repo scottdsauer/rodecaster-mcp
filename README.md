@@ -102,6 +102,7 @@ reports why it is not connected, and the next call retries.
 | `RCD_DRY_RUN` | `1` | Encode and report writes; send nothing |
 | `RCD_READ_ONLY` | `0` | `1` registers no mutating tools at all |
 | `RCD_WRITE_TIER` | `1` | Highest allowlist tier the write gate accepts (1-3). Tier 1 = strip mute, HPF on/off |
+| `RCD_SNAPSHOT_DIR` | `~/.local/state/rodecaster-mcp/snapshots` | Where `take_snapshot` saves files (or `$XDG_STATE_HOME/rodecaster-mcp/snapshots`). Snapshot tools stay available with `RCD_READ_ONLY=1`: they never change the console |
 
 An empty value (`RCD_DRY_RUN=`) counts as unset, so it keeps the default:
 dry-run stays on, read-only stays off.
@@ -130,6 +131,9 @@ and tools do not accept them as channel names.
 | `get_property` | read | Raw: one property at a path (redacted) |
 | `resync` | read | Ask for a fresh full sync (session-open only). Clears a stale tree |
 | `run_checkup` | read | Audit the settings against a short profile of your show: findings (blocker, warning, tip) with evidence, RØDE's reasoning and citation, and a fix whose `status` says whether the server would send it, dry-run it, need the owner's approval, or can't do it. Plus RØDE `advice` it can't check from settings. Never changes anything |
+| `take_snapshot` | local file | Save the console's current settings on this machine (secrets and meters are never stored). Take one before changing anything, by tool or by hand |
+| `list_snapshots` | read | Saved snapshots, newest first, and where they live |
+| `diff_snapshot` | read | Every setting that differs between a snapshot and the console now: old → new, real units where verified (HPF in Hz), plus added or removed nodes. Never changes anything |
 | `release_device` | connection | Close the connection so the RØDECaster App / RØDE Central (or another Claude session) can use the console. Changes no console state |
 | `mute_channel` / `unmute_channel` | write | Mute or unmute a strip by name. Verification expects the source row's mix-cell side effects |
 | `set_processing` | write | Turn `hpf`, `noise_gate`, `compressor`, `deesser`, `aphex`, `eq` or `bypass_processing` on or off. HPF is tier 1; the rest need `RCD_WRITE_TIER=2` |

@@ -110,6 +110,7 @@ src/rodecaster_mcp/
   safety/        allowlist, denylist, write-verify, dry-run
   domain/        friendly names <-> objIDs, mute polarity, SMART pads (read-only)
   checkup/       read-only checkup: rules, engine, RØDE best-practices knowledge base
+  snapshot/      configuration snapshots (#102): capture, local store, diff (read-only)
   audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
@@ -130,7 +131,8 @@ uv run rodecaster-mcp     # run the server over stdio
 npx @modelcontextprotocol/inspector uv run rodecaster-mcp   # manual testing
 ```
 
-Env flags: `RCD_DRY_RUN` (default on), `RCD_READ_ONLY` (default off).
+Env flags: `RCD_DRY_RUN` (default on), `RCD_READ_ONLY` (default off),
+`RCD_SNAPSHOT_DIR` (default `~/.local/state/rodecaster-mcp/snapshots`).
 
 ## Working together (two people, two Claude sessions)
 

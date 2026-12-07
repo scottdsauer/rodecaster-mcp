@@ -21,3 +21,11 @@ def _forbid_real_transport(monkeypatch: pytest.MonkeyPatch) -> None:
 def _no_rode_app(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests never depend on whether the RØDECaster App runs on the dev machine (#32)."""
     monkeypatch.setattr(app_guard, "running_conflicting_apps", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def _private_snapshot_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Snapshots (#102) never land in the developer's real state directory."""
+    monkeypatch.setenv("RCD_SNAPSHOT_DIR", str(tmp_path_factory.mktemp("snapshots")))
