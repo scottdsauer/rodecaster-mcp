@@ -2,9 +2,18 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: plan_restore no longer crashes on a changed binary property; recovery desk-tested
+
+- **Bug (from #106):** snapshots store binary values as `{"binary": hex}`. The plan's "does this follow a strip mute" check used the old value as a set key and raised `TypeError`, so `plan_restore` failed with a bare "Error executing tool". Turning any Duo knob changes `ENCODER.encoderSignal` (binary), so any restore after a knob turn failed. Binary and list values now never "follow"; they stay by-hand. Regression test added.
+- **Desk test, recovery exception (Duo 1.7.7, Scott):** set Channel 1 `eqMidBell` and `eqMidGain` to 0 by hand, then `plan_restore(recovery=true)` and `restore_snapshot`.
+  - `eqMidBell` (not allowlisted) and `eqMidGain` (allowlisted, tier 3, write tier 1) were both written under recovery.
+  - Each asked for its own 4-digit code; the restore paused between them (`awaiting_approval`) and resumed on the second call.
+  - Both verified by resync + diff. Afterwards the diff against the snapshot shows only `encoderSignal` (the knob counter, by hand).
+- Seen, not fixed here: the restore result reported `auto_snapshot: null` although the automatic snapshot was saved.
+
 ## 2026-12-07: recovery exception to rule 2 (#102, spec §5), merged by Scott as repo owner (Yash reviews after)
 
-- **A safety rule change.** It merges only with approval from both Scott and Yash. The proposed CLAUDE.md rule 2 wording is in the PR description.
+- **A safety rule change.** Merged by Scott as repo owner; Yash reviews after. CLAUDE.md rule 2 carries the exception.
 - With `plan_restore(recovery=true)`, `restore_snapshot` may put back a property that is not allowlisted. It must be:
   - the exact value a snapshot of the same model and firmware recorded at that path, on a node of that type;
   - a bool or number of the live type;
