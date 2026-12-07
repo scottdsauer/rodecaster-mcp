@@ -131,7 +131,7 @@ def test_high_end_blames_aphex_only_when_on() -> None:
     [
         (True, True, "fail", ("EFFECTS_PARAMETERS.reverbOn",)),
         (True, False, "warn", ("manual:room",)),
-        (True, None, "warn", ("manual:room",)),
+        (True, None, "warn", ("manual:room", "EFFECTS_PARAMETERS.reverbOn")),
         (False, True, "warn", ("EFFECTS_PARAMETERS.reverbOn",)),
         (False, False, "pass", ()),
     ],
@@ -142,6 +142,17 @@ def test_reverb_needs_two_signals(
     m = dataclasses.replace(_base(), decay_ms=600.0 if heard else 20.0)
     c = _check(grade(m, ChannelSettings(voice_fx={"reverb": on})), "reverb")
     assert (c.grade, c.blame) == (expected, blame)
+
+
+def test_heard_reverb_never_claims_an_unread_effect_is_off() -> None:
+    """Desk test 2026-12-07: a 330 ms tail said "the reverb effect isn't on"
+    although voice FX settings can't be read."""
+    m = dataclasses.replace(_base(), decay_ms=330.0)
+    unknown = _check(grade(m), "reverb")
+    assert "isn't on" not in unknown.message and "is off" not in unknown.message
+    assert "can't be read" in unknown.message and "room" in unknown.message
+    off = _check(grade(m, ChannelSettings(voice_fx={"reverb": False})), "reverb")
+    assert "effect is off" in off.message and "room" in off.message
 
 
 def test_unmeasurable_tail_never_claims_no_reverb() -> None:
