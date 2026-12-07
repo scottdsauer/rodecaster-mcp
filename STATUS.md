@@ -2,6 +2,11 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: H21 desk check on the Duo (#95)
+
+- New `docs/DUO-PROTOCOL.md` §9: the 20-channel USB multitrack layout (mix + one stereo pair per strip), raw tracks via Pre-fader + Bypass processing (confirmed by the analyzer: gate floor −86 vs −72 dBFS), playback paths (Main output goes nowhere; Chat reaches speakers but not headphones, so there is no private preview path yet), and the processing unit map: JUCE skew-0.5 ranges, with HPF 20–200 Hz verified by prediction, ratios, compressor threshold and makeup gain fitted; EQ gain and gate/de-esser thresholds still open.
+- First real-voice measurements recorded. Phase 2 plan must revisit the "play previews through the console" decision.
+
 ## 2026-12-07: voice check phases 0–1 (#95)
 
 - **Phase 0:** `docs/runbooks/voice-check-desk-check.md` (H21; Pro II P-H) and `scripts/voice_check_probe.py` (device list, per-channel levels, test tone; saves no audio). The Duo shows up as "Main Multitrack" (20 in / 2 out) and "Chat" (2 in / 2 out).
