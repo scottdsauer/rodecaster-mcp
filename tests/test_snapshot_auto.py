@@ -60,6 +60,7 @@ def test_prune_keeps_newest_autos_and_every_labelled_snapshot(tmp_path: Path) ->
     assert sum(1 for label in labels if label and label.startswith(AUTO_PREFIX)) == 20
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
 def test_failed_save_raises_and_retries_next_time(tmp_path: Path) -> None:
     clock = Clock()
     locked = tmp_path / "locked"
@@ -101,6 +102,7 @@ async def test_dry_run_takes_no_auto_snapshot(tmp_path: Path) -> None:
     assert store.list() == []
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
 async def test_failed_auto_snapshot_blocks_the_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -116,3 +118,43 @@ async def test_failed_auto_snapshot_blocks_the_write(
         os.chmod(locked, 0o700)
     assert "auto_snapshot_failed" in err and "Nothing was sent" in err
     assert rig.property_writes() == []
+
+
+def test_prune_failure_is_best_effort(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(self: SnapshotStore, keep: int) -> int:
+        raise OSError("disk says no")
+
+    monkeypatch.setattr(SnapshotStore, "prune_auto", boom)
+    clock = Clock()
+    auto = AutoSnapshots(SnapshotStore(tmp_path), monotonic=clock.mono, now=clock.now)
+    snap = auto.before_write(_tree(), "mute_channel")
+    assert snap is not None
+    assert auto.before_write(_tree(), "mute_channel") is None  # burst recorded
+    assert len(SnapshotStore(tmp_path).list()) == 1
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+async def test_refused_write_takes_no_auto_snapshot(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    os.chmod(locked, 0o500)  # a snapshot attempt would fail with auto_snapshot_failed
+    try:
+        async with Client(_server(Rig(), SnapshotStore(locked), dry_run=False)) as c:
+            err = await call_error(
+                c, "set_property", {"path": [26], "name": "channelPan", "value": 0.5}
+            )
+    finally:
+        os.chmod(locked, 0o700)
+    assert "not_allowlisted" in err and "auto_snapshot_failed" not in err
+    assert store.list() == []
+
+
+async def test_refused_write_leaves_snapshot_store_empty(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    async with Client(_server(Rig(), store, dry_run=False)) as c:
+        err = await call_error(
+            c, "set_property", {"path": [26], "name": "channelPan", "value": 0.5}
+        )
+    assert "not_allowlisted" in err
+    assert store.list() == []

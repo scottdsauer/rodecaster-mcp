@@ -39,7 +39,7 @@ from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
 from rodecaster_mcp.safety.allowlist import ALLOWLIST, AllowEntry, find_entry
 from rodecaster_mcp.safety.denylist import deny_node_reason, deny_reason
-from rodecaster_mcp.safety.gate import WriteRefusedError
+from rodecaster_mcp.safety.gate import WriteRefusedError, WriteRequest
 from rodecaster_mcp.safety.writer import (
     REAL_WRITE_MODELS,
     ApprovalRequiredError,
@@ -497,6 +497,17 @@ def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target
                     and mgr.before_write is not None
                     and tree.get(target.path, target.name) != target.value
                 ):
+                    # Same non-mutating check the writer runs, so a refused write never
+                    # takes a snapshot; a refusal propagates through the handlers below.
+                    try:
+                        writer.gate.check(
+                            tree,
+                            WriteRequest(target.path, target.name, target.value, tree.generation),
+                        )
+                    except WriteRefusedError as exc:
+                        if exc.code == "stale_generation" and attempt + 1 < WRITE_ATTEMPTS:
+                            continue
+                        raise
                     mgr.before_write(tree, tool)  # auto snapshot; raises to refuse (#102)
                 try:
                     result = writer.write(

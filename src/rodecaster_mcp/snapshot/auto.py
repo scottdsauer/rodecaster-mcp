@@ -10,6 +10,7 @@ the write: the point is that a "before" always exists.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -17,11 +18,13 @@ from typing import Final
 
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.snapshot.capture import Snapshot, capture
-from rodecaster_mcp.snapshot.store import SnapshotStore
+from rodecaster_mcp.snapshot.store import AUTO_PREFIX, SnapshotStore
 
-AUTO_PREFIX: Final = "auto: "
 IDLE_S: Final = 600.0
 KEEP: Final = 20
+
+_log = logging.getLogger("rodecaster_mcp.snapshot")
+__all__ = ["AUTO_PREFIX", "AutoSnapshotError", "AutoSnapshots"]
 
 
 class AutoSnapshotError(RuntimeError):
@@ -59,8 +62,11 @@ class AutoSnapshots:
         try:
             snap = capture(tree, label=f"{AUTO_PREFIX}before {tool}", now=self._now())
             self.store.save(snap)
-            self.store.prune_auto(self.keep)
         except (OSError, ValueError) as exc:
             raise AutoSnapshotError(f"could not save the automatic snapshot: {exc}") from exc
         self._last = t
+        try:
+            self.store.prune_auto(self.keep)
+        except OSError as exc:  # best effort: the new snapshot is already saved
+            _log.warning("could not prune old automatic snapshots: %s", exc)
         return snap

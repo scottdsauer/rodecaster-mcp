@@ -20,6 +20,7 @@ from typing import Final
 from rodecaster_mcp.snapshot.capture import Snapshot
 
 ENV_SNAPSHOT_DIR: Final = "RCD_SNAPSHOT_DIR"
+AUTO_PREFIX: Final = "auto: "
 _ID: Final = re.compile(r"^[0-9]{8}-[0-9]{6}(-[a-z0-9-]+)?$")
 
 
@@ -120,8 +121,6 @@ class SnapshotStore:
 
         Only snapshots whose label starts with ``auto: `` are touched.
         """
-        from rodecaster_mcp.snapshot.auto import AUTO_PREFIX
-
         autos = [s for s in self.list() if s.label and s.label.startswith(AUTO_PREFIX)]
         gone = 0
         for snap in autos[keep:]:
