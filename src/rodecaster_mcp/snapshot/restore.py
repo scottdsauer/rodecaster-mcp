@@ -224,6 +224,10 @@ def make_plan(
         expected |= cascade(w.change)
 
     def follows(c: PropertyChange) -> bool:
+        # Cascades only carry scalars; binary and string-list values are stored
+        # as dicts/lists (unhashable), and never follow a write.
+        if isinstance(c.before, dict | list):
+            return False
         return (c.path, c.name, c.before) in expected
 
     follow = [w.change for w in writes if follows(w.change)]
