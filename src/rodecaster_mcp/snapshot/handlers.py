@@ -6,22 +6,32 @@ A stale tree is resynced first (session-open only; changes no console state).
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from datetime import datetime
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from rodecaster_mcp import handlers
 from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import juce_var as jv
+from rodecaster_mcp.safety.gate import WriteGate
 from rodecaster_mcp.schemas import (
     NodeChangeOut,
     PropertyChangeOut,
+    RestoreItemOut,
+    RestoreOutcomeOut,
+    RestorePlanOut,
+    RestoreStepOut,
     SnapshotDiffOut,
     SnapshotInfo,
     SnapshotList,
 )
+from rodecaster_mcp.snapshot.auto import AutoSnapshotError, AutoSnapshots
 from rodecaster_mcp.snapshot.capture import Snapshot, capture, check_label
-from rodecaster_mcp.snapshot.compare import compare
+from rodecaster_mcp.snapshot.compare import PropertyChange, compare
+from rodecaster_mcp.snapshot.restore import RestorePlan, make_plan
 from rodecaster_mcp.snapshot.store import (
     SnapshotNotFoundError,
     SnapshotStore,
@@ -74,20 +84,24 @@ def list_snapshots(store: SnapshotStore) -> SnapshotList:
     return SnapshotList(directory=str(store.directory), snapshots=[info(s) for s in store.list()])
 
 
-def diff_snapshot(
-    mgr: DeviceManager, store: SnapshotStore, snapshot_id: str | None, limit: int
-) -> SnapshotDiffOut:
+def _load(store: SnapshotStore, snapshot_id: str | None) -> Snapshot:
     if snapshot_id is None:
         snap = store.latest()
         if snap is None:
             raise ToolError("refused [no_snapshot]: no snapshots yet; call take_snapshot first")
-    else:
-        try:
-            snap = store.load(snapshot_id)
-        except SnapshotNotFoundError as exc:
-            raise ToolError(f"refused [unknown_snapshot]: {exc}") from exc
-        except SnapshotUnreadableError as exc:
-            raise ToolError(f"refused [unreadable_snapshot]: {exc}") from exc
+        return snap
+    try:
+        return store.load(snapshot_id)
+    except SnapshotNotFoundError as exc:
+        raise ToolError(f"refused [unknown_snapshot]: {exc}") from exc
+    except SnapshotUnreadableError as exc:
+        raise ToolError(f"refused [unreadable_snapshot]: {exc}") from exc
+
+
+def diff_snapshot(
+    mgr: DeviceManager, store: SnapshotStore, snapshot_id: str | None, limit: int
+) -> SnapshotDiffOut:
+    snap = _load(store, snapshot_id)
     diff, resynced = _fresh(mgr, lambda tree: compare(snap, tree))
     return SnapshotDiffOut(
         snapshot=info(snap),
@@ -123,4 +137,166 @@ def diff_snapshot(
             NodeChangeOut(path=list(n.path), node_type=n.node_type)
             for n in diff.removed_nodes[:limit]
         ],
+    )
+
+
+PLAN_TTL_S = 900.0
+
+
+class PlanRegistry:
+    """Plans issued by plan_restore, by id, for 15 minutes (in memory only)."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._plans: dict[str, tuple[RestorePlan, float]] = {}
+
+    def issue(self, plan: RestorePlan) -> None:
+        self._plans[plan.plan_id] = (plan, self._clock())
+
+    def get(self, plan_id: str) -> RestorePlan | None:
+        entry = self._plans.get(plan_id)
+        if entry is None or self._clock() - entry[1] > PLAN_TTL_S:
+            self._plans.pop(plan_id, None)
+            return None
+        return entry[0]
+
+
+def _item(c: PropertyChange, **extra: object) -> RestoreItemOut:
+    return RestoreItemOut(
+        summary=c.restore_summary,
+        path=list(c.path),
+        node_type=c.node_type,
+        property=c.name,
+        **extra,  # type: ignore[arg-type]
+    )
+
+
+def plan_restore(
+    mgr: DeviceManager,
+    store: SnapshotStore,
+    plans: PlanRegistry,
+    snapshot_id: str | None,
+    limit: int,
+) -> RestorePlanOut:
+    snap = _load(store, snapshot_id)
+    gate = WriteGate(max_tier=mgr.write_tier)
+    plan, resynced = _fresh(mgr, lambda tree: make_plan(snap, tree, gate))
+    plan_id = plan.plan_id if plan.refused is None and plan.writes else None
+    if plan_id is not None:
+        plans.issue(plan)
+    needs = sum(1 for w in plan.writes if not w.hardware_verified)
+    if plan.refused is not None:
+        message = f"Can't restore this snapshot: {plan.refused}. Nothing will be written."
+    elif not plan.writes and not plan.by_hand:
+        message = "The console already matches the snapshot."
+    else:
+        message = (
+            f"{len(plan.writes)} setting(s) can be restored"
+            + (f" ({needs} will ask for the owner's approval)" if needs else "")
+            + f"; {len(plan.by_hand)} must be changed by hand. Show the user this plan and "
+            "call restore_snapshot with plan_id only after they say yes."
+            + (" Dry-run is on: nothing will be sent." if mgr.dry_run else "")
+        )
+    return RestorePlanOut(
+        snapshot=info(snap),
+        plan_id=plan_id,
+        refused=plan.refused,
+        dry_run=mgr.dry_run,
+        resynced=resynced,
+        write_count=len(plan.writes),
+        writes=[
+            _item(w.change, tier=w.tier, hardware_verified=w.hardware_verified)
+            for w in plan.writes[:limit]
+        ],
+        needs_approval=needs,
+        follow_count=len(plan.follows),
+        follows=[_item(c) for c in plan.follows[:limit]],
+        by_hand_count=len(plan.by_hand),
+        by_hand=[_item(h.change, reason=h.reason) for h in plan.by_hand[:limit]],
+        truncated=max(len(plan.writes), len(plan.follows), len(plan.by_hand)) > limit,
+        message=message,
+    )
+
+
+def _check_plan(plan: RestorePlan) -> Callable[[StateTree], tuple[list[str], bool]]:
+    """Each planned property must still hold its planned-from or its target value."""
+
+    def check(tree: StateTree) -> tuple[list[str], bool]:
+        stale: list[str] = []
+        started = False
+        for w in plan.writes:
+            live = tree.get(w.path, w.name)
+            now = jv.to_python(live) if live is not None else None
+            if now == w.target and type(now) is type(w.target):
+                started = True
+            elif not (now == w.current and type(now) is type(w.current)):
+                stale.append(w.change.restore_summary)
+        return stale, started
+
+    return check
+
+
+def restore_snapshot(
+    mgr: DeviceManager, plans: PlanRegistry, auto: AutoSnapshots | None, plan_id: str
+) -> RestoreOutcomeOut:
+    plan = plans.get(plan_id)
+    if plan is None:
+        raise ToolError(
+            f"refused [unknown_plan]: no plan {plan_id!r} (plans last 15 minutes); "
+            "call plan_restore first. Nothing was sent."
+        )
+    (stale, started), _ = _fresh(mgr, _check_plan(plan))
+    if stale:
+        raise ToolError(
+            "refused [stale_plan]: the console changed since plan_restore ("
+            + "; ".join(stale[:5])
+            + "). Call plan_restore again. Nothing was sent."
+        )
+    auto_id = None
+    if not mgr.dry_run and not started and auto is not None:
+        try:
+            snap = mgr.read(lambda tree: auto.before_write(tree, "restore_snapshot", force=True))
+        except AutoSnapshotError as exc:
+            raise ToolError(f"refused [auto_snapshot_failed]: {exc}. Nothing was sent.") from exc
+        auto_id = snap.id if snap is not None else None
+
+    done: list[RestoreStepOut] = []
+    for i, w in enumerate(plan.writes):
+        summary = w.change.restore_summary
+        try:
+            out = handlers.restore_property(mgr, w.path, w.name, w.target)
+        except handlers.ApprovalNeededError:
+            raise  # the server asks the owner; a re-run skips what's done (no-ops)
+        except ToolError as exc:
+            rest = [x.change.restore_summary for x in plan.writes[i + 1 :]]
+            return RestoreOutcomeOut(
+                plan_id=plan_id,
+                dry_run=mgr.dry_run,
+                auto_snapshot=auto_id,
+                done=done,
+                failed=RestoreStepOut(summary=summary, message=str(exc)),
+                not_attempted=rest,
+                message=f"Stopped at {summary}: {exc}. {len(done)} restored, "
+                f"{len(rest)} not attempted.",
+            )
+        done.append(
+            RestoreStepOut(
+                summary=summary,
+                sent=out.sent,
+                noop=out.noop,
+                dry_run=out.dry_run,
+                verified=out.verified,
+                message=out.message,
+            )
+        )
+    verb = "would be restored (dry-run, nothing sent)" if mgr.dry_run else "restored"
+    return RestoreOutcomeOut(
+        plan_id=plan_id,
+        dry_run=mgr.dry_run,
+        auto_snapshot=auto_id,
+        done=done,
+        failed=None,
+        not_attempted=[],
+        message=f"{len(done)} setting(s) {verb}. Settings listed by hand in the plan still "
+        "need changing on the console.",
     )

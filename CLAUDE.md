@@ -110,7 +110,7 @@ src/rodecaster_mcp/
   safety/        allowlist, denylist, write-verify, dry-run
   domain/        friendly names <-> objIDs, mute polarity, SMART pads (read-only)
   checkup/       read-only checkup: rules, engine, RØDE best-practices knowledge base
-  snapshot/      configuration snapshots (#102): capture, local store, diff (read-only)
+  snapshot/      configuration snapshots (#102): capture, local store, diff, restore planning, auto snapshots
   audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
 tests/           pytest; no hardware
 fixtures/        redacted device dumps

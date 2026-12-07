@@ -36,7 +36,7 @@ from mcp.types import (
     InputRequiredResult,
     ToolAnnotations,
 )
-from pydantic import Field, StrictBool, StrictFloat, StrictInt
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt
 
 from rodecaster_mcp import __version__, handlers
 from rodecaster_mcp.checkup.profile import CheckupProfile
@@ -66,6 +66,8 @@ from rodecaster_mcp.schemas import (
     PadList,
     PropertyOut,
     ReleaseOut,
+    RestoreOutcomeOut,
+    RestorePlanOut,
     RoutingOut,
     ServerInfo,
     SnapshotDiffOut,
@@ -114,6 +116,8 @@ For a settings audit, ask the user about their show, then call run_checkup with
 that profile. It is read-only; apply a fix only after the user says yes to it.
 Before any settings change (by a tool, or by the user on the console), call
 take_snapshot; afterwards diff_snapshot shows exactly what changed.
+To undo changes, call plan_restore, show the user the whole plan (including what must be
+changed by hand), and call restore_snapshot with its plan_id only after they say yes.
 """
 
 
@@ -284,7 +288,9 @@ def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager)
         return handlers.release_device(mgr)
 
 
-def _register_snapshot_tools(mcp: MCPServer, mgr: DeviceManager, store: SnapshotStore) -> None:
+def _register_snapshot_tools(
+    mcp: MCPServer, mgr: DeviceManager, store: SnapshotStore, plans: snap_handlers.PlanRegistry
+) -> None:
     """Configuration snapshots (#102). None of them change console state. Always registered."""
 
     @mcp.tool(annotations=_SNAPSHOT)
@@ -324,8 +330,31 @@ def _register_snapshot_tools(mcp: MCPServer, mgr: DeviceManager, store: Snapshot
         """
         return snap_handlers.diff_snapshot(mgr, store, snapshot_id, limit)
 
+    @mcp.tool(annotations=_READ)
+    def plan_restore(
+        snapshot_id: Annotated[
+            str | None, Field(description="From list_snapshots; default: the newest")
+        ] = None,
+        limit: Annotated[int, Field(ge=1, le=1000, description="Max items per list")] = 100,
+    ) -> RestorePlanOut:
+        """Plan putting the console back to a snapshot. Read-only.
 
-def _register_mutating_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager) -> None:
+        Lists the settings restore_snapshot would write (live -> snapshot value, and
+        which will ask the owner's approval), linked mix sends that follow a strip
+        mute, and what must be changed by hand (not allowlisted, wrong tier...).
+        Refused for a snapshot from other firmware, or if pads or other items were
+        added or removed since. Show the user the whole plan before restoring.
+        """
+        return snap_handlers.plan_restore(mgr, store, plans, snapshot_id, limit)
+
+
+def _register_mutating_tools(
+    mcp: MCPServer,
+    settings: Settings,
+    mgr: DeviceManager,
+    plans: snap_handlers.PlanRegistry,
+    auto: AutoSnapshots,
+) -> None:
     """Tools that change device state. Never registered in read-only mode.
 
     Each one resolves its path from the live tree and writes only through the
@@ -339,6 +368,27 @@ def _register_mutating_tools(mcp: MCPServer, settings: Settings, mgr: DeviceMana
         ctx: Context, fn: Callable[[], WriteOutcome]
     ) -> WriteOutcome | InputRequiredResult:
         return await _write_with_approval(ctx, settings, mgr, pending, fn)
+
+    @mcp.tool(annotations=_RAW_WRITE)
+    async def restore_snapshot(
+        plan_id: Annotated[str, Field(description="From plan_restore, after the user said yes")],
+        ctx: Context,
+    ) -> RestoreOutcomeOut | InputRequiredResult:
+        """Write a plan_restore plan back to the console, one setting at a time.
+
+        Each write goes through the normal safety path (gate, dry-run, owner
+        approval for first-time properties, verify). Takes an automatic snapshot
+        first, stops at the first failure, and refuses a plan the console has moved
+        away from. Dry-run by default. If a setting needs approval, call again after
+        approving to continue; settings already restored are skipped.
+        """
+        return await _write_with_approval(
+            ctx,
+            settings,
+            mgr,
+            pending,
+            lambda: snap_handlers.restore_snapshot(mgr, plans, auto, plan_id),
+        )
 
     @mcp.tool(annotations=_TOGGLE)
     async def mute_channel(channel: ChannelArg, ctx: Context) -> WriteOutcome | InputRequiredResult:
@@ -395,13 +445,13 @@ APPROVAL_INPUT_KEY = "owner_approval"
 _INPUT_REQUIRED_VERSION = "2026-07-28"
 
 
-async def _write_with_approval(
+async def _write_with_approval[T: BaseModel](
     ctx: Context,
     settings: Settings,
     mgr: DeviceManager,
     pending: appr.PendingApprovals,
-    fn: Callable[[], WriteOutcome],
-) -> WriteOutcome | InputRequiredResult:
+    fn: Callable[[], T],
+) -> T | InputRequiredResult:
     """Run a write; if it needs owner approval and ``RCD_APPROVAL=elicit``, ask for it.
 
     The handler runs in a worker thread, as sync tools did before (it blocks on
@@ -464,12 +514,12 @@ async def _write_with_approval(
     return await _grant_and_run(mgr, key, fn)
 
 
-async def _resume_approval(
+async def _resume_approval[T: BaseModel](
     ctx: Context,
     mgr: DeviceManager,
     pending: appr.PendingApprovals,
-    fn: Callable[[], WriteOutcome],
-) -> WriteOutcome:
+    fn: Callable[[], T],
+) -> T:
     state = ctx.request_state
     assert state is not None
     entry = pending.take(state)
@@ -492,9 +542,9 @@ async def _resume_approval(
     return await _grant_and_run(mgr, key, fn)
 
 
-async def _grant_and_run(
-    mgr: DeviceManager, key: appr.GrantKey, fn: Callable[[], WriteOutcome]
-) -> WriteOutcome:
+async def _grant_and_run[T: BaseModel](
+    mgr: DeviceManager, key: appr.GrantKey, fn: Callable[[], T]
+) -> T:
     log.warning(
         "owner approved a first write: %s.%s = %s on %s %s",
         list(key.path),
@@ -508,7 +558,7 @@ async def _grant_and_run(
         outcome = await anyio.to_thread.run_sync(fn)
     finally:
         mgr.grants.revoke(key)
-    if outcome.sent:
+    if isinstance(outcome, WriteOutcome) and outcome.sent:
         outcome = outcome.model_copy(
             update={"message": outcome.message + " Sent with the owner's approval (one time)."}
         )
@@ -742,10 +792,12 @@ def build_server(
     )
     _register_read_tools(mcp, settings, mgr)
     store = snapshot_store or SnapshotStore(default_dir())
-    _register_snapshot_tools(mcp, mgr, store)
+    plans = snap_handlers.PlanRegistry()
+    _register_snapshot_tools(mcp, mgr, store, plans)
     if not settings.read_only:
-        mgr.before_write = auto_hook(AutoSnapshots(store))
-        _register_mutating_tools(mcp, settings, mgr)
+        auto = AutoSnapshots(store)
+        mgr.before_write = auto_hook(auto)
+        _register_mutating_tools(mcp, settings, mgr, plans, auto)
     _register_resources(mcp, mgr)
     _register_prompts(mcp, settings)
     return mcp

@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: snapshot restore and automatic snapshots (#102)
+
+- New tools `plan_restore` (read-only) and `restore_snapshot` (write). The plan buckets settings into writes (allowlisted, within the write tier), follows (linked `mixMute` cells that a strip mute moves by itself) and by-hand items (with the reason). `restore_snapshot` takes a `plan_id`, refuses an unknown or stale plan, writes one setting at a time through the normal safety path (gate, dry-run, owner approval, verify) and stops at the first failure.
+- Automatic snapshots: every real write first saves "auto: before <tool>" once per burst; the newest 20 are kept; if saving fails the write is refused.
+- Limits: allowlisted properties only, same model and firmware, no added or removed nodes. The recovery exception (writing outside the allowlist) is a separate rule-change PR.
+
 ## 2026-12-07: readable snapshot diff labels (#102)
 
 - First live run through the real MCP server: pressing Channel 2's mute gave 13 changes, the strip mute plus 12 linked `mixMute` cells in the unmapped MIX run at 380 (bus 4 unlinked, as in rule 4). They read as `MIX[380] mixMute: False -> True`.

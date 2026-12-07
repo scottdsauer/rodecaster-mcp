@@ -394,6 +394,58 @@ class NodeChangeOut(BaseModel):
     node_type: str
 
 
+class RestoreItemOut(BaseModel):
+    summary: str = Field(description="What changes: live value -> snapshot value")
+    path: list[int]
+    node_type: str
+    property: str
+    tier: int | None = None
+    hardware_verified: bool | None = Field(
+        None, description="False: the first real write asks the owner for approval"
+    )
+    reason: str | None = Field(None, description="Why it must be changed by hand")
+
+
+class RestorePlanOut(BaseModel):
+    snapshot: SnapshotInfo
+    plan_id: str | None = Field(
+        description="Pass to restore_snapshot after the user says yes; null if nothing to write"
+    )
+    refused: str | None = Field(description="Why this snapshot can't be restored at all")
+    dry_run: bool
+    resynced: bool
+    write_count: int
+    writes: list[RestoreItemOut]
+    needs_approval: int = Field(description="Writes that will ask the owner's approval")
+    follow_count: int
+    follows: list[RestoreItemOut] = Field(
+        description="Linked mix-send mutes that follow a strip mute by themselves"
+    )
+    by_hand_count: int
+    by_hand: list[RestoreItemOut]
+    truncated: bool
+    message: str
+
+
+class RestoreStepOut(BaseModel):
+    summary: str
+    sent: bool = False
+    noop: bool = False
+    dry_run: bool = False
+    verified: bool | None = None
+    message: str
+
+
+class RestoreOutcomeOut(BaseModel):
+    plan_id: str
+    dry_run: bool
+    auto_snapshot: str | None = Field(description="Id of the snapshot taken before restoring")
+    done: list[RestoreStepOut]
+    failed: RestoreStepOut | None
+    not_attempted: list[str]
+    message: str
+
+
 class SnapshotDiffOut(BaseModel):
     snapshot: SnapshotInfo
     live_model: str

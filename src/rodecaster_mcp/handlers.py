@@ -718,6 +718,44 @@ def set_property(
     return _write(mgr, "set_property", resolve)
 
 
+def restore_property(
+    mgr: DeviceManager, path: tuple[int, ...], name: str, target: Any
+) -> WriteOutcome:
+    """Write one snapshot value back (restore_snapshot, #102), through the normal path.
+
+    Mutes are shown as muted / unmuted via ``domain.mute``; the value written is
+    the exact one the console reported when the snapshot was taken.
+    """
+    if not isinstance(target, bool | int | float):
+        raise ToolError(f"refused [type_mismatch]: {target!r} is not a bool or number")
+
+    def resolve(tree: StateTree) -> _Target:
+        node = tree.node_at(path)
+        current = node.properties.get(name) if node is not None else None
+        if node is None or current is None:
+            raise ToolError(f"refused [unknown_path]: {list(path)}.{name} is not in the tree")
+        var = _coerce(current, target)
+        if (node.type, name) in mute.MUTE_PROPERTIES:
+            return _Target(
+                path=path,
+                name=name,
+                value=var,
+                semantic="muted",
+                before=mute.wire_is_muted(current),
+                after=mute.wire_is_muted(var),
+            )
+        return _Target(
+            path=path,
+            name=name,
+            value=var,
+            semantic="raw",
+            before=_value(node.type, name, current)[0],
+            after=jv.to_python(var),
+        )
+
+    return _write(mgr, "restore_snapshot", resolve)
+
+
 # --- resources ----------------------------------------------------------------------
 
 

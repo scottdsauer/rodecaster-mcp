@@ -31,9 +31,10 @@ from tests import fixture_data as fx
 
 MIC1 = (26,)
 CASCADE = [[i] for i in range(55, 68)]
-MUTATING = {"mute_channel", "unmute_channel", "set_processing", "set_property"}
+MUTATING = {"mute_channel", "unmute_channel", "set_processing", "set_property", "restore_snapshot"}
 RELEASE = "release_device"
 READ = {
+    "plan_restore",
     "server_info",
     "get_status",
     "list_channels",
