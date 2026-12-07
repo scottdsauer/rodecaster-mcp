@@ -14,7 +14,7 @@ import pytest
 from mcp.client import Client
 
 from rodecaster_mcp import voicecheck_handlers
-from rodecaster_mcp.audiocheck.capture import AudioDeviceError, InputDevice
+from rodecaster_mcp.audiocheck.capture import AudioDeviceError, InputDevice, to_output_channels
 from rodecaster_mcp.audiocheck.session import IDLE_TIMEOUT_S, SessionStore
 from rodecaster_mcp.audiocheck.tracks import TrackNotMappedError, strip_track
 from rodecaster_mcp.device import DeviceManager
@@ -51,8 +51,11 @@ class FakeAudio:
             frames[:, 2] = frames[:, 3] = v
         return frames
 
-    def play(self, samples: Any, rate: int) -> None:
+    output = "MacBook Pro Speakers"
+
+    def play(self, samples: Any, rate: int) -> str:
         self.played.append((samples, rate))
+        return self.output
 
 
 def server(rig: Rig, audio: FakeAudio) -> Any:
@@ -142,9 +145,30 @@ async def test_play_baseline_on_the_default_output() -> None:
         out = await record(c, seconds=4)
         played = await call(c, "play_clip", {"session_id": out["session_id"]})
     assert played["clip"] == "baseline" and played["seconds"] == 4.0
-    assert "default output" in played["output"]
+    assert played["output"] == "MacBook Pro Speakers" and not played["into_console"]
+    assert "default output" in played["message"]
     samples, rate = audio.played[0]
     assert rate == af.RATE and samples.ndim == 1 and len(samples) == 4 * af.RATE
+
+
+async def test_playing_into_the_console_is_flagged() -> None:
+    """Desk test 2026-12-07: the Mac's default output was RODECaster Duo Chat."""
+    audio = FakeAudio()
+    audio.output = "RODECaster Duo Chat"
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=4)
+        played = await call(c, "play_clip", {"session_id": out["session_id"]})
+    assert played["into_console"]
+    assert "into its mix" in played["message"] and "System Settings > Sound" in played["message"]
+
+
+def test_mono_clip_goes_to_every_output_channel() -> None:
+    """Desk test 2026-12-07: a 1-D clip played on the left speaker only."""
+    mono = np.arange(5, dtype=np.float64)
+    stereo = to_output_channels(mono, 2)
+    assert stereo.shape == (5, 2)
+    assert (stereo[:, 0] == mono).all() and (stereo[:, 1] == mono).all()
+    assert to_output_channels(mono, 1).shape == (5, 1)
 
 
 async def test_end_deletes_the_clips() -> None:

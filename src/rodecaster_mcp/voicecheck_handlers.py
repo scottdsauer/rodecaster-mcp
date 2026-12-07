@@ -32,6 +32,12 @@ if TYPE_CHECKING:
 AUDIO_MODULES: Final = ("numpy", "pyloudnorm", "sounddevice")
 INSTALL_HINT: Final = "pip install 'rodecaster-mcp[audio]'"
 OUTPUT_NAME: Final = "the Mac's default output"
+NOTE_INTO_CONSOLE: Final = (
+    " That output is the console itself, so the clip went into its mix through "
+    "that USB return strip, and into any bus it is routed to (Recording, "
+    "streams, calls). Tell the user; to listen privately, pick the Mac's "
+    "speakers or headphones in System Settings > Sound."
+)
 
 
 def available() -> bool:
@@ -162,16 +168,21 @@ def play_clip(state: VoiceCheckState, session_id: str, clip: str) -> PlayClipOut
     if samples is None:
         raise ToolError(f"refused [unknown_clip]: this session has {', '.join(s.clips)}")
     try:
-        state.io.play(samples, s.rate)
+        output = state.io.play(samples, s.rate)
     except AudioDeviceError as exc:
         raise ToolError(f"refused [audio_device]: {exc}") from exc
     seconds = round(len(samples) / s.rate, 2)
+    into_console = "rodecaster" in output.lower()
+    message = f"Played the {clip} clip ({seconds:.0f} s) on {output} ({OUTPUT_NAME})."
+    if into_console:
+        message += NOTE_INTO_CONSOLE
     return PlayClipOut(
         session_id=session_id,
         clip=clip,
         seconds=seconds,
-        output=OUTPUT_NAME,
-        message=f"Played the {clip} clip ({seconds:.0f} s) on {OUTPUT_NAME}.",
+        output=output,
+        into_console=into_console,
+        message=message,
     )
 
 

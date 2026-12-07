@@ -13,7 +13,11 @@ Desk facts (H21, Duo fw 1.7.7, ``docs/DUO-PROTOCOL.md`` §9):
 * with multitrack USB on, inputs 1-2 are the stereo mix and each strip then
   has a pair, in strip order (Channel 1 = inputs 3-4, mono on both);
 * there is no private headphone-only playback path, so clips play on the
-  Mac's **default output** (Scott, 2026-12-07), never into the console's mix.
+  Mac's **default output** (Scott, 2026-12-07). That output can itself be the
+  console (e.g. **RODECaster Duo Chat**, desk test 2026-12-07); the caller is
+  told the device name so it can warn that the clip goes into the mix.
+* Clips are mono; they are copied to every output channel (a 1-D array plays
+  on the left channel only).
 """
 
 from __future__ import annotations
@@ -48,7 +52,17 @@ class AudioIO(Protocol):
 
     def record(self, device: InputDevice, seconds: float) -> Frames: ...
 
-    def play(self, samples: Frames, rate: int) -> None: ...
+    def play(self, samples: Frames, rate: int) -> str:
+        """Play a mono clip on the default output; return that output's name."""
+        ...
+
+
+def to_output_channels(samples: Frames, channels: int) -> Frames:
+    """A mono clip as frames x ``channels``, the same signal on every channel."""
+    import numpy as np
+
+    mono = np.asarray(samples, dtype=np.float64).reshape(-1)
+    return np.repeat(mono[:, None], max(1, channels), axis=1)
 
 
 _PERMISSION_HINT: Final = (
@@ -103,10 +117,13 @@ class SoundDeviceIO:
             raise AudioDeviceError(f"recording failed: {exc}. {_PERMISSION_HINT}") from exc
         return np.asarray(data, dtype=np.float64)
 
-    def play(self, samples: Frames, rate: int) -> None:
+    def play(self, samples: Frames, rate: int) -> str:
         sd = self._sd()
         try:
-            sd.play(samples, samplerate=rate)  # the Mac's default output
+            out = sd.query_devices(kind="output")  # the Mac's default output
+            frames = to_output_channels(samples, min(2, int(out["max_output_channels"])))
+            sd.play(frames, samplerate=rate)
             sd.wait()
         except sd.PortAudioError as exc:
             raise AudioDeviceError(f"playback failed: {exc}") from exc
+        return str(out["name"])

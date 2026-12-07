@@ -647,9 +647,11 @@ def _register_voice_check_tools(mcp: MCPServer, mgr: DeviceManager, state: Voice
             Literal["baseline"], Field(description="baseline: the recording itself")
         ] = "baseline",
     ) -> PlayClipOut:
-        """Play a voice check clip on the Mac's default output (not into the console).
+        """Play a voice check clip on the Mac's default output, on both channels.
 
         Tell the user what is about to play first. Blocks until it has played.
+        If into_console is true, the default output is the console itself, so the
+        clip went into its mix: tell the user (see the message).
         """
         return voicecheck_handlers.play_clip(state, session_id, clip)
 
@@ -878,8 +880,9 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
             "console settings, manual:* are things the user changes, such as the gain "
             "knob, mic distance or the room). Pass on every note. Cite RØDE's guidance "
             "from rodecaster://best-practices/<duo|pro2> where it fits.\n"
-            "4. Listen. Offer play_clip (it plays on the Mac's default output, not in "
-            "their headphones on the console), and say so before it plays.\n"
+            "4. Listen. Offer play_clip (it plays on the Mac's default output, which "
+            "may be the console itself, e.g. its Chat return), and say so before it "
+            "plays. If the result says into_console, pass that warning on.\n"
             "5. Suggest, don't change. Setting options and previews are not built yet: "
             "describe what the user could change on the console, and offer another "
             "recording afterwards to compare (with consent again).\n"

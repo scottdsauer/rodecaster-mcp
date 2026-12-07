@@ -536,6 +536,7 @@ class PlayClipOut(BaseModel):
     clip: str
     seconds: float
     output: str
+    into_console: bool
     message: str
 
 
