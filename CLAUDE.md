@@ -110,6 +110,7 @@ src/rodecaster_mcp/
   safety/        allowlist, denylist, write-verify, dry-run
   domain/        friendly names <-> objIDs, mute polarity, SMART pads (read-only)
   checkup/       read-only checkup: rules, engine, RØDE best-practices knowledge base
+  audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```
@@ -120,7 +121,7 @@ skipped when `RCD_READ_ONLY` is set.
 ## Dev commands
 
 ```sh
-uv sync                       # Python 3.12 (.python-version) + deps
+uv sync --all-extras          # Python 3.12 (.python-version) + deps, incl. the audio extra
 uv run pytest                 # tests (add --cov=rodecaster_mcp for coverage)
 uv run ruff check             # lint
 uv run ruff format --check    # format check (uv run ruff format to fix)
