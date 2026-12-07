@@ -17,7 +17,7 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError, ToolError
 
-from rodecaster_mcp import __version__
+from rodecaster_mcp import __version__, voicecheck_handlers
 from rodecaster_mcp.checkup import engine as checkup_engine
 from rodecaster_mcp.checkup import kb
 from rodecaster_mcp.checkup.profile import CheckupProfile
@@ -202,6 +202,11 @@ def get_status(mgr: DeviceManager, *, read_only: bool) -> Status:
         "dry_run": mgr.dry_run,
         "read_only": read_only,
         "write_tier": int(mgr.write_tier),
+        "voice_check": (
+            "available"
+            if voicecheck_handlers.available()
+            else f"not installed: {voicecheck_handlers.INSTALL_HINT}"
+        ),
     }
     try:
         status = mgr.read(lambda tree: _status(tree, base))

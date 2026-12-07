@@ -21,7 +21,7 @@ import os
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 import anyio
 import anyio.to_thread
@@ -38,7 +38,7 @@ from mcp.types import (
 )
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt
 
-from rodecaster_mcp import __version__, handlers
+from rodecaster_mcp import __version__, handlers, voicecheck_handlers
 from rodecaster_mcp.checkup.profile import CheckupProfile
 from rodecaster_mcp.config import (
     ENV_DRY_RUN,
@@ -62,8 +62,10 @@ from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
 from rodecaster_mcp.schemas import (
     ChannelList,
     CheckupReport,
+    EndVoiceCheckOut,
     NodeOut,
     PadList,
+    PlayClipOut,
     PropertyOut,
     ReleaseOut,
     RestoreOutcomeOut,
@@ -75,11 +77,16 @@ from rodecaster_mcp.schemas import (
     SnapshotList,
     Status,
     TreeState,
+    VoiceCheckOut,
     WriteOutcome,
 )
 from rodecaster_mcp.snapshot import handlers as snap_handlers
 from rodecaster_mcp.snapshot.auto import AutoSnapshotError, AutoSnapshots
 from rodecaster_mcp.snapshot.store import SnapshotStore, default_dir
+from rodecaster_mcp.voicecheck_handlers import VoiceCheckState
+
+if TYPE_CHECKING:
+    from rodecaster_mcp.audiocheck.capture import AudioIO
 
 SERVER_NAME = "rodecaster"
 POLL_INTERVAL_S = 0.1
@@ -121,6 +128,8 @@ changed by hand), and call restore_snapshot with its plan_id only after they say
 (restore_snapshot is not available with RCD_READ_ONLY). plan_restore(recovery=true)
 also plans settings outside the allowlist (snapshot values only; the owner types a
 confirmation code for each): offer it only when the user wants a full recovery.
+For a voice check (record the user's voice through the console and grade it), use the
+check-my-audio prompt. Ask before every recording; clips stay on this machine.
 """
 
 
@@ -143,6 +152,11 @@ _TOGGLE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempote
 _RAW_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True)
 _SNAPSHOT = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
 """take_snapshot writes a local file; it never changes console state."""
+_RECORD = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False)
+"""record_voice_check records the user's mic (with consent) into memory; it changes no
+console state."""
+_END_VOICE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
+"""end_voice_check deletes the session's clips (and with keep=true writes WAV files)."""
 _RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
 """release_device changes no console state, but it does change the server's (it closes
 the connection and ends change notifications until the next call), so it is not
@@ -598,6 +612,61 @@ async def _grant_and_run[T: BaseModel](
     return outcome
 
 
+def _register_voice_check_tools(mcp: MCPServer, mgr: DeviceManager, state: VoiceCheckState) -> None:
+    """Voice check (#95, phase 2). Registered only with the audio extra installed.
+    They record and play audio over Core Audio and never change console state."""
+
+    @mcp.tool(annotations=_RECORD)
+    def record_voice_check(
+        channel: ChannelArg,
+        consent: Annotated[
+            bool,
+            Field(
+                description="True only after the user said yes to this recording. Ask "
+                "every time: which channel, how long, and that the clip stays on this machine"
+            ),
+        ],
+        seconds: Annotated[
+            float, Field(ge=3, le=30, description="How long to record; 10 s is plenty")
+        ] = 10,
+    ) -> VoiceCheckOut:
+        """Record the user's voice from one channel and grade it. Records audio only.
+
+        Records the channel's own multitrack USB track (Duo; the Pro II isn't mapped
+        yet), measures it and grades level, noise, tone and effects as pass/warn/fail,
+        each with value, target and the settings most likely to blame. Refused unless
+        consent=true. Show the report and pass on the notes. The clip stays in memory
+        until end_voice_check (or 30 minutes idle); it is never sent anywhere.
+        """
+        return voicecheck_handlers.record_voice_check(mgr, state, channel, seconds, consent)
+
+    @mcp.tool(annotations=_RECORD)
+    def play_clip(
+        session_id: Annotated[str, Field(description="From record_voice_check")],
+        clip: Annotated[
+            Literal["baseline"], Field(description="baseline: the recording itself")
+        ] = "baseline",
+    ) -> PlayClipOut:
+        """Play a voice check clip on the Mac's default output (not into the console).
+
+        Tell the user what is about to play first. Blocks until it has played.
+        """
+        return voicecheck_handlers.play_clip(state, session_id, clip)
+
+    @mcp.tool(annotations=_END_VOICE)
+    def end_voice_check(
+        session_id: Annotated[str, Field(description="From record_voice_check")],
+        keep: Annotated[
+            bool, Field(description="Save the clips as WAV files first (only if asked)")
+        ] = False,
+        folder: Annotated[
+            str | None, Field(description="With keep=true: an existing folder the user named")
+        ] = None,
+    ) -> EndVoiceCheckOut:
+        """End a voice check: delete its clips from memory (optionally saving them first)."""
+        return voicecheck_handlers.end_voice_check(state, session_id, keep, folder)
+
+
 def _register_resources(mcp: MCPServer, mgr: DeviceManager) -> None:
     @mcp.resource(
         STATE_URI,
@@ -642,7 +711,10 @@ def _register_resources(mcp: MCPServer, mgr: DeviceManager) -> None:
         return handlers.best_practices_json(model)
 
 
-def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
+def _register_prompts(mcp: MCPServer, settings: Settings, *, voice_check: bool = False) -> None:
+    if voice_check:
+        _register_voice_check_prompt(mcp)
+
     @mcp.prompt(name="podcast-preflight", title="Podcast preflight check")
     def podcast_preflight(
         guests: Annotated[
@@ -780,17 +852,56 @@ def auto_hook(auto: AutoSnapshots) -> Callable[[StateTree, str], None]:
     return hook
 
 
+def _register_voice_check_prompt(mcp: MCPServer) -> None:
+    @mcp.prompt(name="check-my-audio", title="Check my audio (voice check)")
+    def check_my_audio(
+        channel: Annotated[
+            str, Field(description='The user\'s channel, e.g. "Channel 1"; blank = ask')
+        ] = "",
+    ) -> str:
+        """Record the user's voice through the console, grade it and explain the result."""
+        which = f" The user said they are on {channel}." if channel else ""
+        return (
+            "Run a voice check: record the user's voice through the RØDECaster and grade "
+            "it." + which + "\n"
+            "1. Baseline. If you don't know the channel, ask which one they speak into "
+            '("Channel N" by strip position; list_channels shows them). Then call '
+            "run_checkup with a profile that marks that channel in use, and give a short "
+            "readout of any findings for it.\n"
+            "2. Consent. Say exactly what will happen, for example: \"I'll record about "
+            "10 seconds from Channel 1. Speak normally, at your usual distance, as if "
+            'you were on a show. The clip stays on this machine." Wait for a clear yes. '
+            "Ask again before every recording.\n"
+            "3. Record. Call record_voice_check with consent=true only after that yes. "
+            "Show its report table, then explain each warn and fail in plain words with "
+            "its likely cause (the blame list: CHANNEL.* and EFFECTS_PARAMETERS.* are "
+            "console settings, manual:* are things the user changes, such as the gain "
+            "knob, mic distance or the room). Pass on every note. Cite RØDE's guidance "
+            "from rodecaster://best-practices/<duo|pro2> where it fits.\n"
+            "4. Listen. Offer play_clip (it plays on the Mac's default output, not in "
+            "their headphones on the console), and say so before it plays.\n"
+            "5. Suggest, don't change. Setting options and previews are not built yet: "
+            "describe what the user could change on the console, and offer another "
+            "recording afterwards to compare (with consent again).\n"
+            "6. Clean up. Call end_voice_check when done. Use keep=true only if the user "
+            "asks to save the clip, with a folder they name."
+        )
+
+
 def build_server(
     settings: Settings | None = None,
     *,
     transport_factory: TransportFactory | None = None,
     manager: DeviceManager | None = None,
     snapshot_store: SnapshotStore | None = None,
+    audio_io: AudioIO | None = None,
 ) -> MCPServer:
     """Construct the MCP server with tools registered according to ``settings``.
 
     ``transport_factory`` / ``manager`` are for tests (a MockTransport). The
     default opens the real console lazily, on the first call that needs it.
+    ``audio_io`` (tests) replaces Core Audio and registers the voice check tools
+    even without the audio extra's sounddevice.
     """
     settings = Settings.from_env() if settings is None else settings
     mgr = manager or DeviceManager(
@@ -801,6 +912,7 @@ def build_server(
     if mgr.dry_run != settings.dry_run:
         raise ValueError("the manager's dry_run must match the settings")
     bus = InMemorySubscriptionBus()
+    voice = VoiceCheckState(audio_io)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
@@ -813,6 +925,7 @@ def build_server(
                     tg.cancel_scope.cancel()
         finally:
             # Release the exclusive handle even when the host cancels us (review M3.3).
+            voice.close()  # drop any recorded clips (privacy, #95)
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(mgr.close)
 
@@ -831,8 +944,11 @@ def build_server(
         auto = AutoSnapshots(store)
         mgr.before_write = auto_hook(auto)
         _register_mutating_tools(mcp, settings, mgr, plans, auto)
+    voice_check = audio_io is not None or voicecheck_handlers.available()
+    if voice_check:
+        _register_voice_check_tools(mcp, mgr, voice)
     _register_resources(mcp, mgr)
-    _register_prompts(mcp, settings)
+    _register_prompts(mcp, settings, voice_check=voice_check)
     return mcp
 
 

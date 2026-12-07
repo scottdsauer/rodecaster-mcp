@@ -8,7 +8,7 @@ terms and never carry the raw mute bool (CLAUDE.md rule 4).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -93,6 +93,10 @@ class Status(BaseModel):
     layout: LayoutSummary | None = None
     recorder: RecorderState | None = None
     current_show_name: str | None = None
+    voice_check: str | None = Field(
+        None,
+        description="'available', or how to install the audio extra the voice check needs",
+    )
 
 
 class ChannelOut(BaseModel):
@@ -486,3 +490,56 @@ class SnapshotDiffOut(BaseModel):
     removed_node_count: int
     added_nodes: list[NodeChangeOut]
     removed_nodes: list[NodeChangeOut]
+
+
+# --- voice check (#95, phase 2) ---------------------------------------------------
+
+
+class VoiceCheckItemOut(BaseModel):
+    id: str = Field(description="e.g. loudness, true_peak, noise_floor, hum, low_end, highs")
+    grade: Literal["pass", "warn", "fail", "skipped"]
+    value: float | None
+    unit: str
+    target: str
+    message: str
+    blame: list[str] = Field(
+        description="Likely settings: CHANNEL.<prop> / EFFECTS_PARAMETERS.<prop>, or "
+        "manual:<what> for things only the user can change"
+    )
+
+
+class VoiceCheckCategoryOut(BaseModel):
+    category: Literal["level", "noise", "tone", "effects"]
+    grade: Literal["pass", "warn", "fail", "skipped"]
+    checks: list[VoiceCheckItemOut]
+
+
+class VoiceCheckOut(BaseModel):
+    session_id: str = Field(description="For play_clip and end_voice_check")
+    channel: str
+    track: str = Field(description="The USB multitrack input that was graded")
+    device: str
+    seconds: float
+    integrated_lufs: float | None
+    true_peak_dbtp: float
+    processing: dict[str, bool | None] = Field(
+        description="The channel's processing on/off states when it was recorded"
+    )
+    grades: list[VoiceCheckCategoryOut]
+    report: str = Field(description="The grade table as Markdown, ready to show")
+    notes: list[str] = Field(description="Caveats to pass on to the user")
+    message: str
+
+
+class PlayClipOut(BaseModel):
+    session_id: str
+    clip: str
+    seconds: float
+    output: str
+    message: str
+
+
+class EndVoiceCheckOut(BaseModel):
+    session_id: str
+    saved: list[str] = Field(description="WAV files written (only with keep=true)")
+    message: str

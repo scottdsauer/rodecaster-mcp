@@ -1,0 +1,207 @@
+"""Voice check tools (#95, phase 2): record, play back, end.
+
+The server imports this module on every install, so ``audiocheck`` (numpy,
+pyloudnorm, sounddevice) is imported only inside the calls. Tools are
+registered only when the ``audio`` extra is installed (:func:`available`).
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from typing import TYPE_CHECKING, Final
+
+from mcp.server.mcpserver.exceptions import ToolError
+
+from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
+from rodecaster_mcp.domain import channels as chans
+from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
+from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.schemas import (
+    EndVoiceCheckOut,
+    PlayClipOut,
+    VoiceCheckCategoryOut,
+    VoiceCheckItemOut,
+    VoiceCheckOut,
+)
+
+if TYPE_CHECKING:
+    from rodecaster_mcp.audiocheck.capture import AudioIO
+    from rodecaster_mcp.audiocheck.session import SessionStore
+
+AUDIO_MODULES: Final = ("numpy", "pyloudnorm", "sounddevice")
+INSTALL_HINT: Final = "pip install 'rodecaster-mcp[audio]'"
+OUTPUT_NAME: Final = "the Mac's default output"
+
+
+def available() -> bool:
+    """Whether the audio extra is installed (checked without importing it)."""
+    return all(importlib.util.find_spec(m) is not None for m in AUDIO_MODULES)
+
+
+class VoiceCheckState:
+    """The server's voice check sessions and audio I/O, created on first use."""
+
+    def __init__(self, io: AudioIO | None = None) -> None:
+        self._io = io
+        self._store: SessionStore | None = None
+
+    @property
+    def io(self) -> AudioIO:
+        if self._io is None:
+            from rodecaster_mcp.audiocheck.capture import SoundDeviceIO
+
+            self._io = SoundDeviceIO()
+        return self._io
+
+    @property
+    def store(self) -> SessionStore:
+        if self._store is None:
+            from rodecaster_mcp.audiocheck.session import SessionStore
+
+            self._store = SessionStore()
+        return self._store
+
+    def close(self) -> None:
+        if self._store is not None:
+            self._store.clear()
+
+
+def record_voice_check(
+    mgr: DeviceManager, state: VoiceCheckState, channel: str, seconds: float, consent: bool
+) -> VoiceCheckOut:
+    if not consent:
+        raise ToolError(
+            "refused [no_consent]: ask the user first, every time: say which channel "
+            "and for how long, and that the clip stays on this machine. Call again "
+            "with consent=true only after they say yes. Nothing was recorded."
+        )
+    from rodecaster_mcp.audiocheck.analyze import ClipTooShortError
+    from rodecaster_mcp.audiocheck.capture import AudioDeviceError
+    from rodecaster_mcp.audiocheck.grade import ChannelSettings
+    from rodecaster_mcp.audiocheck.service import record_voice_check as record
+    from rodecaster_mcp.audiocheck.tracks import TrackNotMappedError
+
+    try:
+        model, strip, processing = mgr.read(lambda tree: _channel(tree, channel))
+    except DeviceUnavailableError as exc:
+        raise ToolError(f"refused [device_unavailable]: {exc}") from exc
+    try:
+        vc = record(
+            state.io,
+            state.store,
+            model=model,
+            channel=strip.number,
+            settings=ChannelSettings(processing=processing),
+            seconds=seconds,
+        )
+    except TrackNotMappedError as exc:
+        raise ToolError(f"refused [track_not_mapped]: {exc}. Nothing was recorded.") from exc
+    except AudioDeviceError as exc:
+        raise ToolError(f"refused [audio_device]: {exc}") from exc
+    except (ClipTooShortError, ValueError) as exc:
+        raise ToolError(f"refused [bad_request]: {exc}. Nothing was kept.") from exc
+    m = vc.measurements
+    return VoiceCheckOut(
+        session_id=vc.session.id,
+        channel=strip.name,
+        track=vc.track.label,
+        device=vc.device,
+        seconds=round(m.duration_s, 2),
+        integrated_lufs=None if m.integrated_lufs is None else round(m.integrated_lufs, 1),
+        true_peak_dbtp=round(m.true_peak_dbtp, 1),
+        processing=processing,
+        grades=[
+            VoiceCheckCategoryOut(
+                category=cat.category,
+                grade=cat.grade,
+                checks=[
+                    VoiceCheckItemOut(
+                        id=c.id,
+                        grade=c.grade,
+                        value=None if c.value is None else round(c.value, 1),
+                        unit=c.unit,
+                        target=c.target,
+                        message=c.message,
+                        blame=list(c.blame),
+                    )
+                    for c in cat.checks
+                ],
+            )
+            for cat in vc.grades
+        ],
+        report=vc.report,
+        notes=list(vc.notes),
+        message=(
+            f"Recorded {m.duration_s:.0f} s from {strip.name} ({vc.track.label}). The clip "
+            f"stays in memory on this machine. play_clip plays it on {OUTPUT_NAME}; "
+            "end_voice_check deletes it."
+        ),
+    )
+
+
+def _channel(
+    tree: StateTree, channel: str
+) -> tuple[DeviceModel, chans.Channel, dict[str, bool | None]]:
+    try:
+        strip = chans.resolve_channel(tree, channel)
+    except chans.UnknownChannelError as exc:
+        raise ToolError(f"refused [unknown_channel]: {exc}") from exc
+    return detect_model(tree.root).model, strip, chans.processing_state(tree, strip.path)
+
+
+def play_clip(state: VoiceCheckState, session_id: str, clip: str) -> PlayClipOut:
+    from rodecaster_mcp.audiocheck.capture import AudioDeviceError
+    from rodecaster_mcp.audiocheck.session import UnknownSessionError
+
+    try:
+        s = state.store.get(session_id)
+    except UnknownSessionError as exc:
+        raise ToolError(f"refused [unknown_session]: {exc}") from exc
+    samples = s.clips.get(clip)
+    if samples is None:
+        raise ToolError(f"refused [unknown_clip]: this session has {', '.join(s.clips)}")
+    try:
+        state.io.play(samples, s.rate)
+    except AudioDeviceError as exc:
+        raise ToolError(f"refused [audio_device]: {exc}") from exc
+    seconds = round(len(samples) / s.rate, 2)
+    return PlayClipOut(
+        session_id=session_id,
+        clip=clip,
+        seconds=seconds,
+        output=OUTPUT_NAME,
+        message=f"Played the {clip} clip ({seconds:.0f} s) on {OUTPUT_NAME}.",
+    )
+
+
+def end_voice_check(
+    state: VoiceCheckState, session_id: str, keep: bool, folder: str | None
+) -> EndVoiceCheckOut:
+    from rodecaster_mcp.audiocheck.session import UnknownSessionError
+
+    keep_dir: Path | None = None
+    if keep:
+        if not folder:
+            raise ToolError(
+                "refused [no_folder]: keep=true needs the folder the user named. "
+                "Nothing was saved or deleted."
+            )
+        keep_dir = Path(folder).expanduser()
+        if not keep_dir.is_dir():
+            raise ToolError(
+                f"refused [no_folder]: {keep_dir} is not an existing folder. "
+                "Nothing was saved or deleted."
+            )
+    try:
+        saved = state.store.end(session_id, keep_dir)
+    except UnknownSessionError as exc:
+        raise ToolError(f"refused [unknown_session]: {exc}") from exc
+    except OSError as exc:  # FileExistsError, permissions
+        raise ToolError(f"refused [save_failed]: {exc}. The session was kept.") from exc
+    where = f" Saved: {', '.join(str(p) for p in saved)}." if saved else ""
+    return EndVoiceCheckOut(
+        session_id=session_id,
+        saved=[str(p) for p in saved],
+        message=f"Ended {session_id}; its clips were deleted from memory.{where}",
+    )
