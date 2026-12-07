@@ -486,6 +486,14 @@ class ApprovalNeededError(ToolError):
         self.cause = cause
 
 
+class SentNotVerifiedError(ToolError):
+    """The frame was SENT but the change could not be verified (#47).
+
+    A ToolError with the same message as before; restore uses the type to report
+    the step as sent and unverified instead of "nothing was sent".
+    """
+
+
 def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target]) -> WriteOutcome:
     """Resolve the target and write it in one critical section (review M2)."""
     try:
@@ -531,11 +539,11 @@ def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target
         ) from exc
     except WriteVerificationError as exc:
         # The frame was sent (#47). The message redacts secret values (review P5-H1).
-        raise ToolError(
+        raise SentNotVerifiedError(
             f"write SENT but not verified [verification_failed]: {exc}. {_SENT_NOTE}"
         ) from exc
     except SentUnverifiedError as exc:
-        raise ToolError(
+        raise SentNotVerifiedError(
             f"write SENT but not verified [verify_unavailable]: {exc}. {_SENT_NOTE}"
         ) from exc
 

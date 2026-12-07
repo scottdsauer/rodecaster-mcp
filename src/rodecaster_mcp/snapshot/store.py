@@ -17,10 +17,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from rodecaster_mcp.snapshot.capture import Snapshot
+from rodecaster_mcp.snapshot.capture import AUTO_PREFIX, Snapshot
 
 ENV_SNAPSHOT_DIR: Final = "RCD_SNAPSHOT_DIR"
-AUTO_PREFIX: Final = "auto: "
 _ID: Final = re.compile(r"^[0-9]{8}-[0-9]{6}(-[a-z0-9-]+)?$")
 
 

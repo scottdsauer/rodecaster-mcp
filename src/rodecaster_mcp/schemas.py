@@ -433,6 +433,9 @@ class RestoreStepOut(BaseModel):
     noop: bool = False
     dry_run: bool = False
     verified: bool | None = None
+    owner_approved: bool = Field(
+        default=False, description="Sent with the owner's approval (not yet hardware-verified)"
+    )
     message: str
 
 
@@ -442,6 +445,11 @@ class RestoreOutcomeOut(BaseModel):
     auto_snapshot: str | None = Field(description="Id of the snapshot taken before restoring")
     done: list[RestoreStepOut]
     failed: RestoreStepOut | None
+    awaiting_approval: RestoreStepOut | None = Field(
+        default=None,
+        description="Stopped here: this setting needs the owner's approval. Call "
+        "restore_snapshot again with the same plan_id (restored items are skipped)",
+    )
     not_attempted: list[str]
     message: str
 

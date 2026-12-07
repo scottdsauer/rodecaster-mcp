@@ -117,7 +117,8 @@ that profile. It is read-only; apply a fix only after the user says yes to it.
 Before any settings change (by a tool, or by the user on the console), call
 take_snapshot; afterwards diff_snapshot shows exactly what changed.
 To undo changes, call plan_restore, show the user the whole plan (including what must be
-changed by hand), and call restore_snapshot with its plan_id only after they say yes.
+changed by hand), and call restore_snapshot with its plan_id only after they say yes
+(restore_snapshot is not available with RCD_READ_ONLY).
 """
 
 
@@ -289,7 +290,12 @@ def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager)
 
 
 def _register_snapshot_tools(
-    mcp: MCPServer, mgr: DeviceManager, store: SnapshotStore, plans: snap_handlers.PlanRegistry
+    mcp: MCPServer,
+    mgr: DeviceManager,
+    store: SnapshotStore,
+    plans: snap_handlers.PlanRegistry,
+    *,
+    read_only: bool,
 ) -> None:
     """Configuration snapshots (#102). None of them change console state. Always registered."""
 
@@ -297,7 +303,10 @@ def _register_snapshot_tools(
     def take_snapshot(
         label: Annotated[
             str | None,
-            Field(description='Short name, e.g. "before show" (60 characters max)'),
+            Field(
+                description='Short name, e.g. "before show" (60 characters max; not '
+                'starting with "auto: ")'
+            ),
         ] = None,
     ) -> SnapshotInfo:
         """Save a snapshot of the console's current settings on this machine.
@@ -345,7 +354,9 @@ def _register_snapshot_tools(
         Refused for a snapshot from other firmware, or if pads or other items were
         added or removed since. Show the user the whole plan before restoring.
         """
-        return snap_handlers.plan_restore(mgr, store, plans, snapshot_id, limit)
+        return snap_handlers.plan_restore(
+            mgr, store, plans, snapshot_id, limit, read_only=read_only
+        )
 
 
 def _register_mutating_tools(
@@ -378,9 +389,10 @@ def _register_mutating_tools(
 
         Each write goes through the normal safety path (gate, dry-run, owner
         approval for first-time properties, verify). Takes an automatic snapshot
-        first, stops at the first failure, and refuses a plan the console has moved
-        away from. Dry-run by default. If a setting needs approval, call again after
-        approving to continue; settings already restored are skipped.
+        first (once per plan), stops at the first failure, and refuses a plan the
+        console has moved away from. Dry-run by default. If a setting needs approval
+        after others were restored, the result says so (awaiting_approval): call
+        again with the same plan_id; settings already restored are skipped.
         """
         return await _write_with_approval(
             ctx,
@@ -793,7 +805,7 @@ def build_server(
     _register_read_tools(mcp, settings, mgr)
     store = snapshot_store or SnapshotStore(default_dir())
     plans = snap_handlers.PlanRegistry()
-    _register_snapshot_tools(mcp, mgr, store, plans)
+    _register_snapshot_tools(mcp, mgr, store, plans, read_only=settings.read_only)
     if not settings.read_only:
         auto = AutoSnapshots(store)
         mgr.before_write = auto_hook(auto)
