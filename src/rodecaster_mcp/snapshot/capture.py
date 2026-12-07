@@ -1,6 +1,7 @@
 """Capture a snapshot of the state tree (#102).
 
-A snapshot keeps every node's type and every property value, except:
+A snapshot keeps every node's type and every property value (including
+user-chosen names such as the show and pad names), except:
 
 * **secrets and identity** (``model.redaction``): not stored at all, not even
   as a placeholder, so a snapshot file can never leak the Wi-Fi password;
@@ -116,9 +117,18 @@ def snapshot_id(taken_at: datetime, label: str | None) -> str:
     return f"{base}-{slug}" if slug else base
 
 
-def capture(tree: StateTree, *, label: str | None = None, now: datetime) -> Snapshot:
-    if label is not None and len(label) > MAX_LABEL:
+def check_label(label: str | None) -> None:
+    """Raise ValueError for a label that's too long or contains control characters."""
+    if label is None:
+        return
+    if len(label) > MAX_LABEL:
         raise ValueError(f"snapshot label is {len(label)} characters; the limit is {MAX_LABEL}")
+    if any(not ch.isprintable() for ch in label):
+        raise ValueError("snapshot label contains control characters")
+
+
+def capture(tree: StateTree, *, label: str | None = None, now: datetime) -> Snapshot:
+    check_label(label)
     ident = detect_model(tree.root)
     return Snapshot(
         id=snapshot_id(now, label),

@@ -8,9 +8,11 @@ Snapshots never leave this machine and never go in the repo. The directory is
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
@@ -23,6 +25,10 @@ _ID: Final = re.compile(r"^[0-9]{8}-[0-9]{6}(-[a-z0-9-]+)?$")
 
 class SnapshotNotFoundError(LookupError):
     """No snapshot with that id."""
+
+
+class SnapshotUnreadableError(ValueError):
+    """The snapshot file exists but can't be parsed."""
 
 
 def default_dir(env: Mapping[str, str] | None = None) -> Path:
@@ -40,32 +46,56 @@ class SnapshotStore:
         self.directory = directory
 
     def _path(self, snapshot_id: str) -> Path:
-        if not _ID.match(snapshot_id):
+        if not _ID.fullmatch(snapshot_id):
             raise SnapshotNotFoundError(f"no snapshot {snapshot_id!r}")
         return self.directory / f"{snapshot_id}.json"
 
     def save(self, snapshot: Snapshot) -> Path:
-        """Write the snapshot; a second one in the same second gets a ``-2`` suffix."""
+        """Write the snapshot; a second one with the same id gets a ``-2`` suffix.
+
+        The file is written to a private temp file, then published with a hard
+        link, which fails instead of overwriting if another save won the race.
+        The directory is made private (0700) only if this call created it.
+        """
+        created = not self.directory.exists()
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(self.directory, 0o700)
-        snap, n = snapshot, 1
-        while self._path(snap.id).exists():
-            n += 1
-            snap = Snapshot(**{**snapshot.__dict__, "id": f"{snapshot.id}-{n}"})
-        path = self._path(snap.id)
-        tmp = path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(snap.to_json(), f)
-        os.replace(tmp, path)
-        return path
+        if created:
+            os.chmod(self.directory, 0o700)
+        fd, tmp = tempfile.mkstemp(dir=self.directory, prefix=".snapshot-", suffix=".tmp")
+        try:
+            n = 1
+            while True:
+                snap = (
+                    snapshot
+                    if n == 1
+                    else Snapshot(**{**snapshot.__dict__, "id": f"{snapshot.id}-{n}"})
+                )
+                with open(fd, "w", encoding="utf-8", closefd=False) as f:
+                    f.seek(0)
+                    f.truncate()
+                    json.dump(snap.to_json(), f)
+                path = self._path(snap.id)
+                try:
+                    os.link(tmp, path)
+                except FileExistsError:
+                    n += 1
+                    continue
+                return path
+        finally:
+            os.close(fd)
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)
 
     def load(self, snapshot_id: str) -> Snapshot:
         path = self._path(snapshot_id)
         try:
-            return Snapshot.from_json(json.loads(path.read_text(encoding="utf-8")))
+            text = path.read_text(encoding="utf-8")
         except FileNotFoundError as exc:
             raise SnapshotNotFoundError(f"no snapshot {snapshot_id!r}") from exc
+        try:
+            return Snapshot.from_json(json.loads(text))
+        except (ValueError, KeyError, TypeError) as exc:
+            raise SnapshotUnreadableError(f"snapshot {snapshot_id!r} is unreadable: {exc}") from exc
 
     def list(self) -> list[Snapshot]:
         """Every readable snapshot, newest first. Unreadable files are skipped."""
@@ -74,9 +104,11 @@ class SnapshotStore:
         out: list[Snapshot] = []
         for path in self.directory.glob("*.json"):
             try:
-                out.append(Snapshot.from_json(json.loads(path.read_text(encoding="utf-8"))))
-            except (OSError, ValueError, KeyError, TypeError):
+                snap = self.load(path.stem)
+            except (OSError, LookupError, ValueError):
                 continue
+            if snap.id == path.stem:  # a renamed file would list an id load() can't find
+                out.append(snap)
         return sorted(out, key=lambda s: (s.taken_at, s.id), reverse=True)
 
     def latest(self) -> Snapshot | None:

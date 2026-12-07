@@ -404,6 +404,13 @@ class SnapshotDiffOut(BaseModel):
     resynced: bool = Field(description="True if the tree was stale and was resynced first")
     change_count: int
     changes: list[PropertyChangeOut]
-    truncated: bool = Field(description="True if more than `limit` changes exist")
+    truncated: bool = Field(description="True if any list below was cut at `limit`")
+    structure_changed: bool = Field(
+        description="Nodes were added or removed. Nodes are matched by position, so "
+        "property changes after an insert or removal under the same parent may be the "
+        "same settings shifted by one, not edits: say so when reporting"
+    )
+    added_node_count: int
+    removed_node_count: int
     added_nodes: list[NodeChangeOut]
     removed_nodes: list[NodeChangeOut]

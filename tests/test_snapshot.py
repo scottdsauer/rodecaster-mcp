@@ -19,7 +19,12 @@ from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
 from rodecaster_mcp.snapshot.capture import Snapshot, capture
 from rodecaster_mcp.snapshot.compare import compare
-from rodecaster_mcp.snapshot.store import SnapshotNotFoundError, SnapshotStore, default_dir
+from rodecaster_mcp.snapshot.store import (
+    SnapshotNotFoundError,
+    SnapshotStore,
+    SnapshotUnreadableError,
+    default_dir,
+)
 from tests.test_mcp_server import Rig, call, call_error, make_server, rig_root
 
 MIC1 = (26,)
@@ -128,7 +133,7 @@ def test_store_missing_and_empty(tmp_path: Path) -> None:
         store.load("nope")
 
 
-@pytest.mark.parametrize("bad", ["../etc/passwd", "a/b", "", ".hidden"])
+@pytest.mark.parametrize("bad", ["../etc/passwd", "a/b", "", ".hidden", "20261207-153012\n"])
 def test_store_rejects_path_like_ids(tmp_path: Path, bad: str) -> None:
     with pytest.raises(SnapshotNotFoundError):
         SnapshotStore(tmp_path).load(bad)
@@ -269,3 +274,82 @@ async def test_diff_limit_truncates() -> None:
         await call(client, "resync")
         diff = await call(client, "diff_snapshot", {"limit": 2})
         assert diff["change_count"] == 4 and len(diff["changes"]) == 2 and diff["truncated"]
+
+
+# --- review fixes -------------------------------------------------------------------------
+
+
+def test_capture_drops_oauth_and_scoped_secrets(tmp_path: Path) -> None:
+    tree = _tree()
+    tree.root.children.append(Node("OAUTH", {"anything": jv.VString("tok-123")}))
+    tree.root.children.append(
+        Node("NETWORK", {"wiredIPv4Address": jv.VString("192.168.1.9"), "wifi": jv.VBool(True)})
+    )
+    store = SnapshotStore(tmp_path)
+    path = store.save(capture(tree, now=T0))
+    text = path.read_text()
+    assert "tok-123" not in text and "192.168.1.9" not in text
+    assert '"wifi": true' in text
+
+
+def test_saving_never_overwrites_and_cleans_up(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    snap = capture(_tree(), now=T0)
+    paths = [store.save(snap) for _ in range(3)]
+    assert [p.name for p in paths] == [
+        "20261207-153012.json",
+        "20261207-153012-2.json",
+        "20261207-153012-3.json",
+    ]
+    assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
+    assert store.load("20261207-153012-3").id == "20261207-153012-3"
+
+
+def test_existing_directory_is_not_chmodded(tmp_path: Path) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir(mode=0o755)
+    shared.chmod(0o755)
+    SnapshotStore(shared).save(capture(_tree(), now=T0))
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+
+
+def test_corrupt_snapshot_is_unreadable_not_a_crash(tmp_path: Path) -> None:
+    (tmp_path / "20261207-153012.json").write_text("{broken")
+    with pytest.raises(SnapshotUnreadableError):
+        SnapshotStore(tmp_path).load("20261207-153012")
+
+
+def test_renamed_file_is_not_listed(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    p = store.save(capture(_tree(), now=T0))
+    p.rename(tmp_path / "20261207-999999.json")
+    assert store.list() == []
+
+
+def test_label_with_control_characters_is_refused() -> None:
+    with pytest.raises(ValueError, match="control"):
+        capture(_tree(), label="evil\x1b[2J", now=T0)
+
+
+def test_mid_run_insert_flags_structure_changed() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    pads = tree.node_at((253,))
+    assert pads is not None
+    pads.children.insert(0, Node("PAD", {"padName": jv.VString("new")}))
+    diff = compare(snap, tree)
+    assert diff.structure_changed
+    assert not compare(snap, _tree()).structure_changed
+
+
+async def test_snapshot_tools_never_write_and_resync_when_stale() -> None:
+    rig = Rig()
+    server, mgr = make_server(rig)
+    async with Client(server) as client:
+        await call(client, "take_snapshot")
+        mgr.read(lambda tree: tree.mark_stale("test"))
+        diff = await call(client, "diff_snapshot")
+        assert diff["resynced"] is True
+        assert diff["structure_changed"] is False
+        assert "bad_label" in await call_error(client, "take_snapshot", {"label": "x" * 61})
+    assert rig.property_writes() == []

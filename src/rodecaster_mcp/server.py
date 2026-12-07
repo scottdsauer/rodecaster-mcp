@@ -132,9 +132,9 @@ Processor = Literal[
 _READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
 _TOGGLE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
 _RAW_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True)
-_RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
 _SNAPSHOT = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
 """take_snapshot writes a local file; it never changes console state."""
+_RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
 """release_device changes no console state, but it does change the server's (it closes
 the connection and ends change notifications until the next call), so it is not
 read-only. Repeating it is harmless."""

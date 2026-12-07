@@ -3,7 +3,9 @@
 Nodes are matched by path (how the protocol addresses them). For a node in
 both, every kept property is compared (secrets and volatile properties are
 skipped, as in capture). Nodes only in one side are listed as added or removed;
-their properties are not repeated as changes.
+their properties are not repeated as changes. Matching by position means an
+insert in the middle of a run shifts every later sibling, so a diff with added
+or removed nodes says so (``structure_changed``).
 """
 
 from __future__ import annotations
@@ -52,6 +54,13 @@ class SnapshotDiff:
     changes: list[PropertyChange] = field(default_factory=list)
     added_nodes: list[NodeChange] = field(default_factory=list)
     removed_nodes: list[NodeChange] = field(default_factory=list)
+
+    @property
+    def structure_changed(self) -> bool:
+        """Nodes were added or removed. Nodes are matched by position, so property
+        changes after an insert or removal under the same parent may really be the
+        same settings shifted by one, not edits."""
+        return bool(self.added_nodes or self.removed_nodes)
 
     @property
     def same_device(self) -> bool:

@@ -20,9 +20,13 @@ from rodecaster_mcp.schemas import (
     SnapshotInfo,
     SnapshotList,
 )
-from rodecaster_mcp.snapshot.capture import Snapshot, capture
+from rodecaster_mcp.snapshot.capture import Snapshot, capture, check_label
 from rodecaster_mcp.snapshot.compare import compare
-from rodecaster_mcp.snapshot.store import SnapshotNotFoundError, SnapshotStore
+from rodecaster_mcp.snapshot.store import (
+    SnapshotNotFoundError,
+    SnapshotStore,
+    SnapshotUnreadableError,
+)
 
 Clock = Callable[[], datetime]
 
@@ -58,9 +62,10 @@ def take_snapshot(
     mgr: DeviceManager, store: SnapshotStore, label: str | None, *, clock: Clock = _now
 ) -> SnapshotInfo:
     try:
-        snap, _ = _fresh(mgr, lambda tree: capture(tree, label=label, now=clock()))
+        check_label(label)  # before any device I/O
     except ValueError as exc:
         raise ToolError(f"refused [bad_label]: {exc}") from exc
+    snap, _ = _fresh(mgr, lambda tree: capture(tree, label=label, now=clock()))
     path = store.save(snap)
     return info(store.load(path.stem))
 
@@ -81,6 +86,8 @@ def diff_snapshot(
             snap = store.load(snapshot_id)
         except SnapshotNotFoundError as exc:
             raise ToolError(f"refused [unknown_snapshot]: {exc}") from exc
+        except SnapshotUnreadableError as exc:
+            raise ToolError(f"refused [unreadable_snapshot]: {exc}") from exc
     diff, resynced = _fresh(mgr, lambda tree: compare(snap, tree))
     return SnapshotDiffOut(
         snapshot=info(snap),
@@ -102,11 +109,18 @@ def diff_snapshot(
             )
             for c in diff.changes[:limit]
         ],
-        truncated=len(diff.changes) > limit,
+        truncated=len(diff.changes) > limit
+        or len(diff.added_nodes) > limit
+        or len(diff.removed_nodes) > limit,
+        structure_changed=diff.structure_changed,
+        added_node_count=len(diff.added_nodes),
+        removed_node_count=len(diff.removed_nodes),
         added_nodes=[
-            NodeChangeOut(path=list(n.path), node_type=n.node_type) for n in diff.added_nodes
+            NodeChangeOut(path=list(n.path), node_type=n.node_type)
+            for n in diff.added_nodes[:limit]
         ],
         removed_nodes=[
-            NodeChangeOut(path=list(n.path), node_type=n.node_type) for n in diff.removed_nodes
+            NodeChangeOut(path=list(n.path), node_type=n.node_type)
+            for n in diff.removed_nodes[:limit]
         ],
     )
