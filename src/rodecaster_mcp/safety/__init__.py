@@ -7,6 +7,8 @@
 - :mod:`.gate`: path must exist in the current tree, property must already be
   on the node, allowlisted at the enabled tier, not denylisted, right type,
   valid value. Fader writes refused.
+- :mod:`.recovery`: the recovery exception to rule 2 (restore of snapshot
+  values outside the allowlist; owner approval every time).
 - :mod:`.verify`: verification by resync + diff (the device does not echo).
 - :mod:`.writer`: :class:`SafeWriter`: dry-run (``RCD_DRY_RUN``, default on),
   approval hook (default: refuse unverified), send, verify.

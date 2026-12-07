@@ -78,6 +78,11 @@ class Transport(ABC):
         got = self.read_stamped(timeout)
         return None if got is None else got[0]
 
+    def allow_recovery_once(self, body: bytes) -> None:
+        """Arm the message guard to pass this one recovery write body (only
+        ``DeviceSession.send_approved`` calls this, for a recovery clearance)."""
+        self._outbound.allow_recovery_once(body)
+
     def write(self, report: bytes) -> None:
         """Check ``report`` (report and message guards), then send it."""
         if not self.is_open:

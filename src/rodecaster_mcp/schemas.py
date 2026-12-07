@@ -404,6 +404,12 @@ class RestoreItemOut(BaseModel):
         None, description="False: the first real write asks the owner for approval"
     )
     reason: str | None = Field(None, description="Why it must be changed by hand")
+    recovery: bool = Field(
+        False,
+        description="Written only under the recovery exception (not allowlisted, or above "
+        "the write tier); asks the owner's confirmation code every time",
+    )
+    allowlisted: bool | None = Field(None, description="False: not on the allowlist at all")
 
 
 class RestorePlanOut(BaseModel):

@@ -2,6 +2,25 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: recovery exception to rule 2 (#102, spec §5), pending Yash's approval
+
+- **A safety rule change.** It merges only with approval from both Scott and Yash. The proposed CLAUDE.md rule 2 wording is in the PR description.
+- With `plan_restore(recovery=true)`, `restore_snapshot` may put back a property that is not allowlisted. It must be:
+  - the exact value a snapshot of the same model and firmware recorded at that path, on a node of that type;
+  - a bool or number of the live type;
+  - on a settings node (CHANNEL, MASTERCHANNEL, EFFECTS_PARAMETERS, OUTPUT, HEADPHONE, INPUTSOURCE, GUI, MIX), with a name that doesn't look like a link, request, state, status, ID, position, serial or meter;
+  - able to pass every earlier gate check (denylist, faders, never creating a property, stale tree).
+- `safety/recovery.py` holds the rules and `RecoveryEvidence`.
+  - `WriteGate.check_recovery` shares steps 0–6 with `check`. It then either uses the allowlist entry without its tier step (validators still apply) or issues a synthetic, never-verified tier-3 entry.
+  - `SafeWriter.write(recovery=...)` adds an approval reason. So every recovery write needs the owner's 4-digit code, every time, and is verified strictly.
+- `DeviceSession.send_approved` re-checks with `check_recovery`.
+  - It arms the transport's outbound guard with a single-use pass for that exact frame body. The guard still applies the deny patterns and the recovery name rules.
+  - A test pins the session as the only caller.
+- Plan output:
+  - writes carry `recovery` and `allowlisted`;
+  - items refused by both gates give both reasons;
+  - sends that follow a by-hand strip mute still fold, even when recovery would make them writable (Channel 2, source 19).
+
 ## 2026-12-07: snapshot restore and automatic snapshots (#102)
 
 - New tools `plan_restore` (read-only) and `restore_snapshot` (write). The plan buckets settings into writes (allowlisted, within the write tier), follows (linked `mixMute` cells that a strip mute moves by itself) and by-hand items (with the reason). `restore_snapshot` takes a `plan_id`, refuses an unknown or stale plan, writes one setting at a time through the normal safety path (gate, dry-run, owner approval, verify) and stops at the first failure. At restore time it re-checks the device, the tree structure and each planned node's type (`stale_plan`, nothing sent). If a setting needs approval after others were already sent, it returns the outcome with `awaiting_approval` instead of an error claiming nothing was sent; call again with the same `plan_id`. A write SENT but not verified is reported as `sent=true, verified=false` (`handlers.SentNotVerifiedError`). Steps sent with the owner's approval say `owner_approved`. The plan never truncates its writes list (`limit` applies to follows and by-hand only).

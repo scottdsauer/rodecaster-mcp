@@ -1,6 +1,6 @@
 # Snapshot restore and automatic snapshots: design
 
-Status: approved by Scott (2026-12-07). Questions 1–3: the recommendations. Question 4: sections 1–3 first; the recovery exception (section 5) becomes its own rule-change PR for Scott + Yash. Issue #102.
+Status: approved by Scott (2026-12-07). Questions 1–3: the recommendations. Question 4: sections 1–3 first (shipped, #106); the recovery exception (section 5) is its own rule-change PR for Scott + Yash, built 2026-12-07 with the narrowings listed at the end of section 5 (not yet approved by Yash). Issue #102.
 Owner: Scott. Builds on the read-only snapshot tools (#103, #104).
 
 ## Goal
@@ -124,6 +124,24 @@ removed.
 **This changes CLAUDE.md rule 2 and `safety/`**, so it needs a PR approved by
 both Scott and Yash. Proposal: ship sections 1–3 first (works within the
 current rules), and open the rule change as its own PR for Yash.
+
+**As built (2026-12-07), narrower than the list above:**
+* Recovery is opt-in per plan (`plan_restore(recovery=true)`); the plan marks
+  every recovery write, and the plan id covers that choice.
+* Only settings nodes: CHANNEL, MASTERCHANNEL, EFFECTS_PARAMETERS, OUTPUT,
+  HEADPHONE, INPUTSOURCE, GUI, MIX. Never SYSTEM (status flags such as
+  `usb1Connected`, `badPadDetected`), PLAYER (transport state), RECORDER
+  (`requestRecordState` would start a recording) or PHYSICALINTERFACE
+  (`onOffSw`). Names matching link, request, state, active, detected,
+  connected, progress, position, serial, id, or meters are refused too.
+* The owner's approval is the existing 4-digit confirmation code, **once per
+  recovery write, every time** (the synthetic entry is never verified). One
+  code for the whole list is a possible follow-up.
+* Allowlisted properties in a recovery skip the write tier but keep their
+  validators (Channel 2's mute, an unmapped source, is still refused).
+* The transport's outbound guard (allowlisted names only) gets a single-use
+  pass for the exact encoded frame, armed by the session while it holds the
+  clearance; the name rules are checked again there.
 
 ## Testing
 

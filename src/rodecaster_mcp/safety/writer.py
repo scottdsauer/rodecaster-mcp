@@ -51,6 +51,7 @@ from rodecaster_mcp.safety.gate import (
     WriteRequest,
     clear_for_send,
 )
+from rodecaster_mcp.safety.recovery import RecoveryEvidence
 from rodecaster_mcp.safety.verify import VOLATILE, VerificationResult, verify_write
 from rodecaster_mcp.transport.errors import TransportError
 
@@ -186,15 +187,28 @@ class SafeWriter:
         self.dry_run_log: list[DryRunRecord] = []
 
     def write(
-        self, path: tuple[int, ...], name: str, value: jv.Var, *, generation: int | None = None
+        self,
+        path: tuple[int, ...],
+        name: str,
+        value: jv.Var,
+        *,
+        generation: int | None = None,
+        recovery: RecoveryEvidence | None = None,
     ) -> WriteResult:
+        """Write one property. ``recovery`` (restore_snapshot only) lets a property
+        that is not allowlisted pass on snapshot evidence (:mod:`.recovery`)."""
         # One lock from pump to verification: nothing can change the tree
         # between the gate check and the send (review M-6).
         with self.session.lock:
-            return self._write_locked(path, name, value, generation)
+            return self._write_locked(path, name, value, generation, recovery)
 
     def _write_locked(
-        self, path: tuple[int, ...], name: str, value: jv.Var, generation: int | None
+        self,
+        path: tuple[int, ...],
+        name: str,
+        value: jv.Var,
+        generation: int | None,
+        recovery: RecoveryEvidence | None = None,
     ) -> WriteResult:
         self.session.pump()
         for _ in range(PARTIAL_INBOUND_PUMPS):
@@ -202,11 +216,12 @@ class SafeWriter:
                 break
             self.session.pump(timeout=0.05)  # let a healthy multi-report message finish
         tree = self.session.require_tree()
-        approved = self.gate.check(
-            tree,
-            WriteRequest(path, name, value, generation),
-            partial_inbound=self.session.partial_inbound,
-        )
+        request = WriteRequest(path, name, value, generation)
+        partial = self.session.partial_inbound
+        if recovery is not None:
+            approved = self.gate.check_recovery(tree, request, recovery, partial_inbound=partial)
+        else:
+            approved = self.gate.check(tree, request, partial_inbound=partial)
 
         if approved.previous == value:
             log.info("NO-OP %s: already holds that value; nothing sent", approved)
@@ -248,6 +263,12 @@ class SafeWriter:
                 f"not hardware-verified on {label}; the first real write of this "
                 "property on this model and firmware needs explicit approval at the "
                 "desk from the console's owner (CLAUDE.md rule 8)"
+            )
+        if approved.recovery is not None:
+            reasons.append(
+                "recovery write of a property that is NOT on the allowlist, back to the "
+                f"value in snapshot {approved.recovery.snapshot_id}; it is never "
+                "verified, so it asks every time"
             )
         if approved.entry.polarity_sensitive and not mute_polarity_verified(ident):
             reasons.append(f"mute polarity is UNVERIFIED on {label} (CLAUDE.md rule 4)")

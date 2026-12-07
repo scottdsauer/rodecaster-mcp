@@ -118,7 +118,9 @@ Before any settings change (by a tool, or by the user on the console), call
 take_snapshot; afterwards diff_snapshot shows exactly what changed.
 To undo changes, call plan_restore, show the user the whole plan (including what must be
 changed by hand), and call restore_snapshot with its plan_id only after they say yes
-(restore_snapshot is not available with RCD_READ_ONLY).
+(restore_snapshot is not available with RCD_READ_ONLY). plan_restore(recovery=true)
+also plans settings outside the allowlist (snapshot values only; the owner types a
+confirmation code for each): offer it only when the user wants a full recovery.
 """
 
 
@@ -353,6 +355,14 @@ def _register_snapshot_tools(
             ),
         ] = None,
         limit: Annotated[int, Field(ge=1, le=1000, description="Max items per list")] = 100,
+        recovery: Annotated[
+            bool,
+            Field(
+                description="Also plan settings outside the allowlist (the recovery "
+                "exception): only snapshot values, same model and firmware, settings "
+                "nodes only, owner's confirmation code for each. Ask the user first."
+            ),
+        ] = False,
     ) -> RestorePlanOut:
         """Plan putting the console back to a snapshot. Read-only.
 
@@ -362,10 +372,11 @@ def _register_snapshot_tools(
         (not allowlisted, wrong tier...), and touchscreen state (selected channel,
         meter source) that restore leaves alone. Refused for a snapshot from other
         firmware, or if pads or other items were added or removed since. Show the
-        user the whole plan before restoring.
+        user the whole plan before restoring. With recovery=true, settings the
+        allowlist would refuse may be planned back too (marked recovery).
         """
         return snap_handlers.plan_restore(
-            mgr, store, plans, snapshot_id, limit, read_only=read_only
+            mgr, store, plans, snapshot_id, limit, read_only=read_only, recovery=recovery
         )
 
 

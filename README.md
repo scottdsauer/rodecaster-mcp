@@ -134,7 +134,7 @@ and tools do not accept them as channel names.
 | `take_snapshot` | local file | Save the console's current settings on this machine (secrets and meters are never stored). Take one before changing anything, by tool or by hand |
 | `list_snapshots` | read | Saved snapshots, newest first, and where they live |
 | `diff_snapshot` | read | Every setting that differs between a snapshot and the console now: old → new, real units where verified (HPF in Hz), plus added or removed nodes. Never changes anything |
-| `plan_restore` | read | What restoring a snapshot would do: settings it can write back (and which ask for approval), linked sends that follow a mute, and what to change by hand. Never changes anything |
+| `plan_restore` | read | What restoring a snapshot would do: settings it can write back (and which ask for approval), linked sends that follow a mute, and what to change by hand. With `recovery=true`, also settings outside the allowlist (snapshot values only; the owner types a confirmation code for each). Never changes anything |
 | `restore_snapshot` | write | Write a plan back through the normal safety checks, one setting at a time; automatic snapshot first (once per plan); refuses a plan the console has moved away from; stops at the first failure, or at a setting awaiting the owner's approval (call again with the same `plan_id`). Dry-run by default |
 | `release_device` | connection | Close the connection so the RØDECaster App / RØDE Central (or another Claude session) can use the console. Changes no console state |
 | `mute_channel` / `unmute_channel` | write | Mute or unmute a strip by name. Verification expects the source row's mix-cell side effects |
