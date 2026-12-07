@@ -58,6 +58,17 @@ checklist H3. Pro II 1.8.0: Yash's unit, checklist P-H3
 (``fixtures/pro2-fw1.8.0/mic1-mute-press.toml``)."""
 
 
+MUTE_PROPERTIES: Final[frozenset[tuple[str, str]]] = frozenset(
+    {
+        ("CHANNEL", "channelOutputMute"),
+        ("MIX", "mixMute"),
+        ("OUTPUT", "outputMonMute"),
+    }
+)
+"""(node type, property) pairs whose bool is a mute, i.e. the allowlist's
+polarity-sensitive entries. Shown to people as muted/unmuted, never as a bool."""
+
+
 def polarity_verified_summary() -> str:
     """Where polarity is verified, e.g. "RØDECaster Duo 1.7.7 (2026-11-25)"."""
     labelled = sorted((device_label(key), day) for key, day in MUTE_POLARITY_VERIFIED.items())

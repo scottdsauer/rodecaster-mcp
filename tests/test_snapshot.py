@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import stat
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -353,3 +354,77 @@ async def test_snapshot_tools_never_write_and_resync_when_stale() -> None:
         assert diff["structure_changed"] is False
         assert "bad_label" in await call_error(client, "take_snapshot", {"label": "x" * 61})
     assert rig.property_writes() == []
+
+
+# --- readable labels (live run 2026-12-07: Channel 2 mute, 13 changes) ----------------------
+
+
+def _sources(tree: StateTree, **by_strip: int) -> None:
+    """Give strips their input sources (the sanitized fixture zeroes them all)."""
+    for i in range(9):
+        _set(tree, (26 + i,), "channelInputSource", jv.VInt(by_strip.get(f"ch{i + 1}", -1)))
+
+
+def test_mutes_read_as_muted_not_bools() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, (27,), "channelOutputMute", jv.VBool(True))
+    [c] = compare(snap, tree).changes
+    assert c.summary == "Channel 2 channelOutputMute: unmuted -> muted"
+    assert (c.before, c.after) == (False, True)  # raw values kept for restore
+
+
+def test_mute_polarity_unverified_firmware_shows_the_raw_value() -> None:
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, (27,), "channelOutputMute", jv.VBool(True))
+    [c] = compare(snap, tree).changes
+    assert "polarity unverified" in replace(c, mutes_readable=False).summary
+
+
+def test_first_run_mix_send_is_named_by_strip_and_bus() -> None:
+    tree = _tree()
+    _sources(tree, ch1=0, ch4=8)
+    snap = capture(tree, now=T0)
+    _set(tree, (55 + 7,), "mixMute", jv.VBool(True))  # source 0, bus 7
+    _set(tree, (55 + 13 * 8 + 1,), "mixMute", jv.VBool(True))  # source 8, bus 1
+    _set(tree, (55 + 13 * 3,), "mixMute", jv.VBool(True))  # source 3: no strip
+    wheres = [c.where for c in compare(snap, tree).changes]
+    assert wheres == [
+        "Channel 1 send to bus 7 (USB 1?)",
+        "Source 3 send to bus 0 (Headphone 1?)",
+        "Channel 4 send to bus 1 (Headphone 2?)",
+    ]
+
+
+def test_unmapped_sends_are_tied_to_the_only_strip_mute() -> None:
+    # What Scott's Duo did: Channel 2 (source 19, wireless) mute moved 12 linked
+    # cells in the unmapped MIX run at 380 (bus 4 is unlinked).
+    tree = _tree()
+    _sources(tree, ch1=0, ch2=19)
+    snap = capture(tree, now=T0)
+    _set(tree, (27,), "channelOutputMute", jv.VBool(True))
+    for p in (*range(380, 384), *range(385, 393)):
+        _set(tree, (p,), "mixMute", jv.VBool(True))
+    changes = compare(snap, tree).changes
+    assert len(changes) == 13
+    assert changes[1].summary == "Mix send [380] (with Channel 2 mute) mixMute: unmuted -> muted"
+    assert all(c.where.endswith("(with Channel 2 mute)") for c in changes[1:])
+
+
+def test_unmapped_sends_are_not_guessed_when_two_strips_changed() -> None:
+    tree = _tree()
+    _sources(tree, ch1=0, ch2=19)
+    snap = capture(tree, now=T0)
+    _set(tree, (26,), "channelOutputMute", jv.VBool(True))
+    _set(tree, (27,), "channelOutputMute", jv.VBool(True))
+    _set(tree, (380,), "mixMute", jv.VBool(True))
+    [send] = [c for c in compare(snap, tree).changes if c.path == (380,)]
+    assert send.where == "Mix send [380]"
+
+
+def test_mute_properties_match_the_polarity_sensitive_allowlist() -> None:
+    from rodecaster_mcp.domain.mute import MUTE_PROPERTIES
+    from rodecaster_mcp.safety.allowlist import ALLOWLIST
+
+    assert {(e.node_type, e.property) for e in ALLOWLIST if e.polarity_sensitive} == MUTE_PROPERTIES
