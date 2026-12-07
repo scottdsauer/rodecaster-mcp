@@ -120,7 +120,7 @@ skipped when `RCD_READ_ONLY` is set.
 ## Dev commands
 
 ```sh
-uv sync                       # Python 3.12 (.python-version) + deps
+uv sync --all-extras          # Python 3.12 (.python-version) + deps, incl. the audio extra
 uv run pytest                 # tests (add --cov=rodecaster_mcp for coverage)
 uv run ruff check             # lint
 uv run ruff format --check    # format check (uv run ruff format to fix)

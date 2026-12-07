@@ -35,3 +35,13 @@ def test_every_module_imports_cold_on_its_own() -> None:
     # Catches circular imports that only bite when a module is imported first.
     for mod in _all_modules():
         subprocess.run([sys.executable, "-c", f"import {mod}"], check=True)
+
+
+def test_server_does_not_load_audio_deps() -> None:
+    # The voice check's numpy/pyloudnorm are an optional extra (#95): the server
+    # must start on a base install that doesn't have them.
+    code = (
+        "import sys, rodecaster_mcp.server; "
+        "assert not {'numpy', 'pyloudnorm'} & set(sys.modules), 'audio deps imported'"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
