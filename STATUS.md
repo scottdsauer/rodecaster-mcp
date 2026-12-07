@@ -2,6 +2,11 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: voice check design spec (#95)
+
+- New `docs/specs/2026-12-07-voice-check-design.md`: record the user's voice, grade level/noise/tone/effects per category, offer three options previewed in software and played back through the console, then apply one (Duo only) and confirm with a second recording. Design only; nothing built.
+- Phase 0 is a desk check on each model: USB channel map, whether an unprocessed track exists, playback routing, and the 0–1 unit map for processing amounts.
+
 ## 2026-12-07: release 0.2.1
 
 - Version 0.2.1 in `__init__.py` and both `server.json` fields; README pin example updated. A patch bump: no new tools since 0.2.0.
