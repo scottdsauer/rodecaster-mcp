@@ -10,6 +10,10 @@ from rodecaster_mcp.audiocheck.grade import CategoryGrade
 _MARK = {"pass": "PASS", "warn": "WARN", "fail": "FAIL", "skipped": "----"}
 
 
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
 def format_report(m: Measurements, grades: Sequence[CategoryGrade]) -> str:
     lines = [
         f"Voice check: {m.duration_s:.1f} s at {m.rate} Hz",
@@ -20,10 +24,8 @@ def format_report(m: Measurements, grades: Sequence[CategoryGrade]) -> str:
     for cat in grades:
         for c in cat.checks:
             value = "" if c.value is None else f"{c.value:.1f} {c.unit}".strip()
-            lines.append(
-                f"| {cat.category} | {c.id} | {_MARK[c.grade]} | {value} | {c.target} "
-                f"| {c.message} |"
-            )
+            cells = (cat.category, c.id, _MARK[c.grade], value, c.target, c.message)
+            lines.append("| " + " | ".join(_cell(x) for x in cells) + " |")
     lines.append("")
     summary = ", ".join(f"{cat.category} {_MARK[cat.grade]}" for cat in grades)
     lines.append(f"Summary: {summary}")

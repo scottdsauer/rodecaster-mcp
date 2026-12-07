@@ -177,6 +177,8 @@ def test_no_signal_fails_level_and_skips_tone_and_effects() -> None:
     assert _by_cat(grades)["tone"] == "skipped"
     assert _by_cat(grades)["effects"] == "skipped"
     assert "USB mix" in _check(grades, "loudness").message
+    assert _check(grades, "noise-floor").grade == "skipped"
+    assert _check(grades, "noise-floor").message == "Skipped: no speech in the clip."
 
 
 def test_category_grade_is_the_worst_check() -> None:

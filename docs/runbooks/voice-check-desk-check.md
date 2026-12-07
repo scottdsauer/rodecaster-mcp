@@ -44,13 +44,14 @@ For each strip you use (start with Mic 1):
    ```
 
 2. Note which channels light up and at what level. Usually that's one or two
-   channels for the strip, plus the stereo mix.
+   channels for the strip, plus the stereo mix. Keep your talking level steady
+   between runs and treat a change of 3 dB or more as real.
 3. On the console, switch that channel's processing to bypass (or turn the
    compressor, EQ and APHEX off), then run `levels` again. If a channel's level
    or peak changes, it carries the **processed** signal; if it doesn't, it's
    **raw**. If no channel changes, write down "no raw track".
-4. Do the same with the channel muted. Does the channel drop out of the
-   multitrack or only out of the mix?
+4. Do the same with the channel muted. Compare whether the strip's own
+   multitrack channel drops out, versus only the stereo mix channels.
 
 Record a table: USB channel → strip → processed/raw → follows mute (yes/no).
 
@@ -96,10 +97,17 @@ skip it. The engine will then only switch that processor on and off.
 
 Record about 10 s of each, through the console, as WAV files in `hw/out/`:
 normal voice at your usual distance; very close to the mic (boomy); the reverb
-voice effect on; and the room with a fan or computer running. Then run:
+voice effect on; the echo voice effect deliberately on; drawn-out vowels or slow
+speech with no effects (echo detection was set on synthetic noise and may
+misfire on long vowels); and the room with a fan or computer running.
+
+Record one strip's track as a mono or stereo file, or use `--channel N` to pick
+the strip's track from a multitrack file (files with more than 2 channels are
+refused without it). Then run:
 
 ```sh
 uv run python -m rodecaster_mcp.audiocheck hw/out/<take>.wav
+# multitrack file: add --channel N (1-based)
 ```
 
 Note where the grades disagree with your ears. Those notes recalibrate the

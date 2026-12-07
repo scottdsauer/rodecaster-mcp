@@ -1,8 +1,9 @@
 """Read and write PCM WAV files as mono float64 samples in [-1, 1].
 
 Standard library ``wave`` only supports integer PCM, which is all we need:
-8-bit (unsigned), 16-, 24- and 32-bit (signed). Multichannel files are mixed
-down to mono by averaging.
+8-bit (unsigned), 16-, 24- and 32-bit (signed). Mono files are returned as is
+and stereo files are averaged. Files with more than two channels are never
+averaged: pick one track with ``channel`` (1-based).
 """
 
 from __future__ import annotations
@@ -16,19 +17,30 @@ from numpy.typing import NDArray
 Samples = NDArray[np.float64]
 
 
-def read_wav(path: str | Path) -> tuple[Samples, int]:
-    """Return ``(mono samples, sample rate)``. Raises ``ValueError`` on non-PCM files."""
+def read_wav(path: str | Path, channel: int | None = None) -> tuple[Samples, int]:
+    """Return ``(mono samples, sample rate)``.
+
+    ``channel`` (1-based) picks one track. Without it, mono is returned as is,
+    stereo is averaged, and more than two channels is a ``ValueError``.
+    Raises ``ValueError`` on unreadable, empty or non-PCM files.
+    """
     try:
         with wave.open(str(path), "rb") as w:
             rate = w.getframerate()
             channels = w.getnchannels()
             width = w.getsampwidth()
             raw = w.readframes(w.getnframes())
-    except wave.Error as exc:
-        raise ValueError(f"{path}: only integer PCM WAV files are supported ({exc})") from exc
+    except (wave.Error, EOFError) as exc:
+        raise ValueError(f"{path}: not a readable PCM WAV file ({exc})") from exc
+    if channel is not None:
+        if not 1 <= channel <= channels:
+            raise ValueError(f"{path}: no channel {channel}; the file has {channels} channels")
+    elif channels > 2:
+        raise ValueError(f"{path}: {channels}-channel file; pick one track with --channel")
     data = _decode(raw, width)
     if channels > 1:
-        data = data.reshape(-1, channels).mean(axis=1)
+        frames = data[: data.size // channels * channels].reshape(-1, channels)
+        data = frames[:, channel - 1] if channel is not None else frames.mean(axis=1)
     return data, rate
 
 

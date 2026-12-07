@@ -1256,6 +1256,8 @@ audio = [
 dev = [
     { name = "hypothesis" },
     { name = "mypy" },
+    { name = "numpy" },
+    { name = "pyloudnorm" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -1278,6 +1280,8 @@ provides-extras = ["audio"]
 dev = [
     { name = "hypothesis", specifier = ">=6" },
     { name = "mypy", specifier = ">=1.10" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "pyloudnorm", specifier = ">=0.2" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.23" },
     { name = "pytest-cov", specifier = ">=5" },

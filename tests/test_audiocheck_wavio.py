@@ -57,5 +57,39 @@ def test_stereo_is_mixed_to_mono(tmp_path: Path) -> None:
 
 def test_non_pcm_is_a_value_error(tmp_path: Path) -> None:
     (tmp_path / "a.wav").write_bytes(b"RIFF\x00\x00\x00\x00WAVEjunk")
-    with pytest.raises(ValueError, match="PCM"):
+    with pytest.raises(ValueError, match="PCM WAV"):
+        read_wav(tmp_path / "a.wav")
+
+
+def _three_channel(path: Path) -> None:
+    frames = np.array(
+        [[16384, 0, -16384], [8192, -8192, 0]], dtype="<i2"
+    )  # two frames, three channels
+    _write_raw(path, frames.tobytes(), width=2, channels=3)
+
+
+def test_channel_selects_one_track(tmp_path: Path) -> None:
+    _three_channel(tmp_path / "a.wav")
+    y, _ = read_wav(tmp_path / "a.wav", channel=1)
+    assert list(y) == [0.5, 0.25]
+    y, _ = read_wav(tmp_path / "a.wav", channel=3)
+    assert list(y) == [-0.5, 0.0]
+
+
+def test_more_than_two_channels_needs_a_channel(tmp_path: Path) -> None:
+    _three_channel(tmp_path / "a.wav")
+    with pytest.raises(ValueError, match="3-channel file; pick one track with --channel"):
+        read_wav(tmp_path / "a.wav")
+
+
+def test_channel_out_of_range(tmp_path: Path) -> None:
+    _three_channel(tmp_path / "a.wav")
+    for bad in (0, 4):
+        with pytest.raises(ValueError, match="3 channels"):
+            read_wav(tmp_path / "a.wav", channel=bad)
+
+
+def test_empty_file_is_a_value_error(tmp_path: Path) -> None:
+    (tmp_path / "a.wav").write_bytes(b"")
+    with pytest.raises(ValueError, match="PCM WAV"):
         read_wav(tmp_path / "a.wav")

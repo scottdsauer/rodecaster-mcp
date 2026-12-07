@@ -41,6 +41,8 @@ dev = [
     "mypy>=1.10",
     "pytest-cov>=5",
     "types-pyyaml>=6.0.12.20261122",
+    "numpy>=2.0",
+    "pyloudnorm>=0.2",
 ]
 
 [build-system]

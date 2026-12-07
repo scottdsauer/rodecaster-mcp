@@ -42,6 +42,9 @@ LOW_WARN_MAX: Final = 2.0
 HIGH_PASS_MAX: Final = -6.0
 HIGH_WARN_MAX: Final = -2.0
 REVERB_DECAY_MS: Final = 250.0
+# 0.2 was set on unvoiced synthetic noise. Voiced speech with long vowels scored up
+# to about 0.18 with no echo in a review probe, so recalibrate on real takes
+# (runbook step 5) before trusting echo warnings.
 ECHO_SCORE: Final = 0.2
 
 VOICE_FX: Final[dict[str, str]] = {
@@ -161,7 +164,7 @@ def _peak(m: Measurements, s: ChannelSettings) -> Check:
     blame: tuple[str, ...] = ("manual:input gain",)
     if s.processing.get("compressor") is not True:
         blame += ("CHANNEL.compressorOn",)
-    clipped = " The clip is clipping." if m.clipped_fraction > CLIP_FAIL_FRACTION else ""
+    clipped = " The audio is clipping." if m.clipped_fraction > CLIP_FAIL_FRACTION else ""
     return Check(
         "true-peak",
         g,
@@ -177,6 +180,8 @@ def _peak(m: Measurements, s: ChannelSettings) -> Check:
 def _noise_floor(m: Measurements, s: ChannelSettings) -> Check:
     target = f"at most {NOISE_PASS_MAX:.0f} dBFS"
     v = m.noise_floor_dbfs
+    if not m.has_signal:
+        return Check("noise-floor", "skipped", v, "dBFS", target, "Skipped: no speech in the clip.")
     g = _band(v, NOISE_PASS_MAX, NOISE_WARN_MAX)
     if g == "pass":
         return Check("noise-floor", g, v, "dBFS", target, "Quiet between words.")

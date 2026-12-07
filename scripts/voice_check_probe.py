@@ -16,6 +16,10 @@ Usage (sounddevice and numpy are not project dependencies yet):
     uv run --with sounddevice --with numpy python scripts/voice_check_probe.py list
     uv run --with sounddevice --with numpy python scripts/voice_check_probe.py levels
     uv run --with sounddevice --with numpy python scripts/voice_check_probe.py tone 1
+
+``--device`` goes before the subcommand:
+
+    uv run --with sounddevice --with numpy python scripts/voice_check_probe.py --device chat tone 1
 """
 
 from __future__ import annotations

@@ -92,6 +92,12 @@ def test_reverb_lengthens_the_decay() -> None:
     assert m.echo_score < 0.2
 
 
+def test_decay_is_gated_when_speech_barely_clears_the_floor() -> None:
+    m = analyze(af.speech_like(floor_dbfs=-38.0), RATE)
+    assert m.has_signal
+    assert m.decay_ms is None
+
+
 def test_echo_shows_in_the_autocorrelation() -> None:
     m = analyze(af.add_echo(af.speech_like()), RATE)
     assert m.echo_score == pytest.approx(0.4, abs=0.05)  # gain / (1 + gain^2)

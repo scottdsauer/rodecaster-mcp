@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import wave
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from rodecaster_mcp.audiocheck.__main__ import main
@@ -32,3 +34,19 @@ def test_short_file_is_a_clean_error(tmp_path: Path, capsys: pytest.CaptureFixtu
 def test_missing_file_is_a_clean_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main([str(tmp_path / "nope.wav")]) == 2
     assert "error:" in capsys.readouterr().err
+
+
+def test_channel_flag_grades_that_track(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "multi.wav"
+    voice = np.round(af.good() * 32767.0).astype("<i2")
+    frames = np.zeros((voice.size, 3), dtype="<i2")
+    frames[:, 1] = voice
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(3)
+        w.setsampwidth(2)
+        w.setframerate(af.RATE)
+        w.writeframes(frames.tobytes())
+    assert main([str(path)]) == 2
+    assert "--channel" in capsys.readouterr().err
+    assert main([str(path), "--channel", "2"]) == 0
+    assert "| level | loudness | PASS |" in capsys.readouterr().out
