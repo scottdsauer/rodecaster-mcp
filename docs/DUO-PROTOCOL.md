@@ -424,14 +424,98 @@ notification**. TRRS headset detection is untested.
 - **Code gap:** the MCP has no auto-reconnect on this path. Our watcher had
   to be restarted by hand.
 
-## 9. Still unknown
+## 9. Audio interface and processing units (H21, desk session 2026-12-07, fw 1.7.7)
+
+Done for the voice check (#95, runbook `docs/runbooks/voice-check-desk-check.md`).
+Read-only over HID; audio over Core Audio; no audio saved. Scott changed
+settings on the console screen and restored them afterwards.
+
+### 9.1 USB audio devices and the multitrack layout
+
+- macOS (27.2) sees two devices at 48 kHz: **RODECaster Duo Main Multitrack**
+  (20 in / 2 out) and **RODECaster Duo Chat** (2 in / 2 out).
+- Multitrack USB is set on the console: Settings → Outputs → Multitrack →
+  **USB 1 Output** tab: Off / Pre-fader / Post-fader. (The **Recording** tab
+  next to it is the same choice for SD-card multitrack.) It was already
+  **Post-fader** on Scott's Duo.
+- With multitrack on, the 20 inputs are the stereo mix plus one stereo pair
+  per strip, in strip order. Mapped by voice (Mic 1) and a SMART pad:
+
+| USB in | Carries | Evidence |
+|---|---|---|
+| 1–2 | Stereo mix | voice and pad |
+| 3–4 | Channel 1 (Mic 1), mono copied to L and R | voice; pad only as room bleed |
+| 5–6 | Channel 2 | silent (nothing playing) |
+| 7–8 | Channel 3 (SMART pads), true stereo | pad only |
+| 9–20 | Channels 4–9, two each | silent |
+
+- Idle strips are digital zero (−180 dBFS in the probe), not noise.
+- **Raw tracks exist:** in **Pre-fader** mode a **Bypass processing** switch
+  appears. With it on, the per-strip tracks carry the unprocessed signal; the
+  mix stays processed. Evidence (same take, `audiocheck.analyze`): pause noise
+  floor −86.4 dBFS on the mix (gate working) vs −72.2 dBFS on the raw Mic 1
+  track; low/mid balance +1.2 dB processed vs −3.1 dB raw (Scott's processing
+  adds about 4 dB of low end).
+- First real-voice measurements (Scott, Mic 1, USB mix): −32.6 LUFS
+  integrated, true peak −11.2 dBTP, hum score 10.8 dB at 60 Hz, echo score
+  0.09, decay 80–90 ms.
+
+### 9.2 Playback paths
+
+- **Main** output (2 ch): reaches neither the headphones nor the recording
+  (mix and strip tracks stayed at their floor while a tone played). Probably
+  needs a USB 1 strip assigned, or the Multitrack → **USB 1 Input** tab.
+- **Chat** output: heard on the speakers (monitor mix) but **not** in the
+  headphones, with Mic 1 audible in the headphones. Chat feeds Channel 4, so
+  it is also part of the recorded mix (that's how calls work).
+- So there is **no private headphone-only preview path** in the default
+  routing. The voice check's "play previews through the console" decision
+  needs revisiting in the phase 2 plan.
+- Probe note: opening an input and an output stream on the Main device at
+  once fails in PortAudio (`AUHAL -10863`); use one full-duplex `playrec`.
+
+### 9.3 Processing units: stored 0–1 value ↔ screen value
+
+Most ranges are JUCE `NormalisableRange` with **skew 0.5**:
+`stored = sqrt((value − min) / (max − min))`, i.e.
+`value = min + (max − min) × stored²`. Mic 1, advanced processing:
+
+| Property | Screen | Stored | Mapping | Status |
+|---|---|---|---|---|
+| `hpfFrequency` | 70.0 Hz; 100.1 Hz | 0.527046; 0.667046 | skew 0.5, **20–200 Hz** | **verified** by prediction (100 Hz predicted 0.6667, read 0.66705) |
+| `compressorRatio` | 2.0:1 | 0.408248 (= √(1/6)) | skew 0.5, **1–7** | exact fit, one point |
+| `deesserRatio` | 3.0:1 | 0.471405 (= √(2/9)) | skew 0.5, **1–10** | exact fit, one point |
+| `eqHighBell` | 10,000 Hz | 0.894427 (= √0.8) | skew 0.5, maybe 2–12 kHz | guess |
+| `compressorThreshold` | −25.2 dB | 0.58 | linear **−60…0 dB** | exact fit, one point |
+| `compressorGain` | 2.1 dB | 0.233333 (= 7/30) | linear **0–9 dB** | exact fit, one point |
+| `noiseGateThreshold` | −37.8 dB | 0.366667 | linear −60…0 gives −38.0 | **no fit yet** |
+| `deesserThreshold` | −28.2 dB | 0.525 | linear −60…0 gives −28.5 | **no fit yet** |
+| `eqLowGain` / `eqMidGain` / `eqHighGain` | +2.2 / −1.2 / +2.2 dB | 0.59375 / 0.453125 / 0.59375 | 0.5 = 0 dB, not linear | **needs more points** |
+| `noiseGateHold` | 50 ms | 0 | minimum 50 ms | one point |
+| `noiseGateRange` | −16.0 dB | 0.301662 | ? | one point |
+| `noiseGateHysteresis` | 0.20 | 0.2 | identity | one point |
+| `aphexAEMix` (harmonics) | 72% | 0.72 | identity | one point |
+| `aphexBBDrive` | 67% | 0.675 | identity (screen rounds) | one point |
+| `aphexBBTune` / `aphexAETune` | 90 Hz / 3500 Hz | 0.345 / 0.811844 | ? | one point |
+| `hpfSlope` | 12 dB/oct | 0.333333 | step index? | one point |
+| `channelPan` | C | 0.5 | centre = 0.5 | one point |
+| comp/de-esser attack | 0.70 ms | 0.422549 | skewed, range ? | one point |
+| comp release / de-esser release | 21.0 ms / 210 ms | 0.389030 / 0.389030 | same stored value, ranges ×10 apart | one point |
+| gate attack / release | 30 ms / 200 ms | 0.619280 / 0.375804 | ? | one point |
+
+- Input gain (screen "Level 45 dB") and P48 are not CHANNEL properties; they
+  live elsewhere in the tree (not on the allowlist).
+
+## 10. Still unknown
 
 - **H8:** the full meaning of the split MIX / INPUTSOURCE / CHANNEL /
   EFFECTS_PARAMETERS / MIXMINUSES runs. Known so far: MIX run 380 = sources
   19–29.
 - **H9:** TRRS headset as a source.
-- **H12:** dB for fader positions; units for HPF, gate, comp and monitor
-  floats.
+- **H12:** dB for fader positions; monitor floats. (HPF and most comp
+  units: see §9.3, H21.)
+- **H21 follow-ups:** EQ gain curve, gate and de-esser threshold ranges; a
+  private preview playback path (§9.2); the Multitrack → USB 1 Input tab.
 - **H13:** bank mapping, `padType` for empty pads, what PADBUTTON 49–88 are,
   the `[0,3,1,4,2,5]` order.
 - **H14:** `recordState` with no SD card.
