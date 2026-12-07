@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: mute writes verify again: wait for the late cascade (#107)
+
+- **Cause, measured at the desk** (Duo 1.7.7, Channel 1, 4/4 trials): the verification resync's full sync arrives about 420 ms after the write and holds the new strip mute but not the cascade. The 13 `mixMute` notifications come 3-13 ms after it. Nothing else changes.
+- **Fix (`safety/writer.py`):** when verification fails **only** because declared cascade cells don't hold their value yet (target changed and holds the value, nothing unexpected), the writer pumps notifications until the cascade has arrived (at most `CASCADE_SETTLE_S` = 0.25 s, about 20 times the slowest), then resyncs once more and verifies again. Any other failure still fails at once. A cascade that never comes still fails, after the wait.
+- **Desk check with the fix:** 4/4 mute and unmute writes verified. A mute write now takes about 0.9 s (two resyncs).
+- The simulated console has a `late_side_effects` mode that reproduces this; new tests cover a late cascade, one that never comes, and wrong cells early and late.
+
 ## 2026-12-07: plan_restore no longer crashes on a changed binary property; recovery desk-tested
 
 - **Bug (from #106):** snapshots store binary values as `{"binary": hex}`. The plan's "does this follow a strip mute" check used the old value as a set key and raised `TypeError`, so `plan_restore` failed with a bare "Error executing tool". Turning any Duo knob changes `ENCODER.encoderSignal` (binary), so any restore after a knob turn failed. Binary and list values now never "follow"; they stay by-hand. Regression test added.
