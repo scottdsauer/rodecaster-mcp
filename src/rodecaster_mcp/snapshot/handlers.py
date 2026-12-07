@@ -87,7 +87,9 @@ def list_snapshots(store: SnapshotStore) -> SnapshotList:
 
 def _load(store: SnapshotStore, snapshot_id: str | None) -> Snapshot:
     if snapshot_id is None:
-        snap = store.latest()
+        # Default to the user's own newest snapshot: an automatic one is taken
+        # before every write burst, so the newest overall is usually that.
+        snap = store.latest_user() or store.latest()
         if snap is None:
             raise ToolError("refused [no_snapshot]: no snapshots yet; call take_snapshot first")
         return snap
@@ -206,7 +208,9 @@ def plan_restore(
     if plan.refused is not None:
         message = f"Can't restore this snapshot: {plan.refused}. Nothing will be written."
     elif not plan.writes and not plan.by_hand:
-        message = "The console already matches the snapshot."
+        message = "The console already matches the snapshot." + (
+            " Only screen state (the selected channel or meter) differs." if plan.screen else ""
+        )
     elif read_only:
         message = (
             f"{len(plan.writes)} setting(s) differ that restore could write and "
@@ -238,7 +242,9 @@ def plan_restore(
         follows=[_item(c) for c in plan.follows[:limit]],
         by_hand_count=len(plan.by_hand),
         by_hand=[_item(h.change, reason=h.reason) for h in plan.by_hand[:limit]],
-        truncated=max(len(plan.follows), len(plan.by_hand)) > limit,
+        screen_count=len(plan.screen),
+        screen=[_item(c) for c in plan.screen[:limit]],
+        truncated=max(len(plan.follows), len(plan.by_hand), len(plan.screen)) > limit,
         message=message,
     )
 

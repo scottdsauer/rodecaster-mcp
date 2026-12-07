@@ -423,6 +423,12 @@ class RestorePlanOut(BaseModel):
     )
     by_hand_count: int
     by_hand: list[RestoreItemOut]
+    screen_count: int = 0
+    screen: list[RestoreItemOut] = Field(
+        default_factory=list,
+        description="Console screen state (selected channel, meter source), not audio "
+        "settings; restore leaves these alone",
+    )
     truncated: bool
     message: str
 

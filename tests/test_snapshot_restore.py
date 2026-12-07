@@ -14,7 +14,7 @@ from rodecaster_mcp.device import DeviceManager
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.safety import allowlist as allowlist_module
 from rodecaster_mcp.safety.allowlist import Tier
-from rodecaster_mcp.safety.gate import WriteGate
+from rodecaster_mcp.safety.gate import WriteGate, WriteRefusedError, WriteRequest
 from rodecaster_mcp.server import Settings, build_server
 from rodecaster_mcp.snapshot import handlers as snap_handlers
 from rodecaster_mcp.snapshot.capture import capture, check_label
@@ -73,6 +73,65 @@ def test_strip_mute_folds_its_linked_mix_sends() -> None:
     assert w.change.restore_summary == "Channel 1 channelOutputMute: muted -> unmuted"
     assert [c.path for c in plan.follows] == [(cell,) for cell in range(55, 68)]
     assert plan.by_hand == []
+
+
+def test_by_hand_strip_mute_folds_its_unmapped_sends() -> None:
+    # Desk session 2026-12-07: Channel 2 (source 19, wireless) can't be written
+    # (unmapped mix row, H8), so its mute is by hand; the 12 linked sends it
+    # moved go back with it and must not be listed as 12 more chores.
+    tree = _tree()
+    _sources(tree, ch1=0, ch2=19)
+    snap = capture(tree, now=T0)
+    _set(tree, (27,), "channelOutputMute", jv.VBool(True))
+    cells = (*range(380, 384), *range(385, 393))
+    for cell in cells:
+        _set(tree, (cell,), "mixMute", jv.VBool(True))
+    plan = make_plan(snap, tree, T1)
+    assert plan.writes == []
+    [hand] = plan.by_hand
+    assert hand.change.restore_summary == "Channel 2 channelOutputMute: muted -> unmuted"
+    assert "12 linked mix sends follow it" in hand.reason
+    assert [c.path for c in plan.follows] == [(cell,) for cell in cells]
+
+
+class _RefuseStripMutes(WriteGate):
+    def check(self, tree: Any, req: WriteRequest, **kw: Any) -> Any:
+        if req.name == "channelOutputMute":
+            raise WriteRefusedError("polarity", "stand-in refusal")
+        return super().check(tree, req, **kw)
+
+
+def test_by_hand_mapped_strip_mute_folds_its_linked_sends() -> None:
+    # A mapped strip mute the gate refuses (e.g. polarity unverified on a new
+    # firmware) still owns its linked sends.
+    tree = _tree()
+    _sources(tree, ch1=0)
+    snap = capture(tree, now=T0)
+    _set(tree, (26,), "channelOutputMute", jv.VBool(True))
+    for cell in range(55, 68):
+        _set(tree, (cell,), "mixMute", jv.VBool(True))
+    plan = make_plan(snap, tree, _RefuseStripMutes(max_tier=Tier.T3))
+    [hand] = plan.by_hand
+    assert hand.change.name == "channelOutputMute"
+    assert "13 linked mix sends follow it" in hand.reason
+    assert [c.path for c in plan.follows] == [(cell,) for cell in range(55, 68)]
+
+
+def test_screen_navigation_is_listed_apart_not_as_by_hand() -> None:
+    # Desk session 2026-12-07: opening Channel 1 on the touchscreen to switch
+    # its HPF off also moved these two SYSTEM properties.
+    tree = _tree()
+    system = next(i for i, n in enumerate(tree.root.children) if n.type == "SYSTEM")
+    _set(tree, (system,), "systemChannelSelected", jv.VInt(-1))
+    _set(tree, (system,), "assignableMeterSource", jv.VInt(0))
+    snap = capture(tree, now=T0)
+    _set(tree, (system,), "systemChannelSelected", jv.VInt(0))
+    _set(tree, (system,), "assignableMeterSource", jv.VInt(2))
+    _set(tree, (26,), "hpfOn", jv.VBool(True))
+    plan = make_plan(snap, tree, T1)
+    assert [w.name for w in plan.writes] == ["hpfOn"]
+    assert plan.by_hand == []
+    assert sorted(c.name for c in plan.screen) == ["assignableMeterSource", "systemChannelSelected"]
 
 
 def test_other_firmware_is_refused() -> None:

@@ -115,6 +115,13 @@ class SnapshotStore:
         snaps = self.list()
         return snaps[0] if snaps else None
 
+    def latest_user(self) -> Snapshot | None:
+        """The newest snapshot the user took (not an ``auto: `` one), if any."""
+        for snap in self.list():
+            if not (snap.label and snap.label.startswith(AUTO_PREFIX)):
+                return snap
+        return None
+
     def prune_auto(self, keep: int) -> int:
         """Delete all but the newest ``keep`` automatic snapshots; return how many went.
 

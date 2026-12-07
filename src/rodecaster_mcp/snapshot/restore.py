@@ -5,8 +5,15 @@ Every change in ``compare(snapshot, tree)`` lands in exactly one bucket:
 * ``writes``: a changed property the write gate accepts now (allowlisted, at
   the enabled tier, right type, validator ok). Restore writes these through
   SafeWriter, so dry-run and owner approval still apply;
-* ``follows``: a ``mixMute`` cell that a planned strip mute moves by itself
-  (the linked cells, CLAUDE.md rule 4); not written separately;
+* ``follows``: a ``mixMute`` cell that a strip mute moves by itself (the
+  linked cells, CLAUDE.md rule 4); never written separately. That holds for a
+  strip mute restore writes and for one the user must change by hand: the
+  by-hand item says how many sends follow it, instead of listing each as a
+  chore. An unmapped cell (H8) follows a by-hand strip mute only when the diff
+  ties it to that strip (``PropertyChange.with_strip``);
+* ``screen``: console screen state that moves when someone uses the
+  touchscreen (``SCREEN_STATE``), not an audio setting; never written, and
+  not listed as a chore;
 * ``by_hand``: anything else, with the gate's reason.
 
 A snapshot from another model or firmware, or a diff with added or removed
@@ -16,9 +23,11 @@ writes: ``WriteGate.check`` only inspects the tree.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from rodecaster_mcp.model.capabilities import detect_model
 from rodecaster_mcp.model.tree import StateTree
@@ -27,6 +36,17 @@ from rodecaster_mcp.safety.allowlist import find_entry
 from rodecaster_mcp.safety.gate import WriteGate, WriteRefusedError, WriteRequest
 from rodecaster_mcp.snapshot.capture import JsonValue, Path, Snapshot
 from rodecaster_mcp.snapshot.compare import PropertyChange, compare
+
+SCREEN_STATE: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("SYSTEM", "systemChannelSelected"),
+        ("SYSTEM", "assignableMeterSource"),
+    }
+)
+"""Touchscreen state, not settings. Desk session 2026-12-07 (Duo 1.7.7):
+opening Channel 1 on the screen to switch its HPF off moved both (selected
+strip -1 -> 0, meter source 2 -> 0). ``systemChannelSelected`` is also
+denylisted for writes (0xFF restarted a console)."""
 
 
 @dataclass(frozen=True)
@@ -68,6 +88,7 @@ class RestorePlan:
     follows: list[PropertyChange]
     by_hand: list[ByHand]
     refused: str | None = None
+    screen: list[PropertyChange] = field(default_factory=list)
 
 
 def to_var(live: jv.Var | None, value: JsonValue) -> jv.Var | None:
@@ -120,7 +141,11 @@ def make_plan(snapshot: Snapshot, tree: StateTree, gate: WriteGate) -> RestorePl
     ident = detect_model(tree.root)
     writes: list[RestoreWrite] = []
     by_hand: list[ByHand] = []
+    screen: list[PropertyChange] = []
     for c in diff.changes:
+        if (c.node_type, c.name) in SCREEN_STATE:
+            screen.append(c)
+            continue
         if c.kind != "changed":
             by_hand.append(ByHand(c, f"the property was {c.kind} since the snapshot"))
             continue
@@ -137,14 +162,19 @@ def make_plan(snapshot: Snapshot, tree: StateTree, gate: WriteGate) -> RestorePl
             continue
         writes.append(RestoreWrite(c, int(approved.entry.tier), approved.entry.verified_for(ident)))
 
+    def cascade(c: PropertyChange) -> set[tuple[Path, str, JsonValue]]:
+        entry = find_entry(c.node_type, c.name)
+        value = to_var(tree.get(c.path, c.name), c.before)
+        if entry is None or value is None:
+            return set()
+        return {
+            (path, name, jv.to_python(var))
+            for path, name, var in entry.verification.expected(tree, c.path, value)
+        }
+
     expected: set[tuple[Path, str, JsonValue]] = set()
     for w in writes:
-        entry = find_entry(w.change.node_type, w.name)
-        value = to_var(tree.get(w.path, w.name), w.target)
-        if entry is None or value is None:  # pragma: no cover - the gate accepted it
-            continue
-        for path, name, var in entry.verification.expected(tree, w.path, value):
-            expected.add((path, name, jv.to_python(var)))
+        expected |= cascade(w.change)
 
     def follows(c: PropertyChange) -> bool:
         return (c.path, c.name, c.before) in expected
@@ -153,5 +183,46 @@ def make_plan(snapshot: Snapshot, tree: StateTree, gate: WriteGate) -> RestorePl
     follow += [h.change for h in by_hand if follows(h.change)]
     writes = sorted((w for w in writes if not follows(w.change)), key=_order)
     by_hand = [h for h in by_hand if not follows(h.change)]
+    by_hand, writes = _fold_by_hand_strip_mutes(by_hand, writes, follow, cascade)
     follow.sort(key=lambda c: (c.path, c.name))
-    return RestorePlan(snapshot, _plan_id(snapshot, writes), writes, follow, by_hand)
+    return RestorePlan(snapshot, _plan_id(snapshot, writes), writes, follow, by_hand, None, screen)
+
+
+def _carried(linked: set[tuple[Path, str, JsonValue]], strip: Path, c: PropertyChange) -> bool:
+    """Whether ``c`` is a mix-send mute that the strip mute at ``strip`` moves."""
+    return (
+        (c.node_type, c.name) == ("MIX", "mixMute")
+        and c.kind == "changed"
+        and ((c.path, c.name, c.before) in linked or c.with_strip == strip)
+    )
+
+
+def _fold_by_hand_strip_mutes(
+    by_hand: list[ByHand],
+    writes: list[RestoreWrite],
+    follow: list[PropertyChange],
+    cascade: Callable[[PropertyChange], set[tuple[Path, str, JsonValue]]],
+) -> tuple[list[ByHand], list[RestoreWrite]]:
+    """Move the sends a by-hand strip mute carries into ``follow`` (in place),
+    from by-hand items and from writes alike, and say so on the strip mute's
+    item. Returns the remaining by-hand items and writes."""
+    strips = [
+        h
+        for h in by_hand
+        if (h.change.node_type, h.change.name) == ("CHANNEL", "channelOutputMute")
+        and h.change.kind == "changed"
+    ]
+    out = [h for h in by_hand if h not in strips]
+    for strip in strips:
+        linked = cascade(strip.change)
+        carried = functools.partial(_carried, linked, strip.change.path)
+        moved = [h.change for h in out if carried(h.change)]
+        moved += [w.change for w in writes if carried(w.change)]
+        out = [h for h in out if not carried(h.change)]
+        writes = [w for w in writes if not carried(w.change)]
+        follow.extend(moved)
+        reason = strip.reason
+        if moved:
+            reason += f"; {len(moved)} linked mix sends follow it when you change it on the console"
+        out.insert(0, ByHand(strip.change, reason))
+    return out, writes

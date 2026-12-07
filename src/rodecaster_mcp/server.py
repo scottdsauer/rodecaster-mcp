@@ -326,7 +326,11 @@ def _register_snapshot_tools(
     @mcp.tool(annotations=_READ)
     def diff_snapshot(
         snapshot_id: Annotated[
-            str | None, Field(description="From list_snapshots; default: the newest")
+            str | None,
+            Field(
+                description="From list_snapshots; default: the newest one you took "
+                "(automatic snapshots only if there are no others)"
+            ),
         ] = None,
         limit: Annotated[int, Field(ge=1, le=1000, description="Max changes listed")] = 100,
     ) -> SnapshotDiffOut:
@@ -342,7 +346,11 @@ def _register_snapshot_tools(
     @mcp.tool(annotations=_READ)
     def plan_restore(
         snapshot_id: Annotated[
-            str | None, Field(description="From list_snapshots; default: the newest")
+            str | None,
+            Field(
+                description="From list_snapshots; default: the newest one you took "
+                "(automatic snapshots only if there are no others)"
+            ),
         ] = None,
         limit: Annotated[int, Field(ge=1, le=1000, description="Max items per list")] = 100,
     ) -> RestorePlanOut:
@@ -350,9 +358,11 @@ def _register_snapshot_tools(
 
         Lists the settings restore_snapshot would write (live -> snapshot value, and
         which will ask the owner's approval), linked mix sends that follow a strip
-        mute, and what must be changed by hand (not allowlisted, wrong tier...).
-        Refused for a snapshot from other firmware, or if pads or other items were
-        added or removed since. Show the user the whole plan before restoring.
+        mute (also when the mute itself is by hand), what must be changed by hand
+        (not allowlisted, wrong tier...), and touchscreen state (selected channel,
+        meter source) that restore leaves alone. Refused for a snapshot from other
+        firmware, or if pads or other items were added or removed since. Show the
+        user the whole plan before restoring.
         """
         return snap_handlers.plan_restore(
             mgr, store, plans, snapshot_id, limit, read_only=read_only
