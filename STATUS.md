@@ -2,7 +2,7 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
-## 2026-12-07: recovery exception to rule 2 (#102, spec §5), pending Yash's approval
+## 2026-12-07: recovery exception to rule 2 (#102, spec §5), merged by Scott as repo owner (Yash reviews after)
 
 - **A safety rule change.** It merges only with approval from both Scott and Yash. The proposed CLAUDE.md rule 2 wording is in the PR description.
 - With `plan_restore(recovery=true)`, `restore_snapshot` may put back a property that is not allowlisted. It must be:
