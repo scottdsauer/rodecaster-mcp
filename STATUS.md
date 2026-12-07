@@ -2,6 +2,22 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: voice check phase 2: record, grade and play back a channel (#95)
+
+- **Three new tools**, registered only when the `audio` extra is installed (`get_status.voice_check` says which). They stay in read-only mode, because recording changes no console state.
+  - `record_voice_check(channel, consent, seconds=10)`: refused unless `consent=true`. Records 3-30 s from the channel's own multitrack USB track (Duo: Channel N = USB inputs 2N+1/2N+2; confirmed for 1 and 3 at H21), then measures and grades it with the phase 0-1 analyzer, using the strip's processing state read from the console.
+  - `play_clip(session_id)`: plays the clip on the Mac's default output, on both channels, and names that output. If it is a RØDECaster device, `into_console` is true and the message warns that the clip went into the console's mix.
+  - `end_voice_check(session_id, keep=false, folder=None)`: deletes the clip, optionally saving it as WAV to a folder the user named first.
+- Clips are held in memory only and dropped after 30 minutes idle or when the server exits. `sounddevice` joins the `audio` extra; numpy, pyloudnorm and sounddevice are imported only inside the calls (guarded by `test_no_hardware.py`).
+- New `check-my-audio` prompt: baseline checkup, consent, record, listen, suggest only, clean up.
+- Voice FX per channel aren't mapped yet, so the result says so, and heard reverb or echo never claims the effect is off unless the setting reads off.
+- **Desk test (Duo 1.7.7, Scott, Channel 1, two takes):**
+  - Grades came back for both takes (-34.5 and -31.3 LUFS, level FAIL; noise PASS; low end WARN).
+  - The desk test found three bugs, all fixed here:
+    - the mono clip played on the left speaker only;
+    - the Mac's default output was RODECaster Duo Chat, so playback went into the console's mix (now flagged with `into_console`);
+    - a reverb message claimed the reverb effect was off although it can't be read.
+
 ## 2026-12-07: mute writes verify again: wait for the late cascade (#107)
 
 - **Cause, measured at the desk** (Duo 1.7.7, Channel 1, 4/4 trials): the verification resync's full sync arrives about 420 ms after the write and holds the new strip mute but not the cascade. The 13 `mixMute` notifications come 3-13 ms after it. Nothing else changes.
