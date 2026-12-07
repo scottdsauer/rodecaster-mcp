@@ -52,6 +52,11 @@ class PropertyChange:
         after = self._show(self.after) if self.kind != "removed" else "-"
         return f"{self.where} {self.name}: {before} -> {after}"
 
+    @property
+    def restore_summary(self) -> str:
+        """What a restore would do: live value -> snapshot value."""
+        return f"{self.where} {self.name}: {self._show(self.after)} -> {self._show(self.before)}"
+
     def _show(self, value: JsonValue) -> str:
         if (self.node_type, self.name) in mute.MUTE_PROPERTIES and isinstance(value, bool):
             if self.mutes_readable:
