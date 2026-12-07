@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: release 0.2.1
+
+- Version 0.2.1 in `__init__.py` and both `server.json` fields; README pin example updated. A patch bump: no new tools since 0.2.0.
+- **Ships:** Pro II fw 1.8.0 support work from #92–#94 (P-H1 structural fixture, P-H3 mute polarity, `MUTE_POLARITY_VERIFIED` gains Pro II 1.8.0). Real Pro II writes stay refused.
+- First release through the automated MCP Registry job (#91). If the `registry` job fails, publish by hand per RELEASING.md §3; PyPI is unaffected.
+
 ## 2026-11-30: rule 4 and mute polarity cover the Pro II 1.8.0
 
 - CLAUDE.md rule 4 now records P-H3: on Yash's Pro II (fw 1.8.0), `true` = muted with a 13-cell linked cascade, as on the Duo. Evidence: `fixtures/pro2-fw1.8.0/mic1-mute-press.toml` (#93). A safety rule change, approved by both Scott and Yash (#94).
