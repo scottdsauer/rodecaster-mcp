@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from rodecaster_mcp.snapshot.capture import Snapshot
+from rodecaster_mcp.snapshot.capture import AUTO_PREFIX, Snapshot
 
 ENV_SNAPSHOT_DIR: Final = "RCD_SNAPSHOT_DIR"
 _ID: Final = re.compile(r"^[0-9]{8}-[0-9]{6}(-[a-z0-9-]+)?$")
@@ -114,3 +114,23 @@ class SnapshotStore:
     def latest(self) -> Snapshot | None:
         snaps = self.list()
         return snaps[0] if snaps else None
+
+    def latest_user(self) -> Snapshot | None:
+        """The newest snapshot the user took (not an ``auto: `` one), if any."""
+        for snap in self.list():
+            if not (snap.label and snap.label.startswith(AUTO_PREFIX)):
+                return snap
+        return None
+
+    def prune_auto(self, keep: int) -> int:
+        """Delete all but the newest ``keep`` automatic snapshots; return how many went.
+
+        Only snapshots whose label starts with ``auto: `` are touched.
+        """
+        autos = [s for s in self.list() if s.label and s.label.startswith(AUTO_PREFIX)]
+        gone = 0
+        for snap in autos[keep:]:
+            with contextlib.suppress(FileNotFoundError):
+                (self.directory / f"{snap.id}.json").unlink()
+                gone += 1
+        return gone

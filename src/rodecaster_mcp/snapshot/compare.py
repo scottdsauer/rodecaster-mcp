@@ -45,12 +45,19 @@ class PropertyChange:
     """``Channel N``, a mix-send name (see the module doc), else ``TYPE[path]``."""
     mutes_readable: bool = False
     """Mute values may be shown as muted / unmuted (polarity verified on the live device)."""
+    with_strip: Path | None = None
+    """An unmapped mix-send mute that moved with this strip's mute (the diff's only one)."""
 
     @property
     def summary(self) -> str:
         before = self._show(self.before) if self.kind != "added" else "-"
         after = self._show(self.after) if self.kind != "removed" else "-"
         return f"{self.where} {self.name}: {before} -> {after}"
+
+    @property
+    def restore_summary(self) -> str:
+        """What a restore would do: live value -> snapshot value."""
+        return f"{self.where} {self.name}: {self._show(self.after)} -> {self._show(self.before)}"
 
     def _show(self, value: JsonValue) -> str:
         if (self.node_type, self.name) in mute.MUTE_PROPERTIES and isinstance(value, bool):
@@ -129,7 +136,7 @@ def _attribute_unmapped_sends(changes: list[PropertyChange]) -> list[PropertyCha
         return changes
     strip = strip_mutes[0]
     return [
-        replace(c, where=f"{c.where} (with {strip.where} mute)")
+        replace(c, where=f"{c.where} (with {strip.where} mute)", with_strip=strip.path)
         if (c.node_type, c.name) == ("MIX", "mixMute")
         and c.kind == "changed"
         and c.where.startswith("Mix send ")

@@ -29,6 +29,8 @@ JsonValue = Any
 
 FORMAT_VERSION: Final = 1
 MAX_LABEL: Final = 60
+AUTO_PREFIX: Final = "auto: "
+"""Label prefix of automatic snapshots; only these are ever pruned."""
 
 
 @dataclass(frozen=True)
@@ -117,10 +119,16 @@ def snapshot_id(taken_at: datetime, label: str | None) -> str:
     return f"{base}-{slug}" if slug else base
 
 
-def check_label(label: str | None) -> None:
-    """Raise ValueError for a label that's too long or contains control characters."""
+def check_label(label: str | None, *, user: bool = False) -> None:
+    """Raise ValueError for a label that's too long or contains control characters.
+
+    ``user``: a label the user chose, which must not start with ``auto: `` (any
+    case), so pruning automatic snapshots can never delete a user's snapshot.
+    """
     if label is None:
         return
+    if user and label.lower().startswith(AUTO_PREFIX):
+        raise ValueError(f"labels starting with {AUTO_PREFIX!r} are kept for automatic snapshots")
     if len(label) > MAX_LABEL:
         raise ValueError(f"snapshot label is {len(label)} characters; the limit is {MAX_LABEL}")
     if any(not ch.isprintable() for ch in label):

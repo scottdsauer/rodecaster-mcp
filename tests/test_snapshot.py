@@ -117,6 +117,33 @@ def test_store_save_list_load_latest(tmp_path: Path) -> None:
     assert stat.S_IMODE(p1.stat().st_mode) == 0o600
 
 
+def test_store_latest_user_skips_auto_snapshots(tmp_path: Path) -> None:
+    store = SnapshotStore(tmp_path)
+    assert store.latest_user() is None
+    auto_only = store.save(capture(_tree(), label="auto: before mute_channel", now=T0))
+    assert store.latest_user() is None  # callers fall back to latest()
+    assert auto_only.stem == store.latest().id  # type: ignore[union-attr]
+    named = capture(_tree(), label="before show", now=T0.replace(minute=40))
+    unlabelled = capture(_tree(), now=T0.replace(minute=41))
+    store.save(named)
+    store.save(unlabelled)
+    store.save(capture(_tree(), label="auto: before restore_snapshot", now=T0.replace(minute=42)))
+    assert store.latest_user() == unlabelled  # no label is still the user's own
+
+
+def test_tools_default_to_the_users_newest_snapshot(tmp_path: Path) -> None:
+    from rodecaster_mcp.snapshot.handlers import _load
+
+    store = SnapshotStore(tmp_path)
+    auto_first = capture(_tree(), label="auto: before mute_channel", now=T0)
+    store.save(auto_first)
+    assert _load(store, None) == auto_first  # only automatic ones: use the newest
+    mine = capture(_tree(), label="before show", now=T0.replace(minute=40))
+    store.save(mine)
+    store.save(capture(_tree(), label="auto: before restore_snapshot", now=T0.replace(minute=50)))
+    assert _load(store, None) == mine
+
+
 def test_store_same_second_gets_a_suffix(tmp_path: Path) -> None:
     store = SnapshotStore(tmp_path)
     a = store.save(capture(_tree(), now=T0))

@@ -39,7 +39,7 @@ from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
 from rodecaster_mcp.safety.allowlist import ALLOWLIST, AllowEntry, find_entry
 from rodecaster_mcp.safety.denylist import deny_node_reason, deny_reason
-from rodecaster_mcp.safety.gate import WriteRefusedError
+from rodecaster_mcp.safety.gate import WriteRefusedError, WriteRequest
 from rodecaster_mcp.safety.writer import (
     REAL_WRITE_MODELS,
     ApprovalRequiredError,
@@ -486,12 +486,37 @@ class ApprovalNeededError(ToolError):
         self.cause = cause
 
 
+class SentNotVerifiedError(ToolError):
+    """The frame was SENT but the change could not be verified (#47).
+
+    A ToolError with the same message as before; restore uses the type to report
+    the step as sent and unverified instead of "nothing was sent".
+    """
+
+
 def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target]) -> WriteOutcome:
     """Resolve the target and write it in one critical section (review M2)."""
     try:
         for attempt in range(WRITE_ATTEMPTS):
             with mgr.write_txn() as (tree, writer):
                 target = resolve(tree)
+                if (
+                    not writer.dry_run
+                    and mgr.before_write is not None
+                    and tree.get(target.path, target.name) != target.value
+                ):
+                    # Same non-mutating check the writer runs, so a refused write never
+                    # takes a snapshot; a refusal propagates through the handlers below.
+                    try:
+                        writer.gate.check(
+                            tree,
+                            WriteRequest(target.path, target.name, target.value, tree.generation),
+                        )
+                    except WriteRefusedError as exc:
+                        if exc.code == "stale_generation" and attempt + 1 < WRITE_ATTEMPTS:
+                            continue
+                        raise
+                    mgr.before_write(tree, tool)  # auto snapshot; raises to refuse (#102)
                 try:
                     result = writer.write(
                         target.path, target.name, target.value, generation=tree.generation
@@ -514,11 +539,11 @@ def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target
         ) from exc
     except WriteVerificationError as exc:
         # The frame was sent (#47). The message redacts secret values (review P5-H1).
-        raise ToolError(
+        raise SentNotVerifiedError(
             f"write SENT but not verified [verification_failed]: {exc}. {_SENT_NOTE}"
         ) from exc
     except SentUnverifiedError as exc:
-        raise ToolError(
+        raise SentNotVerifiedError(
             f"write SENT but not verified [verify_unavailable]: {exc}. {_SENT_NOTE}"
         ) from exc
 
@@ -699,6 +724,44 @@ def set_property(
         )
 
     return _write(mgr, "set_property", resolve)
+
+
+def restore_property(
+    mgr: DeviceManager, path: tuple[int, ...], name: str, target: Any
+) -> WriteOutcome:
+    """Write one snapshot value back (restore_snapshot, #102), through the normal path.
+
+    Mutes are shown as muted / unmuted via ``domain.mute``; the value written is
+    the exact one the console reported when the snapshot was taken.
+    """
+    if not isinstance(target, bool | int | float):
+        raise ToolError(f"refused [type_mismatch]: {target!r} is not a bool or number")
+
+    def resolve(tree: StateTree) -> _Target:
+        node = tree.node_at(path)
+        current = node.properties.get(name) if node is not None else None
+        if node is None or current is None:
+            raise ToolError(f"refused [unknown_path]: {list(path)}.{name} is not in the tree")
+        var = _coerce(current, target)
+        if (node.type, name) in mute.MUTE_PROPERTIES:
+            return _Target(
+                path=path,
+                name=name,
+                value=var,
+                semantic="muted",
+                before=mute.wire_is_muted(current),
+                after=mute.wire_is_muted(var),
+            )
+        return _Target(
+            path=path,
+            name=name,
+            value=var,
+            semantic="raw",
+            before=_value(node.type, name, current)[0],
+            after=jv.to_python(var),
+        )
+
+    return _write(mgr, "restore_snapshot", resolve)
 
 
 # --- resources ----------------------------------------------------------------------

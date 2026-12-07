@@ -102,7 +102,7 @@ reports why it is not connected, and the next call retries.
 | `RCD_DRY_RUN` | `1` | Encode and report writes; send nothing |
 | `RCD_READ_ONLY` | `0` | `1` registers no mutating tools at all |
 | `RCD_WRITE_TIER` | `1` | Highest allowlist tier the write gate accepts (1-3). Tier 1 = strip mute, HPF on/off |
-| `RCD_SNAPSHOT_DIR` | `~/.local/state/rodecaster-mcp/snapshots` | Where `take_snapshot` saves files (or `$XDG_STATE_HOME/rodecaster-mcp/snapshots`). Snapshot tools stay available with `RCD_READ_ONLY=1`: they never change the console |
+| `RCD_SNAPSHOT_DIR` | `~/.local/state/rodecaster-mcp/snapshots` | Where `take_snapshot` saves files (or `$XDG_STATE_HOME/rodecaster-mcp/snapshots`). Snapshot tools stay available with `RCD_READ_ONLY=1`: they never change the console. Real writes save an automatic snapshot (label "auto: before <tool>") once per burst; the newest 20 are kept. User labels can't start with "auto: " |
 
 An empty value (`RCD_DRY_RUN=`) counts as unset, so it keeps the default:
 dry-run stays on, read-only stays off.
@@ -134,6 +134,8 @@ and tools do not accept them as channel names.
 | `take_snapshot` | local file | Save the console's current settings on this machine (secrets and meters are never stored). Take one before changing anything, by tool or by hand |
 | `list_snapshots` | read | Saved snapshots, newest first, and where they live |
 | `diff_snapshot` | read | Every setting that differs between a snapshot and the console now: old → new, real units where verified (HPF in Hz), plus added or removed nodes. Never changes anything |
+| `plan_restore` | read | What restoring a snapshot would do: settings it can write back (and which ask for approval), linked sends that follow a mute, and what to change by hand. Never changes anything |
+| `restore_snapshot` | write | Write a plan back through the normal safety checks, one setting at a time; automatic snapshot first (once per plan); refuses a plan the console has moved away from; stops at the first failure, or at a setting awaiting the owner's approval (call again with the same `plan_id`). Dry-run by default |
 | `release_device` | connection | Close the connection so the RØDECaster App / RØDE Central (or another Claude session) can use the console. Changes no console state |
 | `mute_channel` / `unmute_channel` | write | Mute or unmute a strip by name. Verification expects the source row's mix-cell side effects |
 | `set_processing` | write | Turn `hpf`, `noise_gate`, `compressor`, `deesser`, `aphex`, `eq` or `bypass_processing` on or off. HPF is tier 1; the rest need `RCD_WRITE_TIER=2` |
