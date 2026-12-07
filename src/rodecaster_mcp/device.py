@@ -135,6 +135,8 @@ class DeviceManager:
     ) -> None:
         self.dry_run = dry_run
         self.write_tier = Tier(write_tier)
+        self.before_write: Callable[[StateTree, str], None] | None = None
+        """Called with the tree and tool name just before a real write (auto snapshot, #102)."""
         self._factory = transport_factory or default_transport_factory
         self._approval = approval
         self.grants = OneShotGrants()

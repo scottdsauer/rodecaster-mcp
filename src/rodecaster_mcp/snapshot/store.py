@@ -114,3 +114,18 @@ class SnapshotStore:
     def latest(self) -> Snapshot | None:
         snaps = self.list()
         return snaps[0] if snaps else None
+
+    def prune_auto(self, keep: int) -> int:
+        """Delete all but the newest ``keep`` automatic snapshots; return how many went.
+
+        Only snapshots whose label starts with ``auto: `` are touched.
+        """
+        from rodecaster_mcp.snapshot.auto import AUTO_PREFIX
+
+        autos = [s for s in self.list() if s.label and s.label.startswith(AUTO_PREFIX)]
+        gone = 0
+        for snap in autos[keep:]:
+            with contextlib.suppress(FileNotFoundError):
+                (self.directory / f"{snap.id}.json").unlink()
+                gone += 1
+        return gone

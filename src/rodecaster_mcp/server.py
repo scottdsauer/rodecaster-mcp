@@ -56,6 +56,7 @@ from rodecaster_mcp.device import (
     TransportFactory,
 )
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
+from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.safety import approval as appr
 from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
 from rodecaster_mcp.schemas import (
@@ -75,6 +76,7 @@ from rodecaster_mcp.schemas import (
     WriteOutcome,
 )
 from rodecaster_mcp.snapshot import handlers as snap_handlers
+from rodecaster_mcp.snapshot.auto import AutoSnapshotError, AutoSnapshots
 from rodecaster_mcp.snapshot.store import SnapshotStore, default_dir
 
 SERVER_NAME = "rodecaster"
@@ -681,6 +683,20 @@ def _register_prompts(mcp: MCPServer, settings: Settings) -> None:
         )
 
 
+def auto_hook(auto: AutoSnapshots) -> Callable[[StateTree, str], None]:
+    """``DeviceManager.before_write``: an auto snapshot, or refuse the write (#102)."""
+
+    def hook(tree: StateTree, tool: str) -> None:
+        try:
+            auto.before_write(tree, tool)
+        except AutoSnapshotError as exc:
+            raise ToolError(
+                f"write refused [auto_snapshot_failed]: {exc}. Nothing was sent."
+            ) from exc
+
+    return hook
+
+
 def build_server(
     settings: Settings | None = None,
     *,
@@ -725,8 +741,10 @@ def build_server(
         subscriptions=bus,
     )
     _register_read_tools(mcp, settings, mgr)
-    _register_snapshot_tools(mcp, mgr, snapshot_store or SnapshotStore(default_dir()))
+    store = snapshot_store or SnapshotStore(default_dir())
+    _register_snapshot_tools(mcp, mgr, store)
     if not settings.read_only:
+        mgr.before_write = auto_hook(AutoSnapshots(store))
         _register_mutating_tools(mcp, settings, mgr)
     _register_resources(mcp, mgr)
     _register_prompts(mcp, settings)

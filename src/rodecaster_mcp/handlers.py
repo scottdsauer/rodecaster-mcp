@@ -492,6 +492,12 @@ def _write(mgr: DeviceManager, tool: str, resolve: Callable[[StateTree], _Target
         for attempt in range(WRITE_ATTEMPTS):
             with mgr.write_txn() as (tree, writer):
                 target = resolve(tree)
+                if (
+                    not writer.dry_run
+                    and mgr.before_write is not None
+                    and tree.get(target.path, target.name) != target.value
+                ):
+                    mgr.before_write(tree, tool)  # auto snapshot; raises to refuse (#102)
                 try:
                     result = writer.write(
                         target.path, target.name, target.value, generation=tree.generation
