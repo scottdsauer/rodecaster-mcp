@@ -14,6 +14,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterable
 
+from rodecaster_mcp.model.diff import DiffKind, diff_trees
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import hid_framing as hf
 from rodecaster_mcp.protocol.constants import REPORT_PROPERTY_OUT, SESSION_OPEN_BODY
@@ -32,6 +33,11 @@ class SimulatedDevice:
         self.root = root
         self.side_effect = side_effect
         self.ignore_writes = False
+        self.late_side_effects = False
+        """Like a Duo on fw 1.7.7 (#107): a write's side effects (a strip mute's
+        mixMute cascade) are not in the next full sync; they arrive as
+        notifications just after it."""
+        self._pending: list[ch.PropertyChanged] = []
         self.received: list[ch.ChangeFrame] = []
         self.session_opens = 0
         self._reassembler = hf.Reassembler(accept_ids=frozenset({REPORT_PROPERTY_OUT}))
@@ -53,7 +59,8 @@ class SimulatedDevice:
     def handle_message(self, body: bytes) -> list[bytes]:
         if body == SESSION_OPEN_BODY:
             self.session_opens += 1
-            return hf.fragment_as_device(ch.encode_change(ch.FullSync(self.root)))
+            replies = hf.fragment_as_device(ch.encode_change(ch.FullSync(self.root)))
+            return replies + self._late_notifications()
         try:
             frame = ch.decode_change(body)
         except DecodeError:
@@ -64,8 +71,26 @@ class SimulatedDevice:
             if node is not None:
                 node.properties[frame.name] = frame.value
                 if self.side_effect is not None:
-                    self.side_effect(frame, self.root)
+                    if self.late_side_effects:
+                        self._pending.append(frame)
+                    else:
+                        self.side_effect(frame, self.root)
         return []
+
+    def _late_notifications(self) -> list[bytes]:
+        """Apply deferred side effects; one notification per changed property."""
+        out: list[bytes] = []
+        pending, self._pending = self._pending, []
+        for frame in pending:
+            assert self.side_effect is not None
+            before = self.root.copy()
+            self.side_effect(frame, self.root)
+            for d in diff_trees(before, self.root):
+                node = self._node(d.path)
+                if d.kind is DiffKind.PROPERTY_CHANGED and d.name and node is not None:
+                    note = ch.PropertyChanged(d.path, d.name, node.properties[d.name])
+                    out += hf.fragment_as_device(ch.encode_change(note))
+        return out
 
     def _node(self, path: tuple[int, ...]) -> Node | None:
         node = self.root

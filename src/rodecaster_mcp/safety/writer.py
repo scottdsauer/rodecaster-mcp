@@ -36,7 +36,7 @@ from rodecaster_mcp.model.capabilities import (
     firmware_tested,
     identity_label,
 )
-from rodecaster_mcp.model.diff import Difference, node_type_at
+from rodecaster_mcp.model.diff import Difference, DiffKind, node_type_at
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import hid_framing as hf
 from rodecaster_mcp.protocol import juce_var as jv
@@ -56,6 +56,7 @@ from rodecaster_mcp.safety.verify import VOLATILE, VerificationResult, verify_wr
 from rodecaster_mcp.transport.errors import TransportError
 
 if TYPE_CHECKING:  # session imports safety.gate; avoid a runtime cycle
+    from rodecaster_mcp.model.tree import StateTree
     from rodecaster_mcp.session import DeviceSession
 
 log = logging.getLogger("rodecaster_mcp.safety")
@@ -164,6 +165,14 @@ class WriteResult:
 
 
 PARTIAL_INBOUND_PUMPS: Final[int] = 10
+
+CASCADE_SETTLE_S: Final[float] = 0.25
+"""How long to wait for a strip mute's late mixMute cascade before checking again
+(#107). Desk 2026-12-07, Duo fw 1.7.7, 4/4 trials: the 13 notifications arrived
+3-13 ms after the verification resync's full sync, which did not include them.
+0.25 s is about 20 times the slowest."""
+
+CASCADE_SETTLE_POLL_S: Final[float] = 0.02
 """How many short pumps a write waits for a partial inbound message to finish
 before the gate refuses it with ``partial_inbound`` (review H-1 follow-up)."""
 
@@ -184,6 +193,7 @@ class SafeWriter:
         self.dry_run = dry_run_from_env(env) if dry_run is None else dry_run
         self.approval = approval
         self.volatile = volatile
+        self.cascade_settle_s = CASCADE_SETTLE_S
         self.dry_run_log: list[DryRunRecord] = []
 
     def write(
@@ -201,6 +211,25 @@ class SafeWriter:
         # between the gate check and the send (review M-6).
         with self.session.lock:
             return self._write_locked(path, name, value, generation, recovery)
+
+    def _settle_and_resync(self, before: Node, approved: ApprovedWrite) -> StateTree:
+        """Pump until the declared cascade has arrived (at most
+        :attr:`cascade_settle_s`), then resync: the re-check uses a fresh full sync."""
+        deadline = self.session.clock() + self.cascade_settle_s
+        while self.session.clock() < deadline:
+            self.session.pump(timeout=CASCADE_SETTLE_POLL_S)
+            now = self.session.require_tree().root
+            if verify_write(before, now, approved, self.volatile).ok:
+                break
+        log.info(
+            "cascade settled or %.2fs passed; resyncing to re-check %s",
+            self.cascade_settle_s,
+            approved,
+        )
+        try:
+            return self.session.resync()
+        except TransportError as exc:
+            raise SentUnverifiedError(approved, exc) from exc
 
     def _write_locked(
         self,
@@ -287,6 +316,22 @@ class SafeWriter:
         except TransportError as exc:
             raise SentUnverifiedError(approved, exc) from exc
         result = verify_write(before, after.root, approved, self.volatile)
+        if not result.ok and _only_cascade_missing(result):
+            # #107: the console sends the cascade just after the resync's full
+            # sync. Wait for it (bounded), then resync and verify once more.
+            after = self._settle_and_resync(before, approved)
+            result = verify_write(before, after.root, approved, self.volatile)
         if not result.ok:
             raise WriteVerificationError(result, approved, after.root, before)
         return WriteResult(approved, reports, sent=True, dry_run=False, verification=result)
+
+
+def _only_cascade_missing(result: VerificationResult) -> bool:
+    """The target took its value and the only failures are declared cascade cells
+    not holding theirs yet (#107). Anything else fails without waiting."""
+    return (
+        result.target_changed
+        and result.value_matches
+        and bool(result.unexpected)
+        and all(d.kind is DiffKind.EXPECTED_CHANGE_MISSING for d in result.unexpected)
+    )

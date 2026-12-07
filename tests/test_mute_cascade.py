@@ -121,6 +121,7 @@ def _writer(
     *,
     muted: bool = False,
     preset: dict[tuple[int, ...], tuple[str, bool]] | None = None,
+    late: bool = False,
 ) -> tuple[SafeWriter, Any]:
     dev = SimulatedDevice.from_full_sync_body(fx.duo177_body())
     link_first_mix_run(StateTree(dev.root))  # Mic 1's 13 cells are linked on hardware
@@ -131,6 +132,7 @@ def _writer(
     for (index,), (name, value) in (preset or {}).items():
         dev.root.children[index].properties[name] = jv.VBool(value)
     dev.side_effect = _replayer(events)
+    dev.late_side_effects = late
     session = DeviceSession(MockTransport(dev), sync_timeout_s=1.0, dry_run=False)
     session.open()
     return SafeWriter(session, dry_run=False, approval=lambda _a, _i: True), dev
@@ -235,3 +237,59 @@ def test_cells_already_holding_the_value_still_verify() -> None:
     w, _ = _writer(_events("mute"), preset={(60,): ("mixMute", True)})
     result = w.write(MIC1, "channelOutputMute", jv.VBool(True))
     assert result.verification is not None and result.verification.ok
+
+
+# --- #107: on a Duo (fw 1.7.7) the cascade arrives just after the resync ------------
+# Desk 2026-12-07, 4/4 trials: the 13 mixMute notifications came 3-13 ms after the
+# verification resync's full sync, which did not include them.
+
+
+@pytest.mark.parametrize(
+    ("press", "value", "muted"), [("mute", True, False), ("unmute", False, True)]
+)
+def test_a_late_cascade_verifies_after_settling(press: str, value: bool, muted: bool) -> None:
+    w, dev = _writer(_events(press), muted=muted, late=True)
+    result = w.write(MIC1, "channelOutputMute", jv.VBool(value))
+    v = result.verification
+    assert v is not None and v.ok and v.unexpected == []
+    assert [(d.path, d.after) for d in v.expected if d.name == "mixMute"] == [
+        (cell, jv.VBool(value)) for cell in CELLS
+    ]
+    assert dev.session_opens == 3  # open, verification resync, one re-check resync
+    assert dev.received == [ch.PropertyChanged(MIC1, "channelOutputMute", jv.VBool(value))]
+
+
+def test_an_immediate_cascade_needs_no_second_resync() -> None:
+    w, dev = _writer(_events("mute"))
+    w.write(MIC1, "channelOutputMute", jv.VBool(True))
+    assert dev.session_opens == 2
+
+
+def test_a_late_cascade_that_never_comes_still_fails() -> None:
+    only_strip = [e for e in _events("mute") if e["name"] != "mixMute"]
+    w, dev = _writer(only_strip, late=True)
+    w.cascade_settle_s = 0.05
+    with pytest.raises(WriteVerificationError) as info:
+        w.write(MIC1, "channelOutputMute", jv.VBool(True))
+    kinds = {d.kind for d in info.value.result.unexpected}
+    assert kinds == {DiffKind.EXPECTED_CHANGE_MISSING}
+    assert dev.session_opens == 3  # it did wait and look again
+
+
+def test_a_wrong_cell_does_not_wait() -> None:
+    """Anything besides a missing cascade fails at once: no settle, no re-check."""
+    events = [*_events("mute"), {"path": [68], "node": "MIX", "name": "mixMute", "value": True}]
+    w, dev = _writer(events)
+    with pytest.raises(WriteVerificationError):
+        w.write(MIC1, "channelOutputMute", jv.VBool(True))
+    assert dev.session_opens == 2
+
+
+def test_a_late_wrong_cell_fails_after_the_re_check() -> None:
+    """The late notifications bring an extra change: the re-check catches it."""
+    events = [*_events("mute"), {"path": [68], "node": "MIX", "name": "mixMute", "value": True}]
+    w, dev = _writer(events, late=True)
+    with pytest.raises(WriteVerificationError) as info:
+        w.write(MIC1, "channelOutputMute", jv.VBool(True))
+    assert [(d.path, d.name) for d in info.value.result.unexpected] == [((68,), "mixMute")]
+    assert dev.session_opens == 3
