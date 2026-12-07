@@ -216,12 +216,12 @@ class SafeWriter:
                 break
             self.session.pump(timeout=0.05)  # let a healthy multi-report message finish
         tree = self.session.require_tree()
-        request = WriteRequest(path, name, value, generation)
-        partial = self.session.partial_inbound
-        if recovery is not None:
-            approved = self.gate.check_recovery(tree, request, recovery, partial_inbound=partial)
-        else:
-            approved = self.gate.check(tree, request, partial_inbound=partial)
+        approved = self.gate.check(
+            tree,
+            WriteRequest(path, name, value, generation),
+            partial_inbound=self.session.partial_inbound,
+            recovery=recovery,
+        )
 
         if approved.previous == value:
             log.info("NO-OP %s: already holds that value; nothing sent", approved)
@@ -265,10 +265,14 @@ class SafeWriter:
                 "desk from the console's owner (CLAUDE.md rule 8)"
             )
         if approved.recovery is not None:
+            what = (
+                "above the enabled write tier"
+                if approved.allowlisted
+                else "that is NOT on the allowlist"
+            )
             reasons.append(
-                "recovery write of a property that is NOT on the allowlist, back to the "
-                f"value in snapshot {approved.recovery.snapshot_id}; it is never "
-                "verified, so it asks every time"
+                f"recovery write of a property {what}, back to the value in snapshot "
+                f"{approved.recovery.snapshot_id}; recovery writes ask every time"
             )
         if approved.entry.polarity_sensitive and not mute_polarity_verified(ident):
             reasons.append(f"mute polarity is UNVERIFIED on {label} (CLAUDE.md rule 4)")

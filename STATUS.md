@@ -11,11 +11,13 @@ Newest first. See PLAN.md §4 for phase definitions and exit criteria.
   - on a settings node (CHANNEL, MASTERCHANNEL, EFFECTS_PARAMETERS, OUTPUT, HEADPHONE, INPUTSOURCE, GUI, MIX), with a name that doesn't look like a link, request, state, status, ID, position, serial or meter;
   - able to pass every earlier gate check (denylist, faders, never creating a property, stale tree).
 - `safety/recovery.py` holds the rules and `RecoveryEvidence`.
-  - `WriteGate.check_recovery` shares steps 0–6 with `check`. It then either uses the allowlist entry without its tier step (validators still apply) or issues a synthetic, never-verified tier-3 entry.
-  - `SafeWriter.write(recovery=...)` adds an approval reason. So every recovery write needs the owner's 4-digit code, every time, and is verified strictly.
-- `DeviceSession.send_approved` re-checks with `check_recovery`.
-  - It arms the transport's outbound guard with a single-use pass for that exact frame body. The guard still applies the deny patterns and the recovery name rules.
+  - `WriteGate.check(..., recovery=evidence)` is the single entry point. It shares steps 0–6 with a normal write, then checks the evidence first, for every recovery write (an unknown firmware never matches).
+  - After that, it either uses the allowlist entry without its tier step (validators still apply), or issues a synthetic tier-3 entry with the first-run check.
+  - Every recovery approval carries the evidence. So `SafeWriter` asks for the owner's 4-digit code on every recovery write (even an allowlisted, verified one), and the form says "RECOVERY of a setting NOT on the allowlist" or "above the write tier". Verification is strict.
+- `DeviceSession.send_approved` re-checks the same way.
+  - It arms the transport's outbound guard with a single-use pass for that exact frame body, and clears it after the send, even a failed one. The guard still applies the deny patterns and the recovery name rules.
   - A test pins the session as the only caller.
+- The pre-PR `/code-review high` found 10 issues. The serious one: an allowlisted above-tier recovery write would have been refused at send time after the owner had typed the code. All are fixed, with regression tests, except updating CLAUDE.md (left for when both owners approve).
 - Plan output:
   - writes carry `recovery` and `allowlisted`;
   - items refused by both gates give both reasons;

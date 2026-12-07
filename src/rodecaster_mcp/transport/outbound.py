@@ -79,6 +79,9 @@ class OutboundStager:
         """Let exactly this message body through once as a recovery write."""
         self._recovery = body
 
+    def clear_recovery_pass(self) -> None:
+        self._recovery = None
+
     def stage(self, report: bytes) -> list[bytes]:
         """Reports that may be sent now (empty while a message is incomplete)."""
         if report[0] != REPORT_PROPERTY_OUT:

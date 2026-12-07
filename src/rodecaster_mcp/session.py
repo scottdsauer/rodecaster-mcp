@@ -313,12 +313,9 @@ class DeviceSession:
             clearance.spend()
             approved = clearance.approved
             request = dataclasses.replace(approved.request, generation=approved.generation)
-            if approved.recovery is not None:
-                fresh = clearance.gate.check_recovery(
-                    tree, request, approved.recovery, partial_inbound=self.partial_inbound
-                )
-            else:
-                fresh = clearance.gate.check(tree, request, partial_inbound=self.partial_inbound)
+            fresh = clearance.gate.check(
+                tree, request, partial_inbound=self.partial_inbound, recovery=approved.recovery
+            )
             if fresh.entry != approved.entry:
                 raise UnsafeFrameError("approval no longer matches the allowlist entry")
             r = fresh.request
@@ -326,5 +323,9 @@ class DeviceSession:
             body = ch.encode_change(frame)
             if fresh.recovery is not None:
                 self._transport.allow_recovery_once(body)
-            for report in hf.fragment(body):
-                self._transport.write(report)
+            try:
+                for report in hf.fragment(body):
+                    self._transport.write(report)
+            finally:
+                if fresh.recovery is not None:
+                    self._transport.clear_recovery_pass()  # never outlives this send

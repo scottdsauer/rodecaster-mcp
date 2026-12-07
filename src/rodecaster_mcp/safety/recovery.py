@@ -33,8 +33,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import Final
 
-from rodecaster_mcp.model.volatile import VOLATILE
-from rodecaster_mcp.model.volatile import matches as volatile_matches
+from rodecaster_mcp.model.volatile import is_volatile
 
 Path = tuple[int, ...]
 JsonScalar = bool | int | float
@@ -82,7 +81,7 @@ def recovery_refusal(node_type: str, name: str) -> str | None:
         return f"{node_type} is not a settings node"
     if (reason := recovery_name_refusal(name)) is not None:
         return reason
-    if volatile_matches(node_type, name, VOLATILE):
+    if is_volatile(node_type, name):
         return f"{name} changes on its own (meter or clock)"
     return None
 

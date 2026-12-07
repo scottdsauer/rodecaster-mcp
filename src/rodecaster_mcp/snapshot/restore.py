@@ -196,17 +196,14 @@ def make_plan(
                 continue
             ev = evidence(snapshot, c, value)
             try:
-                approved = gate.check_recovery(tree, req, ev)
+                approved = gate.check(tree, req, recovery=ev)
             except WriteRefusedError as rec_exc:
                 by_hand.append(ByHand(c, f"{exc}; recovery: {rec_exc}"))
                 continue
+            # Recovery writes always ask the owner: never shown as verified.
             writes.append(
                 RestoreWrite(
-                    c,
-                    int(approved.entry.tier),
-                    approved.entry.verified_for(ident),
-                    ev,
-                    allowlisted=approved.recovery is None,
+                    c, int(approved.entry.tier), False, ev, allowlisted=approved.allowlisted
                 )
             )
             continue

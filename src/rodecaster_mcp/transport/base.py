@@ -83,6 +83,10 @@ class Transport(ABC):
         ``DeviceSession.send_approved`` calls this, for a recovery clearance)."""
         self._outbound.allow_recovery_once(body)
 
+    def clear_recovery_pass(self) -> None:
+        """Drop an armed recovery pass (the session calls this after every recovery send)."""
+        self._outbound.clear_recovery_pass()
+
     def write(self, report: bytes) -> None:
         """Check ``report`` (report and message guards), then send it."""
         if not self.is_open:

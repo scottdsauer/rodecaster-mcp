@@ -518,11 +518,11 @@ def _write(
                     # Same non-mutating check the writer runs, so a refused write never
                     # takes a snapshot; a refusal propagates through the handlers below.
                     try:
-                        req = WriteRequest(target.path, target.name, target.value, tree.generation)
-                        if recovery is not None:
-                            writer.gate.check_recovery(tree, req, recovery)
-                        else:
-                            writer.gate.check(tree, req)
+                        writer.gate.check(
+                            tree,
+                            WriteRequest(target.path, target.name, target.value, tree.generation),
+                            recovery=recovery,
+                        )
                     except WriteRefusedError as exc:
                         if exc.code == "stale_generation" and attempt + 1 < WRITE_ATTEMPTS:
                             continue
@@ -574,7 +574,8 @@ def _outcome(
 ) -> WriteOutcome:
     approved = result.approved
     ident = _identity(tree)
-    verified_here = approved.entry.verified_for(ident)
+    # A recovery write asks the owner every time, verified entry or not.
+    verified_here = approved.entry.verified_for(ident) and approved.recovery is None
     expected = approved.entry.verification.expected(tree, target.path, target.value)
     if result.noop:
         message = f"Already {_describe(target.semantic, target.after)}: nothing was sent."
@@ -591,6 +592,11 @@ def _outcome(
             )
         elif verified_here:
             message = f"{prefix}."
+        elif approved.recovery is not None:
+            message = (
+                f"{prefix}; this is a recovery write, so a real one asks for the console "
+                "owner's confirmation code every time."
+            )
         else:
             message = (
                 f"{prefix}; but this property is not hardware-verified on "

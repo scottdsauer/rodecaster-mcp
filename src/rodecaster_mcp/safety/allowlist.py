@@ -125,10 +125,15 @@ class AllowEntry:
 # --- validators ------------------------------------------------------------------
 
 
-def _first_run(ctx: WriteContext) -> str | None:
+def first_run(ctx: WriteContext) -> str | None:
+    """Only nodes in the first contiguous run of their type are addressable (also
+    applied to recovery writes, ``safety.recovery``)."""
     if any(step.run != 0 for step in ctx.steps):
         return "only nodes in the first contiguous run of their type are addressable"
     return None
+
+
+_first_run = first_run
 
 
 def _strip(ctx: WriteContext) -> str | None:
