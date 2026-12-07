@@ -85,6 +85,46 @@ of writes). Read-only; no console writes.
 * No new allowlist entries; no change to `safety/` or the safety rules.
 * `take_snapshot` / `diff_snapshot` stay read-only.
 
+### 5. Option B: a recovery exception (Scott's proposal, needs Scott + Yash)
+
+Scott (2026-12-07): "If this is a restore, it should be able to break the
+rules because you are trying to recover from some type of event."
+
+The strongest form of that argument: rule 2 exists to stop writes to
+**guessed** paths and values. A snapshot value is not a guess. The console
+itself reported that value, at that path, on this model and firmware. Putting
+it back is far closer to undoing a change than to exploring. Limiting
+recovery to 44 allowlisted properties makes restore weakest exactly when it's
+needed most (after a bad session, a factory reset, a mystery change).
+
+A recovery exception that keeps the rules that prevent damage:
+
+* **Still absolute:** the denylist (reset, erase, firmware, flash, show,
+  storage, every `*Request` command property, `systemChannelSelected`), no
+  report 1, faders refused, one process at a time. These guard against
+  bricking and side effects, and a snapshot value doesn't make them safer.
+* **Relaxed for restore only:** a property not on the allowlist may be
+  written if (a) it exists at that path in **both** the snapshot and the live
+  dump (never creates a property: that is what polluted a tree before),
+  (b) the snapshot and the console are the same model **and** firmware,
+  (c) the diff has no `structure_changed`, (d) the value has the same type as
+  the live one, and (e) it is not a tree-structure or link property (`*Link*`,
+  anything that adds or removes nodes).
+* **Verified after every write** with the same resync-and-diff check: only the
+  target changes, or the write is reported and restore stops.
+* **The owner says yes to the recovery list**, which shows every
+  non-allowlisted property by name, before anything is sent. A
+  non-allowlisted write is still never automatic.
+* Dry-run stays the default.
+
+What it still won't do: restore across a firmware update (paths and
+meanings can move), or restore pads and recordings that were added or
+removed.
+
+**This changes CLAUDE.md rule 2 and `safety/`**, so it needs a PR approved by
+both Scott and Yash. Proposal: ship sections 1–3 first (works within the
+current rules), and open the rule change as its own PR for Yash.
+
 ## Testing
 
 * Unit tests on the mock transport: plan classification (each bucket),
@@ -105,3 +145,5 @@ of writes). Read-only; no console writes.
 3. **`structure_changed` diffs:** refuse restore entirely (above), or restore
    only properties on nodes outside the shifted runs? Recommendation: refuse
    in v1.
+4. **Recovery exception (section 5):** take it to Yash as a separate
+   rule-change PR, after sections 1–3 ship?
