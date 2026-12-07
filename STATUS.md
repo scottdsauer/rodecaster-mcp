@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: readable snapshot diff labels (#102)
+
+- First live run through the real MCP server: pressing Channel 2's mute gave 13 changes, the strip mute plus 12 linked `mixMute` cells in the unmapped MIX run at 380 (bus 4 unlinked, as in rule 4). They read as `MIX[380] mixMute: False -> True`.
+- Now: mute properties read `unmuted -> muted` through `domain.mute` (rule 4: no raw polarity; raw `before`/`after` stay in the output for restore), or say "polarity unverified" on other firmware. First-run MIX cells are named by strip and bus (`Channel 1 send to bus 7 (USB 1?)`, bus names unverified, H8). Unmapped cells are `Mix send [380]`, tagged `(with Channel 2 mute)` only when exactly one strip mute changed the same way.
+- `domain.mute.MUTE_PROPERTIES` is pinned to the allowlist's polarity-sensitive entries by a test.
+
 ## 2026-12-07: configuration snapshots, read-only part (#102)
 
 - New `snapshot/` package and three tools: `take_snapshot(label)` (local file only), `list_snapshots`, `diff_snapshot(id, limit)`. Secrets (`model.redaction`) and volatile properties are never stored; files are 0600 in a 0700 dir (`RCD_SNAPSHOT_DIR`, else XDG state). Diff names channel strips ("Channel 1") and shows HPF in Hz via the new `domain/units.py` (only hardware-verified mappings: HPF 20–200 Hz, skew 0.5, H21).
