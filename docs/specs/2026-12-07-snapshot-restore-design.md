@@ -1,6 +1,6 @@
 # Snapshot restore and automatic snapshots: design
 
-Status: proposed (2026-12-07), **waiting for Scott's review**. Issue #102.
+Status: approved by Scott (2026-12-07). Questions 1–3: the recommendations. Question 4: sections 1–3 first; the recovery exception (section 5) becomes its own rule-change PR for Scott + Yash. Issue #102.
 Owner: Scott. Builds on the read-only snapshot tools (#103, #104).
 
 ## Goal
