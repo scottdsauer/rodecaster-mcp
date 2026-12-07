@@ -30,6 +30,11 @@ console's USB or multitrack setting (on the screen), and the firmware.
 
 ## 2. Map the input channels
 
+macOS must allow microphone access for the terminal app that runs the probe.
+Check System Settings → Privacy & Security → Microphone. Without it, macOS
+records silence, and every channel reads as dead. That looks like "no channel
+carries signal".
+
 For each strip you use (start with Mic 1):
 
 1. Talk steadily into that mic and run:
@@ -66,10 +71,10 @@ voice check must play previews to you **without** recording them into a show.
 The allowlisted processing amounts are stored as doubles from 0 to 1. For each
 property below, set three values on the console's screen (use the advanced
 processing view so the screen shows numbers), then read the stored value with
-the rodecaster MCP server:
+the rodecaster MCP server's `get_property(path, name)`:
 
 ```
-get_property("CHANNEL", <strip path>, "hpfFrequency")
+get_property([26], "hpfFrequency")   # [26] = Mic 1's strip on Duo 1.7.7; other strips: list_channels
 ```
 
 | Property | Set on screen (example values) | Stored value |
