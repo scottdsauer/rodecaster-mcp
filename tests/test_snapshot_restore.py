@@ -617,3 +617,17 @@ async def test_recovery_restore_with_the_wrong_code_sends_nothing() -> None:
         plan = await call(c, "plan_restore", {"recovery": True})
         await call_error(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
     assert len(owner.prompts) == 1 and rig.property_writes() == []
+
+
+async def test_binary_change_is_by_hand_not_a_crash() -> None:
+    """A changed binary property (the encoder's knob counter, desk 2026-12-07) is
+    stored as a dict in the snapshot; planning used it as a set key and crashed."""
+    rig = Rig()
+    server, mgr = make_server(rig)
+    async with Client(server) as c:
+        await call(c, "take_snapshot", {"label": "before"})
+        _hand_change(rig, mgr, (26,), "hpfOn", jv.VBool(True))
+        _hand_change(rig, mgr, (4,), "encoderSignal", jv.VBinary(bytes.fromhex("0105")))
+        plan = await call(c, "plan_restore")
+    assert plan["write_count"] == 1
+    assert [h["property"] for h in plan["by_hand"]] == ["encoderSignal"]
