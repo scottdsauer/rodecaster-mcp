@@ -2,6 +2,10 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: voice check phases 0–1 plan (#95)
+
+- New `docs/plans/2026-12-07-voice-check-phase-0-1.md`: the H21 desk-check runbook and probe script, then the optional `audiocheck` package (analyzer, per-category grader, WAV CLI). All the code in it was run before it was written up. Phases 2–4 are planned after H21.
+
 ## 2026-12-07: voice check design spec (#95)
 
 - New `docs/specs/2026-12-07-voice-check-design.md`: record the user's voice, grade level/noise/tone/effects per category, offer three options previewed in software and played back through the console, then apply one (Duo only) and confirm with a second recording. Design only; nothing built.
