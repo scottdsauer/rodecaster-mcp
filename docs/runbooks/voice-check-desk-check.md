@@ -44,12 +44,12 @@ For each strip you use (start with Mic 1):
    ```
 
 2. Note which channels light up and at what level. Usually that's one or two
-   channels for the strip, plus the stereo mix. Keep your talking level steady
-   between runs and treat a change of 3 dB or more as real.
+   channels for the strip, plus the stereo mix.
 3. On the console, switch that channel's processing to bypass (or turn the
-   compressor, EQ and APHEX off), then run `levels` again. If a channel's level
-   or peak changes, it carries the **processed** signal; if it doesn't, it's
-   **raw**. If no channel changes, write down "no raw track".
+   compressor, EQ and APHEX off), then run `levels` again. Keep your talking
+   level steady between runs. If a channel's level or peak changes by 3 dB or
+   more, it carries the **processed** signal; if it doesn't, it's **raw**. If
+   no channel changes, write down "no raw track".
 4. Do the same with the channel muted. Compare whether the strip's own
    multitrack channel drops out, versus only the stereo mix channels.
 

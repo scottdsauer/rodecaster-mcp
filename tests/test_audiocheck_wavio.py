@@ -85,7 +85,7 @@ def test_more_than_two_channels_needs_a_channel(tmp_path: Path) -> None:
 def test_channel_out_of_range(tmp_path: Path) -> None:
     _three_channel(tmp_path / "a.wav")
     for bad in (0, 4):
-        with pytest.raises(ValueError, match="3 channels"):
+        with pytest.raises(ValueError, match=r"3 channel\(s\)"):
             read_wav(tmp_path / "a.wav", channel=bad)
 
 

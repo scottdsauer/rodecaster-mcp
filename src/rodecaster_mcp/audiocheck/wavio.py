@@ -34,7 +34,7 @@ def read_wav(path: str | Path, channel: int | None = None) -> tuple[Samples, int
         raise ValueError(f"{path}: not a readable PCM WAV file ({exc})") from exc
     if channel is not None:
         if not 1 <= channel <= channels:
-            raise ValueError(f"{path}: no channel {channel}; the file has {channels} channels")
+            raise ValueError(f"{path}: no channel {channel}; the file has {channels} channel(s)")
     elif channels > 2:
         raise ValueError(f"{path}: {channels}-channel file; pick one track with --channel")
     data = _decode(raw, width)
