@@ -358,6 +358,30 @@ async def test_hand_change_back_still_takes_the_forced_snapshot(
     assert rig.property_writes() == []
 
 
+async def test_reissued_plan_id_takes_a_fresh_forced_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(allowlist_module, "ALLOWLIST", _verified_allowlist())
+    rig = Rig()
+    server, _ = make_server(rig, dry_run=False)
+    async with Client(server) as c:
+        snap = await call(c, "take_snapshot", {"label": "before"})
+        sid = snap["id"]
+        await call(c, "mute_channel", {"channel": "Channel 1"})
+        plan1 = await call(c, "plan_restore", {"snapshot_id": sid})
+        out1 = await call(c, "restore_snapshot", {"plan_id": plan1["plan_id"]})
+        assert out1["auto_snapshot"] is not None
+        await call(c, "mute_channel", {"channel": "Channel 1"})  # inside the burst window
+        plan2 = await call(c, "plan_restore", {"snapshot_id": sid})
+        assert plan2["plan_id"] == plan1["plan_id"]
+        out2 = await call(c, "restore_snapshot", {"plan_id": plan2["plan_id"]})
+        assert out2["auto_snapshot"] is not None
+        listed = await call(c, "list_snapshots")
+    labels = [s["label"] for s in listed["snapshots"]]
+    assert labels.count("auto: before restore_snapshot") == 2
+    assert labels.count("auto: before mute_channel") == 1  # burst hook only fired once
+
+
 async def test_sent_but_unverified_step_is_reported_as_sent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

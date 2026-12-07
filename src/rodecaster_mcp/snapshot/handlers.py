@@ -157,6 +157,9 @@ class PlanRegistry:
         self._snapshotted: set[str] = set()
 
     def issue(self, plan: RestorePlan) -> None:
+        # Plan ids hash only snapshot id + write targets, so a fresh plan_restore can
+        # re-issue an id already used: it must take its own forced snapshot again.
+        self._snapshotted.discard(plan.plan_id)
         self._plans[plan.plan_id] = (plan, self._clock())
 
     def get(self, plan_id: str) -> RestorePlan | None:
@@ -342,7 +345,7 @@ def restore_snapshot(
                 failed=RestoreStepOut(summary=summary, sent=True, verified=False, message=str(exc)),
                 not_attempted=rest,
                 message=f"Stopped at {summary}: it was SENT but not verified: {exc}. "
-                f"{len(done)} restored before it, {len(rest)} not attempted.",
+                f"{sum(1 for s in done if s.sent)} restored before it, {len(rest)} not attempted.",
             )
         except ToolError as exc:
             rest = stopped(i)
