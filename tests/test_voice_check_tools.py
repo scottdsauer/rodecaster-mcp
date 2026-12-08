@@ -188,8 +188,8 @@ async def test_keep_saves_wav_to_the_named_folder(tmp_path: Path) -> None:
         ended = await call(
             c, "end_voice_check", {"session_id": sid, "keep": True, "folder": str(tmp_path)}
         )
-    [saved] = ended["saved"]
-    assert Path(saved).parent == tmp_path and saved.endswith("-channel1-baseline.wav")
+    [saved] = [p for p in ended["saved"] if p.endswith("-channel1-baseline.wav")]
+    assert Path(saved).parent == tmp_path
     assert Path(saved).stat().st_size > 4 * af.RATE
 
 
@@ -224,6 +224,7 @@ async def test_tools_and_prompt_are_listed_with_the_extra() -> None:
     assert {"record_voice_check", "play_clip", "end_voice_check"} <= names
     text = prompt.messages[0].content.text  # type: ignore[union-attr]
     assert "consent=true" in text and "Channel 1" in text and "end_voice_check" in text
+    assert "option" in text
 
 
 async def test_read_only_still_has_the_voice_check() -> None:
@@ -254,7 +255,7 @@ def test_unmapped_tracks_are_refused(model: DeviceModel, channel: int) -> None:
 def test_sessions_expire_when_idle() -> None:
     now = [0.0]
     store = SessionStore(clock=lambda: now[0])
-    store.create(1, af.RATE, np.zeros(10))
+    store.create(1, af.RATE, {"baseline": np.zeros(10)})
     now[0] = IDLE_TIMEOUT_S - 1
     assert len(store) == 1
     now[0] = 2 * IDLE_TIMEOUT_S
@@ -274,3 +275,44 @@ def test_channel_reads_firmware_and_mapped_values() -> None:
     assert values["hpfFrequency"] == pytest.approx(0.527046)
     assert values["compressorGain"] == 0.0
     assert "compressor" in processing
+
+
+async def test_record_returns_options_and_previews_play() -> None:
+    quiet = af.speech_like(level_dbfs=-30.0, low_boost_db=8.0)
+    audio = FakeAudio(voice=quiet)
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=8)
+        ids = [o["id"] for o in out["options"]]
+        played = await call(c, "play_clip", {"session_id": out["session_id"], "clip": ids[0]})
+        err = await call_error(
+            c, "play_clip", {"session_id": out["session_id"], "clip": "option-9"}
+        )
+    assert ids[:2] == ["option-1", "option-2"] and out["options"][0]["kind"] == "smallest"
+    one = out["options"][0]
+    assert {"level", "noise", "tone", "effects"} <= set(one["grades_after"])
+    assert any(h.startswith("Input gain") for h in one["by_hand"])
+    assert out["no_options_reason"] is None
+    assert played["clip"] == "option-1"
+    samples, _ = audio.played[0]
+    assert not np.array_equal(samples, np.resize(quiet, len(samples)))  # the preview, not the take
+    assert "unknown_clip" in err and "baseline" in err and "option-1" in err
+
+
+async def test_silence_gives_no_options() -> None:
+    audio = FakeAudio(voice=np.zeros(8 * af.RATE))
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=5)
+    assert out["options"] == [] and "no measurable speech" in out["no_options_reason"]
+
+
+async def test_keep_saves_every_clip(tmp_path: Path) -> None:
+    audio = FakeAudio(voice=af.speech_like(level_dbfs=-30.0, low_boost_db=8.0))
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=4)
+        ended = await call(
+            c,
+            "end_voice_check",
+            {"session_id": out["session_id"], "keep": True, "folder": str(tmp_path)},
+        )
+    names = sorted(Path(p).name.split("-channel1-")[1] for p in ended["saved"])
+    assert names == sorted(["baseline.wav"] + [f"{o['id']}.wav" for o in out["options"]])

@@ -19,10 +19,12 @@ from rodecaster_mcp.model.capabilities import DeviceIdentity, detect_model
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.schemas import (
+    ConsoleChangeOut,
     EndVoiceCheckOut,
     PlayClipOut,
     VoiceCheckCategoryOut,
     VoiceCheckItemOut,
+    VoiceCheckOptionOut,
     VoiceCheckOut,
 )
 
@@ -100,6 +102,7 @@ def record_voice_check(
             state.io,
             state.store,
             model=ident.model,
+            firmware=ident.firmware,
             channel=strip.number,
             settings=ChannelSettings(processing=processing, values=values),
             seconds=seconds,
@@ -141,10 +144,36 @@ def record_voice_check(
         ],
         report=vc.report,
         notes=list(vc.notes),
+        options=[
+            VoiceCheckOptionOut(
+                id=o.id,
+                kind=o.kind,
+                summary=o.summary,
+                console_changes=[
+                    ConsoleChangeOut(
+                        property=c.property,
+                        unit=c.unit,
+                        from_value=None if c.from_screen is None else round(c.from_screen, 1),
+                        to_value=round(c.to_screen, 1),
+                        to_stored=c.to_stored,
+                        map_status=c.status,
+                        turn_on=c.turn_on,
+                    )
+                    for c in o.console_changes
+                ],
+                by_hand=list(o.by_hand),
+                grades_after=dict(o.grades_after),
+                capped=o.capped,
+            )
+            for o in vc.options.options
+        ],
+        by_hand_only=list(vc.options.by_hand_only),
+        no_options_reason=vc.options.no_options_reason,
         message=(
-            f"Recorded {m.duration_s:.0f} s from {strip.name} ({vc.track.label}). The clip "
-            f"stays in memory on this machine. play_clip plays it on {OUTPUT_NAME}; "
-            "end_voice_check deletes it."
+            f"Recorded {m.duration_s:.0f} s from {strip.name} ({vc.track.label}) and built "
+            f"{len(vc.options.options)} option(s). The clips stay in memory on this machine. "
+            f"play_clip plays baseline or an option id on {OUTPUT_NAME}; "
+            "end_voice_check deletes them."
         ),
     )
 

@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: voice check phase 3: options and previews (#95)
+
+- `record_voice_check` returns up to three options (smallest fix, fuller fix, style), each with a preview rendered from the processed clip (gain, high-pass, shelves; never louder than -1 dBTP) and re-graded with the same analyzer and grader, so `grades_after` is measured. `play_clip` plays `baseline` or an option id; `keep` saves every clip.
+- Console values only for mapped properties (Duo 1.7.7: `hpfFrequency` verified, `compressorGain` one-point fit; makeup gain only with the compressor on); everything else is a by-hand step (input gain, EQ gains). Noise, hum and room are by-hand advice only. Nothing is written; applying is phase 4.
+- New modules: `audiocheck/units.py`, `render.py`, `options.py`. `scipy` is now declared in the `audio` extra.
+
 ## 2026-12-07: restore_snapshot reports its automatic snapshot after an approval (#110)
 
 - **Cause:** when a restore's first write needs the owner's approval and nothing has been sent yet, the handler raises, the server asks for the code, and the call runs again. The first run had already taken the forced pre-restore snapshot and marked the plan, so the re-run skipped it and reported `auto_snapshot: null` (desk, recovery restore).

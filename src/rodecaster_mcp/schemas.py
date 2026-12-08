@@ -516,6 +516,32 @@ class VoiceCheckCategoryOut(BaseModel):
     checks: list[VoiceCheckItemOut]
 
 
+class ConsoleChangeOut(BaseModel):
+    property: str = Field(description="CHANNEL property, e.g. hpfFrequency")
+    unit: str
+    from_value: float | None = Field(description="Current screen value (None if unknown)")
+    to_value: float = Field(description="Screen value to set")
+    to_stored: float = Field(description="The stored 0-1 value for that screen value")
+    map_status: Literal["verified", "fit"] = Field(
+        description="verified: unit map checked on the console; fit: fits one desk point"
+    )
+    turn_on: str | None = Field(description="A switch that must be on first, e.g. hpfOn")
+
+
+class VoiceCheckOptionOut(BaseModel):
+    id: str = Field(description="option-1..option-3; pass to play_clip")
+    kind: Literal["smallest", "fuller", "style"]
+    summary: str
+    console_changes: list[ConsoleChangeOut] = Field(
+        description="Changes on the console with known values (nothing is applied)"
+    )
+    by_hand: list[str] = Field(description="Changes the user makes by hand")
+    grades_after: dict[str, str] = Field(
+        description="Grades measured on the rendered preview, per category"
+    )
+    capped: bool = Field(description="The preview's gain was held to keep peaks under -1 dBTP")
+
+
 class VoiceCheckOut(BaseModel):
     session_id: str = Field(description="For play_clip and end_voice_check")
     channel: str
@@ -530,6 +556,11 @@ class VoiceCheckOut(BaseModel):
     grades: list[VoiceCheckCategoryOut]
     report: str = Field(description="The grade table as Markdown, ready to show")
     notes: list[str] = Field(description="Caveats to pass on to the user")
+    options: list[VoiceCheckOptionOut] = Field(
+        description="Up to three options, each with a preview play_clip can play"
+    )
+    by_hand_only: list[str] = Field(description="Advice no option can preview (noise, hum, room)")
+    no_options_reason: str | None
     message: str
 
 
