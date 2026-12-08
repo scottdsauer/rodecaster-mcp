@@ -259,3 +259,18 @@ def test_sessions_expire_when_idle() -> None:
     assert len(store) == 1
     now[0] = 2 * IDLE_TIMEOUT_S
     assert len(store) == 0
+
+
+def test_channel_reads_firmware_and_mapped_values() -> None:
+    from rodecaster_mcp.protocol import juce_var as jv
+
+    rig = Rig()
+    rig.root.children[26].properties["hpfFrequency"] = jv.VDouble.of(0.527046)
+    mgr = DeviceManager(dry_run=True, transport_factory=rig.factory)
+    ident, strip, processing, values = mgr.read(
+        lambda tree: voicecheck_handlers._channel(tree, "Channel 1")
+    )
+    assert (ident.model, ident.firmware, strip.number) == (DeviceModel.DUO, "1.7.7", 1)
+    assert values["hpfFrequency"] == pytest.approx(0.527046)
+    assert values["compressorGain"] == 0.0
+    assert "compressor" in processing
