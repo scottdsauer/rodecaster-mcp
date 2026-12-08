@@ -77,3 +77,28 @@ def test_no_steps_is_the_input() -> None:
     clip = af.speech_like()
     out = render(clip, RATE, [])
     assert np.array_equal(out.samples, clip) and out.gain_db == 0.0 and not out.capped
+
+
+def test_boosting_shelf_alone_respects_the_peak_limit() -> None:
+    clip = af.speech_like(level_dbfs=-14.0)
+    assert -3.0 < true_peak_dbtp(clip) < -1.0
+    out = render(clip, RATE, [LowShelf(200.0, 6.0)])
+    assert out.capped
+    assert true_peak_dbtp(out.samples) <= PEAK_LIMIT_DBTP + 0.05
+
+
+def test_hot_input_is_trimmed() -> None:
+    clip = af.speech_like(level_dbfs=-12.0)
+    assert true_peak_dbtp(clip) > PEAK_LIMIT_DBTP
+    for steps in ([], [Gain(3.0)]):
+        out = render(clip, RATE, steps)
+        assert out.capped and out.gain_db < 0
+        assert true_peak_dbtp(out.samples) <= PEAK_LIMIT_DBTP + 0.05
+
+
+def test_gain_below_the_cap_is_exact() -> None:
+    clip = af.speech_like(level_dbfs=-30.0)
+    cut = render(clip, RATE, [Gain(-6.0)])
+    assert cut.gain_db == pytest.approx(-6.0) and not cut.capped
+    stacked = render(clip, RATE, [Gain(3.0), Gain(3.0)])
+    assert stacked.gain_db == pytest.approx(6.0) and not stacked.capped

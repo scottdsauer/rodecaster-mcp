@@ -5,6 +5,10 @@ high-pass, and low/high shelves, as RBJ-cookbook biquads. Compression, gate,
 de-esser and APHEX can't be undone from a processed clip, so they are never
 modelled. A stacked high-pass on a clip the console already high-passed is an
 approximation (steeper below the old corner); good enough to hear the change.
+
+The -1 dBTP limit always holds: a clip that would end up louder (a boost, a
+boosting shelf, or an input already over the limit) is trimmed and reports
+``capped``.
 """
 
 from __future__ import annotations
@@ -53,11 +57,12 @@ Step = Gain | HighPass | LowShelf | HighShelf
 class Rendered:
     samples: Samples
     gain_db: float
-    """The gain actually applied (after the peak cap)."""
+    """The gain actually applied; negative when a hot or boosted clip was trimmed."""
     capped: bool
 
 
 def true_peak_dbtp(samples: Samples) -> float:
+    """True peak in dBTP; upsamples 4x (designed for 48 kHz clips)."""
     x = np.asarray(samples, dtype=np.float64)
     up = signal.resample_poly(x, 4, 1)
     peak = max(float(np.max(np.abs(up), initial=0.0)), float(np.max(np.abs(x), initial=0.0)))
@@ -70,11 +75,10 @@ def render(samples: Samples, rate: int, steps: Sequence[Step]) -> Rendered:
     sos = [_biquad(s, rate) for s in steps if not isinstance(s, Gain)]
     if sos:
         y = signal.sosfilt(np.array(sos), y)
-    capped = False
-    if gain > 0:
-        room = PEAK_LIMIT_DBTP - true_peak_dbtp(y)
-        if gain > room:
-            gain, capped = max(room, 0.0), True
+    room = PEAK_LIMIT_DBTP - true_peak_dbtp(y)
+    capped = gain > room
+    if capped:
+        gain = room  # may be negative: a hot or boosted clip is trimmed
     if gain:
         y = y * 10 ** (gain / 20)
     return Rendered(y, float(gain), capped)
