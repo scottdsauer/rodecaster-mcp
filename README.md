@@ -58,7 +58,12 @@ claude mcp add rodecaster -- uvx rodecaster-mcp
 ```
 
 For Claude Desktop, use `"command": "uvx", "args": ["rodecaster-mcp"]` in the
-config below. Pin a version with `uvx rodecaster-mcp@0.2.1`.
+config below. Pin a version with `uvx rodecaster-mcp@0.3.0`.
+
+For the voice check (record a channel and grade how it sounds), add the `audio`
+extra: `claude mcp add rodecaster -- uvx --from 'rodecaster-mcp[audio]' rodecaster-mcp`
+(or `uv sync --extra audio` from source). Without it, the voice check tools are
+simply not registered; `get_status` reports which.
 
 **From source** (to run the latest `main`, or to develop):
 
@@ -136,6 +141,9 @@ and tools do not accept them as channel names.
 | `diff_snapshot` | read | Every setting that differs between a snapshot and the console now: old → new, real units where verified (HPF in Hz), plus added or removed nodes. Never changes anything |
 | `plan_restore` | read | What restoring a snapshot would do: settings it can write back (and which ask for approval), linked sends that follow a mute, and what to change by hand. With `recovery=true`, also settings outside the allowlist (snapshot values only; the owner types a confirmation code for each). Never changes anything |
 | `restore_snapshot` | write | Write a plan back through the normal safety checks, one setting at a time; automatic snapshot first (once per plan); refuses a plan the console has moved away from; stops at the first failure, or at a setting awaiting the owner's approval (call again with the same `plan_id`). Dry-run by default |
+| `record_voice_check` | records audio | Needs the `audio` extra. Only with `consent=true` (ask every time): record 3-30 s from one channel's USB track (Duo), grade level, noise, tone and effects with the settings most likely to blame, and return up to three options with previews rendered from the clip and re-graded. Writes nothing to the console; clips stay in memory on this machine |
+| `play_clip` | plays audio | Play the recording (`baseline`) or an option's preview on the Mac's default output; warns if that output is the console itself |
+| `end_voice_check` | local | Delete a voice check's clips from memory, optionally saving them as WAV files to a folder you name |
 | `release_device` | connection | Close the connection so the RØDECaster App / RØDE Central (or another Claude session) can use the console. Changes no console state |
 | `mute_channel` / `unmute_channel` | write | Mute or unmute a strip by name. Verification expects the source row's mix-cell side effects |
 | `set_processing` | write | Turn `hpf`, `noise_gate`, `compressor`, `deesser`, `aphex`, `eq` or `bypass_processing` on or off. HPF is tier 1; the rest need `RCD_WRITE_TIER=2` |
