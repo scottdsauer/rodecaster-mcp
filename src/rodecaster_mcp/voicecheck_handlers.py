@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from rodecaster_mcp.audiocheck.capture import AudioIO
     from rodecaster_mcp.audiocheck.session import SessionStore
 
-AUDIO_MODULES: Final = ("numpy", "pyloudnorm", "sounddevice")
+AUDIO_MODULES: Final = ("numpy", "scipy", "pyloudnorm", "sounddevice")
 INSTALL_HINT: Final = "pip install 'rodecaster-mcp[audio]'"
 OUTPUT_NAME: Final = "the Mac's default output"
 VALUE_PROPS: Final = ("hpfFrequency", "compressorGain")

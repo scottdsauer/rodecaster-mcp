@@ -260,7 +260,10 @@ extra explicitly because `render.py` imports it.
 Targets per option:
 
 - **Option 1, smallest fix:** each failing or warning check to the edge of
-  its pass band (−19 LUFS, low end −2 dB, highs −6 dB).
+  its pass band (−19 LUFS, low end −2 dB, highs −6 dB). *Final review:* it
+  aims 0.5 dB inside the edge (−18.5 / −13.5 LUFS, −2.5 dB, −6.5 dB), since
+  the preview is slightly optimistic (stacked high-pass; the compressor holds
+  back part of an input gain boost).
 - **Option 2, fuller fix:** to the middle (−16 LUFS, low end −4 dB, highs
   −9 dB). Offered only if it differs from option 1.
 - **Option 3, style:** "warmer" (high shelf −2 dB) if the highs are above

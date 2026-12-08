@@ -45,7 +45,7 @@ def test_server_does_not_load_audio_deps() -> None:
     # must start on a base install that doesn't have them.
     code = (
         "import sys, rodecaster_mcp.server; "
-        "assert not {'numpy', 'pyloudnorm', 'sounddevice'} & set(sys.modules), "
+        "assert not {'numpy', 'scipy', 'pyloudnorm', 'sounddevice'} & set(sys.modules), "
         "'audio deps imported'"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
@@ -56,7 +56,7 @@ def test_building_the_server_does_not_load_audio_deps() -> None:
     code = (
         "import sys; from rodecaster_mcp.server import Settings, build_server; "
         "build_server(Settings()); "
-        "assert not {'numpy', 'pyloudnorm', 'sounddevice'} & set(sys.modules), "
+        "assert not {'numpy', 'scipy', 'pyloudnorm', 'sounddevice'} & set(sys.modules), "
         "'audio deps imported'"
     )
     subprocess.run([sys.executable, "-c", code], check=True)

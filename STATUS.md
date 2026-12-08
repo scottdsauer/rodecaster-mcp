@@ -7,6 +7,7 @@ Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 - `record_voice_check` returns up to three options (smallest fix, fuller fix, style), each with a preview rendered from the processed clip (gain, high-pass, shelves; never louder than -1 dBTP) and re-graded with the same analyzer and grader, so `grades_after` is measured. `play_clip` plays `baseline` or an option id; `keep` saves every clip.
 - Console values only for mapped properties (Duo 1.7.7: `hpfFrequency` verified, `compressorGain` one-point fit; makeup gain only with the compressor on); everything else is a by-hand step (input gain, EQ gains). Noise, hum and room are by-hand advice only. Nothing is written; applying is phase 4.
 - New modules: `audiocheck/units.py`, `render.py`, `options.py`. `scipy` is now declared in the `audio` extra.
+- Final review: gain advice is sized from the gain the preview actually applied when the -1 dBTP cap holds a boost back (with a peak-control note and no duplicate fuller option); option 1 aims 0.5 dB inside each band; an HPF that is on with an unknown corner gets "raise it to at least about X Hz"; the style option merges into one High EQ instruction; the prompt relays `turn_on` and `map_status`; no boost when any samples clipped; the renderer's cap and the grader share one true-peak function.
 
 ## 2026-12-07: restore_snapshot reports its automatic snapshot after an approval (#110)
 

@@ -316,3 +316,17 @@ async def test_keep_saves_every_clip(tmp_path: Path) -> None:
         )
     names = sorted(Path(p).name.split("-channel1-")[1] for p in ended["saved"])
     assert names == sorted(["baseline.wav"] + [f"{o['id']}.wav" for o in out["options"]])
+
+
+async def test_prompt_relays_turn_on_and_map_status() -> None:
+    async with Client(server(Rig(), FakeAudio())) as c:
+        prompt = await c.get_prompt("check-my-audio", {})
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+    text = prompt.messages[0].content.text  # type: ignore[union-attr]
+    assert "turn_on" in text and "map_status" in text and "fit" in text
+    doc = tools["record_voice_check"].description or ""
+    assert "three options" in doc and "play_clip" in doc
+
+
+def test_audio_extra_check_includes_scipy() -> None:
+    assert "scipy" in voicecheck_handlers.AUDIO_MODULES
