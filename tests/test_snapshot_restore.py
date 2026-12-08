@@ -355,7 +355,7 @@ async def test_approve_then_resume_completes_the_restore(
         second = await call(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
     assert len(owner.prompts) == 1 and "hpfFrequency" in owner.prompts[0]
     assert second["failed"] is None and second["awaiting_approval"] is None
-    assert second["auto_snapshot"] is None  # one forced snapshot per plan
+    assert second["auto_snapshot"] == first["auto_snapshot"]  # one forced snapshot per plan
     mute, hpf = second["done"]
     assert mute["noop"] is True and mute["sent"] is False and mute["owner_approved"] is False
     assert hpf["sent"] is True and hpf["verified"] is True and hpf["owner_approved"] is True
@@ -413,7 +413,7 @@ async def test_hand_change_back_still_takes_the_forced_snapshot(
         assert [s["noop"] for s in out["done"]] == [True]
         again = await call(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
         listed = await call(c, "list_snapshots")
-    assert again["auto_snapshot"] is None
+    assert again["auto_snapshot"] == out["auto_snapshot"]
     labels = [s["label"] for s in listed["snapshots"]]
     assert labels.count("auto: before restore_snapshot") == 1
     assert rig.property_writes() == []
@@ -582,6 +582,10 @@ async def test_recovery_restore_asks_the_owner_with_a_code_and_verifies() -> Non
         assert rig.property_writes() == []
         # Nothing sent yet, so the owner is asked inside this call.
         out = await call(c, "restore_snapshot", {"plan_id": plan["plan_id"]})
+        listed = await call(c, "list_snapshots")
+    # #110: the handler re-runs after the approval; it still reports the snapshot.
+    [auto] = [x["id"] for x in listed["snapshots"] if x["label"].startswith("auto: before restore")]
+    assert out["auto_snapshot"] == auto
     [prompt] = owner.prompts
     assert "channelDepth" in prompt and "NOT on the allowlist" in prompt
     [step] = out["done"]

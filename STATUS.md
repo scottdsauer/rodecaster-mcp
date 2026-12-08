@@ -2,6 +2,11 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: restore_snapshot reports its automatic snapshot after an approval (#110)
+
+- **Cause:** when a restore's first write needs the owner's approval and nothing has been sent yet, the handler raises, the server asks for the code, and the call runs again. The first run had already taken the forced pre-restore snapshot and marked the plan, so the re-run skipped it and reported `auto_snapshot: null` (desk, recovery restore).
+- `PlanRegistry` now keeps the snapshot's id per plan, and every call for that plan reports it. Tests that pinned `null` on a re-run now expect the same id; the recovery restore test checks the id against the saved snapshot.
+
 ## 2026-12-07: voice check phase 2: record, grade and play back a channel (#95)
 
 - **Three new tools**, registered only when the `audio` extra is installed (`get_status.voice_check` says which). They stay in read-only mode, because recording changes no console state.

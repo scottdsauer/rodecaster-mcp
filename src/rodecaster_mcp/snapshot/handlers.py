@@ -149,34 +149,38 @@ PLAN_TTL_S = 900.0
 class PlanRegistry:
     """Plans issued by plan_restore, by id, for 15 minutes (in memory only).
 
-    Also remembers which plans already took their forced pre-restore snapshot,
-    so a re-run (after an approval) doesn't take another.
+    Also remembers each plan's forced pre-restore snapshot, so a re-run (after
+    an approval) doesn't take another and still reports its id (#110).
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._plans: dict[str, tuple[RestorePlan, float]] = {}
-        self._snapshotted: set[str] = set()
+        self._snapshotted: dict[str, str | None] = {}
 
     def issue(self, plan: RestorePlan) -> None:
         # Plan ids hash only snapshot id + write targets, so a fresh plan_restore can
         # re-issue an id already used: it must take its own forced snapshot again.
-        self._snapshotted.discard(plan.plan_id)
+        self._snapshotted.pop(plan.plan_id, None)
         self._plans[plan.plan_id] = (plan, self._clock())
 
     def get(self, plan_id: str) -> RestorePlan | None:
         entry = self._plans.get(plan_id)
         if entry is None or self._clock() - entry[1] > PLAN_TTL_S:
             self._plans.pop(plan_id, None)
-            self._snapshotted.discard(plan_id)
+            self._snapshotted.pop(plan_id, None)
             return None
         return entry[0]
 
     def snapshotted(self, plan_id: str) -> bool:
         return plan_id in self._snapshotted
 
-    def mark_snapshotted(self, plan_id: str) -> None:
-        self._snapshotted.add(plan_id)
+    def snapshot_id(self, plan_id: str) -> str | None:
+        """The id of the plan's forced pre-restore snapshot, if it took one."""
+        return self._snapshotted.get(plan_id)
+
+    def mark_snapshotted(self, plan_id: str, snapshot_id: str | None) -> None:
+        self._snapshotted[plan_id] = snapshot_id
 
 
 def _item(c: PropertyChange, **extra: object) -> RestoreItemOut:
@@ -321,14 +325,14 @@ def restore_snapshot(
             + "; ".join(stale[:5])
             + "). Call plan_restore again. Nothing was sent."
         )
-    auto_id = None
     if not mgr.dry_run and auto is not None and not plans.snapshotted(plan_id):
         try:
             snap = mgr.read(lambda tree: auto.before_write(tree, "restore_snapshot", force=True))
         except AutoSnapshotError as exc:
             raise ToolError(f"refused [auto_snapshot_failed]: {exc}. Nothing was sent.") from exc
-        plans.mark_snapshotted(plan_id)
-        auto_id = snap.id if snap is not None else None
+        plans.mark_snapshotted(plan_id, snap.id if snap is not None else None)
+    # A re-run after an approval reports the same snapshot (#110).
+    auto_id = plans.snapshot_id(plan_id)
 
     def stopped(i: int) -> list[str]:
         return [x.change.restore_summary for x in plan.writes[i + 1 :]]
