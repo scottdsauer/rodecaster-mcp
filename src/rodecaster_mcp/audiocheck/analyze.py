@@ -97,7 +97,7 @@ def analyze(samples: Samples, rate: int) -> Measurements:
         duration_s=len(x) / rate,
         rate=rate,
         integrated_lufs=_lufs(x, rate),
-        true_peak_dbtp=_true_peak(x),
+        true_peak_dbtp=true_peak_dbtp(x),
         clipped_fraction=float(np.mean(np.abs(x) >= CLIP_LEVEL)),
         speech_level_dbfs=speech,
         noise_floor_dbfs=floor,
@@ -145,9 +145,15 @@ def _lufs(x: Samples, rate: int) -> float | None:
     return value if np.isfinite(value) else None
 
 
-def _true_peak(x: Samples) -> float:
+def true_peak_dbtp(samples: Samples) -> float:
+    """True peak in dBTP: the peak of the 4x-oversampled signal (FFT
+    interpolation). The one implementation: the preview renderer's -1 dBTP cap
+    uses it too, so a capped preview grades at exactly the limit."""
+    x = np.asarray(samples, dtype=np.float64)
     up = np.fft.irfft(np.fft.rfft(x), 4 * len(x)) * 4.0
-    return _amp_db(max(float(np.max(np.abs(up))), float(np.max(np.abs(x)))))
+    return _amp_db(
+        max(float(np.max(np.abs(up), initial=0.0)), float(np.max(np.abs(x), initial=0.0)))
+    )
 
 
 def _band_power(x: Samples, rate: int, lo: float, hi: float) -> float:

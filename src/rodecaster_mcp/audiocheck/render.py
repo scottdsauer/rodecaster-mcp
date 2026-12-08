@@ -8,7 +8,8 @@ approximation (steeper below the old corner); good enough to hear the change.
 
 The -1 dBTP limit always holds: a clip that would end up louder (a boost, a
 boosting shelf, or an input already over the limit) is trimmed and reports
-``capped``.
+``capped``. The limit is measured with :func:`analyze.true_peak_dbtp`, the
+grader's own true peak, so a capped preview grades at exactly -1 dBTP.
 """
 
 from __future__ import annotations
@@ -21,6 +22,20 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 from scipy import signal
+
+from rodecaster_mcp.audiocheck.analyze import true_peak_dbtp
+
+__all__ = [
+    "PEAK_LIMIT_DBTP",
+    "Gain",
+    "HighPass",
+    "HighShelf",
+    "LowShelf",
+    "Rendered",
+    "Step",
+    "render",
+    "true_peak_dbtp",
+]
 
 Samples = NDArray[np.float64]
 
@@ -59,14 +74,6 @@ class Rendered:
     gain_db: float
     """The gain actually applied; negative when a hot or boosted clip was trimmed."""
     capped: bool
-
-
-def true_peak_dbtp(samples: Samples) -> float:
-    """True peak in dBTP; upsamples 4x (designed for 48 kHz clips)."""
-    x = np.asarray(samples, dtype=np.float64)
-    up = signal.resample_poly(x, 4, 1)
-    peak = max(float(np.max(np.abs(up), initial=0.0)), float(np.max(np.abs(x), initial=0.0)))
-    return 20.0 * math.log10(max(peak, 1e-12))
 
 
 def render(samples: Samples, rate: int, steps: Sequence[Step]) -> Rendered:

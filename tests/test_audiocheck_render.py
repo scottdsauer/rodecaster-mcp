@@ -102,3 +102,12 @@ def test_gain_below_the_cap_is_exact() -> None:
     assert cut.gain_db == pytest.approx(-6.0) and not cut.capped
     stacked = render(clip, RATE, [Gain(3.0), Gain(3.0)])
     assert stacked.gain_db == pytest.approx(6.0) and not stacked.capped
+
+
+def test_the_cap_and_the_grader_measure_the_same_true_peak() -> None:
+    """One true-peak implementation: a capped preview reads exactly -1 dBTP to analyze."""
+    clip = af.speech_like(level_dbfs=-15.0)
+    out = render(clip, RATE, [HighShelf(5000.0, 2.0), Gain(20.0)])
+    assert out.capped
+    assert analyze(out.samples, RATE).true_peak_dbtp == pytest.approx(PEAK_LIMIT_DBTP, abs=1e-6)
+    assert true_peak_dbtp(out.samples) == analyze(out.samples, RATE).true_peak_dbtp
