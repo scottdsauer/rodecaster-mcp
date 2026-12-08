@@ -240,6 +240,11 @@ sections above, this section wins.
 | `render.py` | Processed clip + a list of `Step`s (`gain(db)`, `highpass(hz)` at 12 dB/oct, `low_shelf(hz, db)`, `high_shelf(hz, db)`) → preview clip, with `scipy.signal` biquads (RBJ cookbook, second-order sections). Never louder than −1 dBTP: if the gain would pass it, the gain is reduced to fit and the step reports `capped`. Deterministic. |
 | `options.py` | Measurements + grades + current settings → `OptionSet`: up to three `Option`s, by-hand-only advice, and whether the clip allowed options at all. |
 
+The current values come from the live tree: `ChannelSettings` gains
+`values`, the stored floats of the mapped properties (`hpfFrequency`,
+`compressorGain`), read by the same `_channel` path as the processing
+flags. A missing value means unmapped (by hand).
+
 `scipy` is already installed through `pyloudnorm`; it is added to the `audio`
 extra explicitly because `render.py` imports it.
 
@@ -247,7 +252,7 @@ extra explicitly because `render.py` imports it.
 
 | Finding (warn or fail) | Preview step | On the console |
 |---|---|---|
-| loudness too low or too high | `gain` to the target | makeup gain (`compressorGain`, up to its 9 dB maximum; needs the compressor on), the rest as "by hand: input gain about ±N dB" |
+| loudness too low or too high | `gain` to the target | makeup gain (`compressorGain`, between 0 and 9 dB) only if the compressor is already on; the rest (or all of it, with the compressor off) as "by hand: input gain about ±N dB". Switching the compressor on is never suggested here: it can't be previewed. |
 | low end too heavy | `highpass` raised in 10 Hz steps up to 120 Hz, then `low_shelf` at 200 Hz for what's left | `hpfFrequency` new value (and "turn the HPF on" if it's off); the shelf as "by hand: Low EQ about −N dB" |
 | highs too harsh | `high_shelf` at 5 kHz | "by hand: High EQ about −N dB" |
 | noise, hum, reverb, echo | none | by-hand advice only (the grader's existing messages) |
