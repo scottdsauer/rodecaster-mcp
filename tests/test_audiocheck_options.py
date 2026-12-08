@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 
 import numpy as np
 import pytest
 
 from rodecaster_mcp.audiocheck.analyze import analyze
-from rodecaster_mcp.audiocheck.grade import ChannelSettings, grade
+from rodecaster_mcp.audiocheck.grade import CLIP_FAIL_FRACTION, ChannelSettings, grade
 from rodecaster_mcp.audiocheck.options import Option, OptionSet, build_options
-from rodecaster_mcp.audiocheck.render import Gain, HighPass, LowShelf
+from rodecaster_mcp.audiocheck.render import Gain, HighPass, HighShelf, LowShelf
 from rodecaster_mcp.audiocheck.units import unit_map
 from rodecaster_mcp.model.capabilities import DeviceModel
 from rodecaster_mcp.safety.allowlist import find_entry
@@ -137,7 +138,7 @@ def test_a_highs_excess_just_over_the_edge_still_gets_a_real_cut() -> None:
     m = dataclasses.replace(analyze(clip, RATE), high_ratio_db=-5.9)
     one = build_options(clip, RATE, m, grade(m, s), s, DUO, "1.7.7").options[0]
     assert one.kind == "smallest"
-    assert "High EQ: about -0.5 dB" in one.by_hand
+    assert "High EQ: about -1.0 dB" in one.by_hand  # aims 0.5 dB inside the edge
 
 
 def test_clip_threshold_matches_the_grader() -> None:
@@ -218,3 +219,125 @@ def test_eq_that_pushes_a_near_edge_take_below_the_band_gets_a_gain_step() -> No
     assert any(isinstance(st, HighPass) for st in one.steps)
     assert any(isinstance(st, Gain) and st.db > 0 for st in one.steps)
     assert one.capped or one.grades_after["level"] == "pass"
+
+
+# --- final review fixes ------------------------------------------------------------------
+
+
+def _peaky_quiet() -> np.ndarray:
+    """About -31.7 LUFS with sparse transients at -8 dBFS: a full boost would clip."""
+    q = af.speech_like(level_dbfs=-30.0).copy()
+    q[np.arange(1000, len(q), RATE // 2)] = 10 ** (-8 / 20)
+    return q
+
+
+def _total_advised_gain(o: Option) -> float:
+    makeup = [c for c in o.console_changes if c.property == "compressorGain"]
+    return sum(c.to_screen - (c.from_screen or 0.0) for c in makeup) + _by_hand_gain(o)
+
+
+def test_capped_preview_sizes_the_advice_from_the_gain_it_previewed() -> None:
+    clip = _peaky_quiet()
+    m = analyze(clip, RATE)
+    assert m.integrated_lufs is not None and m.integrated_lufs < -30.0
+    out = _opts(clip)
+    one = out.options[0]
+    assert one.kind == "smallest" and one.capped
+    [gain] = [st for st in one.steps if isinstance(st, Gain)]
+    after = analyze(one.samples, RATE)
+    before = m.integrated_lufs
+    assert after.integrated_lufs is not None
+    # The advice adds up to the gain the preview applied, not the uncapped request.
+    assert _total_advised_gain(one) == pytest.approx(gain.db, abs=0.05)
+    assert after.integrated_lufs - before == pytest.approx(gain.db, abs=0.2)
+    assert gain.db < 8.0
+    assert any("peak control" in h for h in one.by_hand)
+    assert "peaks" in one.summary and "short" in one.summary
+    # Option 2 would be the same capped preview: not offered twice.
+    assert [o.kind for o in out.options] == ["smallest", "style"]
+
+
+def test_option_one_aims_a_margin_inside_each_band() -> None:
+    desk = _opts(_desk_take()).options[0]
+    after = analyze(desk.samples, RATE)
+    assert after.low_ratio_db is not None and after.low_ratio_db <= -2.5
+    assert after.integrated_lufs is not None and after.integrated_lufs >= -18.5
+    # The highs aim at -6.5 dB. (A 5 kHz shelf moves the 5-20 kHz ratio by less
+    # than its gain, so the measured result can fall short; grades_after shows it.)
+    harsh_clip = af.speech_like(level_dbfs=-15.0, high_boost_db=10)
+    high = analyze(harsh_clip, RATE).high_ratio_db
+    assert high is not None and high > -6.0
+    harsh = _opts(harsh_clip).options[0]
+    [shelf] = [st for st in harsh.steps if isinstance(st, HighShelf)]
+    assert shelf.db == math.floor((-6.5 - high) * 2) / 2
+    loud = _opts(0.9 * np.tanh(af.speech_like(level_dbfs=-8.0) / 0.9)).options[0]
+    l_after = analyze(loud.samples, RATE)
+    assert l_after.integrated_lufs is not None and l_after.integrated_lufs <= -13.5
+
+
+def test_input_gain_boost_through_the_compressor_carries_a_caveat() -> None:
+    on = _opts(_desk_take()).options[0]
+    assert _by_hand_gain(on) > 0
+    assert any("compressor will hold back" in h for h in on.by_hand)
+    off = _opts(_desk_take(), compressor=False).options[0]
+    assert _by_hand_gain(off) > 0
+    assert not any("compressor will hold back" in h for h in off.by_hand)
+
+
+def test_hpf_on_with_an_unknown_corner_says_raise_it() -> None:
+    clip = af.speech_like(level_dbfs=-15.0, low_boost_db=8.0)
+    for kw in ({"firmware": "1.7.4"}, {"values": {"compressorGain": GAIN_2_1}}):
+        one = _opts(clip, **kw).options[0]  # type: ignore[arg-type]
+        assert "hpfFrequency" not in {c.property for c in one.console_changes}
+        assert any(
+            h.startswith("High-pass filter: raise it to at least about ")
+            and h.endswith(" Hz if it's set lower")
+            for h in one.by_hand
+        ), one.by_hand
+        assert any(isinstance(st, HighPass) for st in one.steps)
+    s = ChannelSettings(processing={"hpf": False, "compressor": True}, values={})
+    m = analyze(clip, RATE)
+    off = build_options(clip, RATE, m, grade(m, s), s, DUO, "1.7.4").options[0]
+    assert any(h.startswith("High-pass filter: on, at about ") for h in off.by_hand)
+
+
+def test_style_merges_into_one_high_eq_instruction() -> None:
+    out = _opts(af.speech_like(level_dbfs=-15.0, high_boost_db=10))
+    fuller, style = out.options[-2], out.options[-1]
+    assert style.kind == "style"
+    [base_shelf] = [st for st in fuller.steps if isinstance(st, HighShelf)]
+    [shelf] = [st for st in style.steps if isinstance(st, HighShelf)]
+    assert shelf.db == pytest.approx(base_shelf.db - 2.0)
+    [eq] = [h for h in style.by_hand if h.startswith("High EQ")]
+    assert eq == f"High EQ: about {shelf.db:+.1f} dB (includes -2.0 dB warmer)"
+    assert style.summary.count("highs") == 1
+
+
+def test_trimmed_style_preview_says_trimmed_not_gain_held() -> None:
+    clip = af.good() * 10 ** (1.8 / 20)
+    m = analyze(clip, RATE)
+    assert -1.0 < m.true_peak_dbtp < 0.0 and m.clipped_fraction == 0.0
+    out = _opts(clip)
+    [style] = [o for o in out.options if o.kind == "style"]
+    assert style.capped
+    assert "trimmed to keep peaks under -1 dBTP" in style.summary
+    assert "gain held" not in style.summary
+
+
+def test_some_clipped_samples_block_any_boost() -> None:
+    clip = _desk_take()
+    s = ChannelSettings(
+        processing={"hpf": True, "compressor": True},
+        values={"hpfFrequency": HPF70, "compressorGain": GAIN_2_1},
+    )
+    m = dataclasses.replace(analyze(clip, RATE), clipped_fraction=CLIP_FAIL_FRACTION / 2)
+    out = build_options(clip, RATE, m, grade(m, s), s, DUO, "1.7.7")
+    assert out.options
+    for o in out.options:
+        assert not any(isinstance(st, Gain) and st.db > 0 for st in o.steps)
+        assert not any(c.property == "compressorGain" for c in o.console_changes)
+        assert _by_hand_gain(o) <= 0
+    assert any(
+        "Some peaks hit the top; lower the input gain a little before adding level" in h
+        for h in out.options[0].by_hand
+    )

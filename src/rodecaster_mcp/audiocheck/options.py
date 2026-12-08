@@ -5,14 +5,16 @@ heavy low end -> raise the high-pass (10 Hz steps, up to 120 Hz) then a low
 shelf, harsh highs -> a high shelf. Noise, hum, reverb and echo can't be
 previewed from a processed clip, so they are by-hand advice only. Each preview
 is re-graded with the same analyzer and grader, so an option reports measured
-grades. Nothing here writes to the console; changes to mapped properties carry
-console values, everything else is a by-hand instruction.
+grades. The gain advice is sized after the render, from the gain the preview
+actually applied: when the -1 dBTP cap holds a boost back, the option says so and
+advises only what it previewed. Nothing here writes to the console; changes to
+mapped properties carry console values, everything else is a by-hand instruction.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 
 import numpy as np
@@ -44,15 +46,41 @@ Samples = NDArray[np.float64]
 Kind = Literal["smallest", "fuller", "style"]
 
 
+OPTION1_MARGIN_DB: Final = 0.5
+"""How far inside each pass band option 1 aims. The preview is slightly
+optimistic (a stacked high-pass cuts a little more than moving the console's one
+filter; a compressor holds back part of an input gain boost), so aiming exactly
+at the edge could land just outside it on the console."""
+
+
 @dataclass(frozen=True)
 class Targets:
     lufs: float
+    """Aim for a level change; the smallest fix aims inside the nearer edge."""
     low_db: float
+    """Aim for the low end."""
     high_db: float
+    """Aim for the highs."""
+    low_above: float
+    """Act on the low end when it is above this."""
+    high_above: float
+    """Act on the highs when they are above this."""
 
 
-SMALLEST: Final = Targets(LUFS_PASS[0], LOW_PASS_MAX, HIGH_PASS_MAX)  # -19, -2, -6
-FULLER: Final = Targets(TARGET_LUFS, LOW_PASS_MAX - 2.0, HIGH_PASS_MAX - 3.0)  # -16, -4, -9
+SMALLEST: Final = Targets(  # act at the band edge (-2, -6), aim 0.5 dB inside
+    LUFS_PASS[0] + OPTION1_MARGIN_DB,
+    LOW_PASS_MAX - OPTION1_MARGIN_DB,
+    HIGH_PASS_MAX - OPTION1_MARGIN_DB,
+    LOW_PASS_MAX,
+    HIGH_PASS_MAX,
+)
+FULLER: Final = Targets(  # -16, -4, -9
+    TARGET_LUFS,
+    LOW_PASS_MAX - 2.0,
+    HIGH_PASS_MAX - 3.0,
+    LOW_PASS_MAX - 2.0,
+    HIGH_PASS_MAX - 3.0,
+)
 
 HPF_STEP_HZ: Final = 10.0
 HPF_MAX_HZ: Final = 120.0
@@ -98,12 +126,49 @@ class OptionSet:
     no_options_reason: str | None = None
 
 
+PEAK_CONTROL_NOTE: Final = (
+    "More level needs peak control first: the loudest peaks would clip. Move back "
+    "slightly from loud moments or let the compressor work harder"
+)
+CLIPPED_PEAKS_NOTE: Final = (
+    "Some peaks hit the top; lower the input gain a little before adding level"
+)
+COMPRESSOR_CAVEAT: Final = (
+    "The compressor will hold back part of an input gain boost, so the result may "
+    "come up a little short; record again to confirm"
+)
+
+
 @dataclass(frozen=True)
-class _Fix:
-    steps: tuple[Step, ...]
-    console: tuple[ConsoleChange, ...]
-    by_hand: tuple[str, ...]
-    words: tuple[str, ...]
+class _Plan:
+    """What an option asks for, before its preview is rendered. The gain advice is
+    only sized after the render, from the gain the preview actually applied."""
+
+    hpf_hz: float | None = None
+    low_shelf_db: float | None = None
+    high_shelf_db: float | None = None
+    """The fix's high shelf, without the style part."""
+    style: tuple[str, float] | None = None
+    """``(name, dB)`` of the style shelf, merged into the one high shelf."""
+    gain_db: float = 0.0
+    """The level change asked for."""
+    boost_withheld: bool = False
+    """A boost was wanted, but the clip has clipped samples."""
+
+    @property
+    def wants_change(self) -> bool:
+        return bool(self.tone_steps() or self.gain_db or self.boost_withheld)
+
+    def tone_steps(self) -> tuple[Step, ...]:
+        steps: list[Step] = []
+        if self.hpf_hz is not None:
+            steps.append(HighPass(self.hpf_hz))
+        if self.low_shelf_db is not None:
+            steps.append(LowShelf(LOW_SHELF_HZ, self.low_shelf_db))
+        high = (self.high_shelf_db or 0.0) + (self.style[1] if self.style else 0.0)
+        if self.high_shelf_db is not None or self.style is not None:
+            steps.append(HighShelf(HIGH_SHELF_HZ, high))
+        return tuple(steps)
 
 
 def build_options(
@@ -132,44 +197,120 @@ def build_options(
 
     options: list[Option] = []
 
-    def add(kind: Kind, fix: _Fix) -> None:
-        options.append(_option(clip, rate, settings, f"option-{len(options) + 1}", kind, fix))
+    def make(kind: Kind, plan: _Plan) -> Option:
+        return _option(
+            clip, rate, settings, model, firmware, f"option-{len(options) + 1}", kind, plan
+        )
 
-    smallest = _fix(clip, rate, m, settings, model, firmware, SMALLEST)
-    base_fix = None
-    if smallest.steps:
-        add("smallest", smallest)
-        base_fix = smallest
-        fuller = _fix(clip, rate, m, settings, model, firmware, FULLER)
-        if fuller.steps != smallest.steps:
-            add("fuller", fuller)
-            base_fix = fuller
-    add("style", _style(m, base_fix))
+    smallest = _plan(clip, rate, m, settings, model, firmware, SMALLEST)
+    base: _Plan | None = None
+    if smallest.wants_change:
+        one = make("smallest", smallest)
+        options.append(one)
+        base = smallest
+        fuller = _plan(clip, rate, m, settings, model, firmware, FULLER)
+        if fuller != smallest:
+            two = make("fuller", fuller)
+            # After capping, a fuller fix can preview exactly what option 1 does.
+            if (two.steps, two.by_hand) != (one.steps, one.by_hand):
+                options.append(two)
+                base = fuller
+    options.append(make("style", _style(m, base)))
     return OptionSet(tuple(options), by_hand_only)
 
 
 def _option(
-    clip: Samples, rate: int, settings: ChannelSettings, option_id: str, kind: Kind, fix: _Fix
+    clip: Samples,
+    rate: int,
+    s: ChannelSettings,
+    model: DeviceModel,
+    firmware: str | None,
+    option_id: str,
+    kind: Kind,
+    plan: _Plan,
 ) -> Option:
-    out = render(clip, rate, fix.steps)
-    after = grade(analyze(out.samples, rate), settings)
-    summary = "; ".join(fix.words) if fix.words else "no change"
-    if out.capped:
-        summary += f" (gain held to {out.gain_db:+.1f} dB so peaks stay under -1 dBTP)"
+    tone = plan.tone_steps()
+    asked = plan.gain_db
+    out = render(clip, rate, (*tone, Gain(asked)) if asked else tone)
+    capped = out.capped
+    applied = asked
+    short = asked > 0 and capped
+    if short:
+        # The cap applies to the total gain after the filters. Size the advice from
+        # what the preview applied (rounded down, so it stays under the limit) and
+        # render that exactly, so the steps, the audio and the advice agree.
+        applied = max(math.floor(out.gain_db * 10) / 10, 0.0)
+        out = render(clip, rate, (*tone, Gain(applied)) if applied else tone)
+    steps = (*tone, Gain(applied)) if applied else tone
+
+    console: list[ConsoleChange] = []
+    by_hand: list[str] = []
+    words: list[str] = []
+    if plan.hpf_hz is not None:
+        hz = plan.hpf_hz
+        words.append(f"high-pass at {hz:.0f} Hz")
+        change, line = _hpf_advice(s, model, firmware, hz)
+        if change is not None:
+            console.append(change)
+        if line is not None:
+            by_hand.append(line)
+    if plan.low_shelf_db is not None:
+        words.append(f"low end {plan.low_shelf_db:+.1f} dB")
+        by_hand.append(f"Low EQ: about {plan.low_shelf_db:+.1f} dB")
+    shelf = next((st for st in tone if isinstance(st, HighShelf)), None)
+    if shelf is not None:
+        # One High EQ instruction: the fix and the style add up on the one knob.
+        if plan.style is None:
+            words.append(f"highs {shelf.db:+.1f} dB")
+            by_hand.append(f"High EQ: about {shelf.db:+.1f} dB")
+        elif plan.high_shelf_db is None:
+            words.append(f"{plan.style[0]} (highs {shelf.db:+.1f} dB)")
+            by_hand.append(f"High EQ: about {shelf.db:+.1f} dB ({plan.style[0]})")
+        else:
+            note = f"(includes {plan.style[1]:+.1f} dB {plan.style[0]})"
+            words.append(f"highs {shelf.db:+.1f} dB {note}")
+            by_hand.append(f"High EQ: about {shelf.db:+.1f} dB {note}")
+
+    if applied:
+        words.append(f"level {applied:+.1f} dB")
+        change, rest = _makeup(s, model, firmware, applied)
+        if change is not None:
+            console.append(change)
+        if rest:
+            by_hand.append(f"Input gain: about {rest:+.1f} dB")
+            if rest > 0 and s.processing.get("compressor") is True:
+                by_hand.append(COMPRESSOR_CAVEAT)
+    elif short:
+        words.append("level unchanged")
+    if short:
+        by_hand.append(PEAK_CONTROL_NOTE)
+    if plan.boost_withheld:
+        words.append("no level boost: some peaks hit the top")
+        by_hand.append(CLIPPED_PEAKS_NOTE)
+
+    summary = "; ".join(words) if words else "no change"
+    if short:
+        summary += (
+            f" (gain held short of the {asked:+.1f} dB asked for: the level stops short "
+            "because the loudest peaks would pass -1 dBTP)"
+        )
+    elif capped:
+        summary += " (trimmed to keep peaks under -1 dBTP)"
+    after = grade(analyze(out.samples, rate), s)
     return Option(
         id=option_id,
         kind=kind,
         summary=summary,
-        steps=fix.steps,
-        console_changes=fix.console,
-        by_hand=fix.by_hand,
+        steps=steps,
+        console_changes=tuple(console),
+        by_hand=tuple(by_hand),
         grades_after={cat.category: cat.grade for cat in after},
-        capped=out.capped,
+        capped=capped,
         samples=out.samples,
     )
 
 
-def _fix(
+def _plan(
     clip: Samples,
     rate: int,
     m: Measurements,
@@ -177,67 +318,48 @@ def _fix(
     model: DeviceModel,
     firmware: str | None,
     t: Targets,
-) -> _Fix:
-    steps: list[Step] = []
-    console: list[ConsoleChange] = []
-    by_hand: list[str] = []
-    words: list[str] = []
+) -> _Plan:
+    hpf: float | None = None
+    low_shelf: float | None = None
+    high_shelf: float | None = None
 
     # Tone first: the gain is measured after the EQ changes the loudness.
     low = m.low_ratio_db
-    if low is not None and low > t.low_db:
-        hp, low_after = _highpass_for(clip, rate, s, model, firmware, t.low_db)
-        if hp is not None:
-            steps.append(HighPass(hp))
-            words.append(f"high-pass at {hp:.0f} Hz")
-            change = _hpf_change(s, model, firmware, hp)
-            if change is not None:
-                console.append(change)
-            else:
-                by_hand.append(f"High-pass filter: on, at about {hp:.0f} Hz")
+    if low is not None and low > t.low_above:
+        hpf, low_after = _highpass_for(clip, rate, s, model, firmware, t.low_db)
+        if hpf is not None:
             low = low_after
         if low is not None and low > t.low_db:
-            cut = _shelf_cut(t.low_db - low)
-            steps.append(LowShelf(LOW_SHELF_HZ, cut))
-            words.append(f"low end {cut:+.1f} dB")
-            by_hand.append(f"Low EQ: about {cut:+.1f} dB")
+            low_shelf = _shelf_cut(t.low_db - low)
 
     high = m.high_ratio_db
-    if high is not None and high > t.high_db:
-        cut = _shelf_cut(t.high_db - high)
-        steps.append(HighShelf(HIGH_SHELF_HZ, cut))
-        words.append(f"highs {cut:+.1f} dB")
-        by_hand.append(f"High EQ: about {cut:+.1f} dB")
+    if high is not None and high > t.high_above:
+        high_shelf = _shelf_cut(t.high_db - high)
 
+    tone = _Plan(hpf, low_shelf, high_shelf).tone_steps()
     # Decide and size the gain on the loudness after the tone steps: cutting
     # lows lowers it, and can push a near-edge take out of the band.
     lufs = m.integrated_lufs
-    if lufs is not None and steps:
-        lufs = analyze(render(clip, rate, steps).samples, rate).integrated_lufs
-    if lufs is not None:
-        need = _gain_need(lufs, t)
-        if need:
-            steps.append(Gain(need))
-            words.append(f"level {need:+.1f} dB")
-            change, rest = _makeup(s, model, firmware, need)
-            if change is not None:
-                console.append(change)
-            if rest:
-                by_hand.append(f"Input gain: about {rest:+.1f} dB")
-
-    return _Fix(tuple(steps), tuple(console), tuple(by_hand), tuple(words))
+    if lufs is not None and tone:
+        lufs = analyze(render(clip, rate, tone).samples, rate).integrated_lufs
+    need = _gain_need(lufs, t) if lufs is not None else 0.0
+    withheld = need > 0 and m.clipped_fraction > 0
+    if withheld:  # never boost a clip with clipped samples, even below the fail line
+        need = 0.0
+    return _Plan(hpf, low_shelf, high_shelf, None, need, withheld)
 
 
 def _gain_need(lufs: float, t: Targets) -> float:
-    """The level change in 0.5 dB steps. Outside the band, the smallest fix goes
-    to the nearer edge, rounded toward the band so it lands inside; the fuller
-    fix goes to the middle (nearest step) when it is more than 1 dB off."""
+    """The level change in 0.5 dB steps. Outside the band, the smallest fix aims
+    :data:`OPTION1_MARGIN_DB` inside the nearer edge (-18.5 or -13.5 LUFS),
+    rounded toward the band; the fuller fix goes to the middle (nearest step)
+    when it is more than 1 dB off."""
     if t is FULLER:
         return round((t.lufs - lufs) * 2) / 2 if abs(lufs - t.lufs) > 1.0 else 0.0
     if lufs < LUFS_PASS[0]:
-        return math.ceil((LUFS_PASS[0] - lufs) * 2) / 2
+        return math.ceil((LUFS_PASS[0] + OPTION1_MARGIN_DB - lufs) * 2) / 2
     if lufs > LUFS_PASS[1]:
-        return math.floor((LUFS_PASS[1] - lufs) * 2) / 2
+        return math.floor((LUFS_PASS[1] - OPTION1_MARGIN_DB - lufs) * 2) / 2
     return 0.0
 
 
@@ -285,22 +407,30 @@ def _screen(
     return None if um is None or stored is None else um.to_screen(stored)
 
 
-def _hpf_change(
+def _hpf_advice(
     s: ChannelSettings, model: DeviceModel, firmware: str | None, hz: float
-) -> ConsoleChange | None:
+) -> tuple[ConsoleChange | None, str | None]:
+    """A console value for the HPF corner when it is mapped and the current one is
+    known (or the HPF is off); otherwise a by-hand line. With the HPF on and its
+    corner unknown, the line only raises it: the search started at 80 Hz, which
+    could be below a corner already set higher."""
+    on = s.processing.get("hpf") is True
+    current = _screen(s, model, firmware, "hpfFrequency")
+    if on and current is None:
+        return None, f"High-pass filter: raise it to at least about {hz:.0f} Hz if it's set lower"
     um = unit_map(model, firmware, "hpfFrequency")
     if um is None:
-        return None
-    on = s.processing.get("hpf") is True
-    return ConsoleChange(
+        return None, f"High-pass filter: on, at about {hz:.0f} Hz"
+    change = ConsoleChange(
         "hpfFrequency",
         um.unit,
-        _screen(s, model, firmware, "hpfFrequency"),
+        current,
         hz,
         round(um.to_stored(hz), 6),
         um.status,
         None if on else "hpfOn",
     )
+    return change, None
 
 
 def _makeup(
@@ -328,14 +458,8 @@ def _makeup(
     return change, round(need - moved, 1)
 
 
-def _style(m: Measurements, base: _Fix | None) -> _Fix:
+def _style(m: Measurements, base: _Plan | None) -> _Plan:
     warmer = m.high_ratio_db is not None and m.high_ratio_db > WARMER_ABOVE_DB
     db = -STYLE_SHELF_DB if warmer else STYLE_SHELF_DB
     name = "warmer" if warmer else "brighter"
-    steps = (*(base.steps if base else ()), HighShelf(HIGH_SHELF_HZ, db))
-    return _Fix(
-        steps,
-        base.console if base else (),
-        (*(base.by_hand if base else ()), f"High EQ: about {db:+.1f} dB ({name})"),
-        (*(base.words if base else ()), f"{name} (highs {db:+.1f} dB)"),
-    )
+    return replace(base or _Plan(), style=(name, db))
