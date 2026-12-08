@@ -87,11 +87,7 @@ def analyze(samples: Samples, rate: int) -> Measurements:
     hum_db, hum_hz = _hum(blocks[rms <= np.percentile(rms, 30)].ravel(), rate)
     has_signal = speech > SILENCE_DBFS
 
-    low: float | None = None
-    high: float | None = None
-    if has_signal:
-        loud = blocks[rms >= np.percentile(rms, 90) / 10 ** (_SPEECH_BELOW_P90_DB / 20)]
-        low, high = _tone(loud.ravel(), rate)
+    low, high = _speech_tone(blocks, rms, rate) if has_signal else (None, None)
 
     decay: float | None = None
     if has_signal and speech - floor >= _DECAY_DROP_DB:
@@ -112,6 +108,22 @@ def analyze(samples: Samples, rate: int) -> Measurements:
         echo_score=_echo(x, rate) if has_signal else 0.0,
         decay_ms=decay,
     )
+
+
+def speech_tone(samples: Samples, rate: int) -> tuple[float | None, float | None]:
+    """``(low_ratio_db, high_ratio_db)`` exactly as :func:`analyze` measures them,
+    without the rest; ``(None, None)`` when there is no signal."""
+    x = np.asarray(samples, dtype=np.float64)
+    blocks = _blocks(x, rate, _FRAME_MS)
+    rms = np.sqrt(np.mean(blocks**2, axis=1))
+    if _amp_db(float(np.percentile(rms, 90))) <= SILENCE_DBFS:
+        return None, None
+    return _speech_tone(blocks, rms, rate)
+
+
+def _speech_tone(blocks: Samples, rms: Samples, rate: int) -> tuple[float, float]:
+    loud = blocks[rms >= np.percentile(rms, 90) / 10 ** (_SPEECH_BELOW_P90_DB / 20)]
+    return _tone(loud.ravel(), rate)
 
 
 def _amp_db(v: float) -> float:
