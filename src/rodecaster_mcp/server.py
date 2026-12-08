@@ -635,8 +635,13 @@ def _register_voice_check_tools(mcp: MCPServer, mgr: DeviceManager, state: Voice
         Records the channel's own multitrack USB track (Duo; the Pro II isn't mapped
         yet), measures it and grades level, noise, tone and effects as pass/warn/fail,
         each with value, target and the settings most likely to blame. Refused unless
-        consent=true. Show the report and pass on the notes. The clip stays in memory
-        until end_voice_check (or 30 minutes idle); it is never sent anywhere.
+        consent=true. Show the report and pass on the notes.
+
+        Also returns up to three options (settings to try), each with a preview
+        rendered from the recording and the grades measured on it; play_clip plays
+        the baseline or an option id. Nothing is written to the console. The clips
+        stay in memory until end_voice_check (or 30 minutes idle); they are never
+        sent anywhere.
         """
         return voicecheck_handlers.record_voice_check(mgr, state, channel, seconds, consent)
 
@@ -644,10 +649,13 @@ def _register_voice_check_tools(mcp: MCPServer, mgr: DeviceManager, state: Voice
     def play_clip(
         session_id: Annotated[str, Field(description="From record_voice_check")],
         clip: Annotated[
-            Literal["baseline"], Field(description="baseline: the recording itself")
+            str,
+            Field(description="baseline (the recording) or an option id from record_voice_check"),
         ] = "baseline",
     ) -> PlayClipOut:
-        """Play a voice check clip on the Mac's default output, on both channels.
+        """Play a voice check clip (baseline or an option's preview) on the Mac's default output.
+
+        It plays on both channels.
 
         Tell the user what is about to play first. Blocks until it has played.
         If into_console is true, the default output is the console itself, so the
@@ -883,11 +891,22 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
             "4. Listen. Offer play_clip (it plays on the Mac's default output, which "
             "may be the console itself, e.g. its Chat return), and say so before it "
             "plays. If the result says into_console, pass that warning on.\n"
-            "5. Suggest, don't change. Setting options and previews are not built yet: "
-            "describe what the user could change on the console, and offer another "
+            "5. Options. record_voice_check returns up to three options. Give one line "
+            "each: its summary and the grades measured on its preview (grades_after). "
+            "If an option is capped, say its level stops short because louder peaks "
+            "would pass -1 dBTP, and pass on its peak-control step. Offer to play each "
+            "one and the baseline with "
+            'play_clip, and say which is playing ("baseline... now option 1"). Pass on '
+            "by_hand_only and no_options_reason.\n"
+            "6. Choose, don't change. The user keeps the baseline or picks an option. "
+            "For a pick, list its console_changes (where on the screen: screen_label, "
+            "from -> to) and its by_hand steps for the user to do, using the console's "
+            "labels; nothing is applied by this tool. If a change has "
+            "turn_on set, say to switch that on first. map_status fit means the value is "
+            "approximate (fitted to one desk reading). Offer another "
             "recording afterwards to compare (with consent again).\n"
-            "6. Clean up. Call end_voice_check when done. Use keep=true only if the user "
-            "asks to save the clip, with a folder they name."
+            "7. Clean up. Call end_voice_check when done. Use keep=true only if the user "
+            "asks to save the clips, with a folder they name."
         )
 
 

@@ -21,8 +21,6 @@ from numpy.typing import NDArray
 from rodecaster_mcp.audiocheck.wavio import write_wav
 
 IDLE_TIMEOUT_S: Final = 30 * 60
-CLIPS: Final = ("baseline",)
-"""Clips a session holds in phase 2. Options and previews come in phase 3."""
 
 
 class UnknownSessionError(KeyError):
@@ -48,11 +46,13 @@ class SessionStore:
         self._lock = threading.Lock()
         self._sessions: dict[str, VoiceSession] = {}
 
-    def create(self, channel: int, rate: int, baseline: NDArray[np.float64]) -> VoiceSession:
+    def create(
+        self, channel: int, rate: int, clips: dict[str, NDArray[np.float64]]
+    ) -> VoiceSession:
         with self._lock:
             self._expire()
             s = VoiceSession(
-                "vc-" + secrets.token_hex(4), channel, rate, {"baseline": baseline}, self._clock()
+                "vc-" + secrets.token_hex(4), channel, rate, dict(clips), self._clock()
             )
             self._sessions[s.id] = s
             return s

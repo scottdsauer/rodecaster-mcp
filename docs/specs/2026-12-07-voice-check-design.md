@@ -204,3 +204,120 @@ Each phase is one PR with its own issue.
 - Batch auto-tuning, saved voice profiles, scheduled checks.
 - Writing to any property not on the allowlist, or to the Pro II, until
   existing rules allow it.
+
+## Phase 3 addendum: options and previews (brainstorm, 2026-12-07 night)
+
+Written after the phase 2 desk test. Where this section differs from the
+sections above, this section wins.
+
+### Decisions
+
+1. **Previews come from the processed track, and only add or cut.** Scott's
+   Duo records Post-fader with processing, and a raw track exists only with
+   Multitrack Pre-fader + Bypass processing (DUO-PROTOCOL §9.1). Asking the
+   user to switch that before every check is too fiddly, so phase 3 renders
+   previews from the processed strip track (the graded clip). Only linear
+   changes are previewed: gain, high-pass, low and high shelf. Gate,
+   compressor, de-esser and APHEX changes are never previewed (they can't be
+   undone from processed audio). This replaces "Capture source" above for
+   phase 3.
+2. **Playback stays on the Mac's default output, with the warning.** Same as
+   phase 2: `play_clip` names the output and sets `into_console` when it is a
+   RØDECaster device (on Scott's Mac, Duo Chat feeds the mix and the
+   Recording bus). This replaces decision 2 ("listen through the console").
+3. **A recipe per finding; the preview grades itself** (approach A, chosen
+   over a parameter search and fixed presets). Every option's preview is run
+   through `analyze` and `grade`, and the option reports those measured
+   grades, not expected ones.
+4. **Nothing is written in phase 3.** Options carry console values (for
+   mapped properties) and by-hand instructions. Applying is phase 4.
+
+### Modules
+
+| Module | Job |
+|---|---|
+| `units.py` | Unit map per model and firmware, from DUO-PROTOCOL §9.3. Duo 1.7.7 only: `hpfFrequency` (skew 0.5, 20–200 Hz, `verified`) and `compressorGain` (linear 0–9 dB, `fit`: one exact point). Converts stored 0–1 values to and from Hz or dB. Any other property, model or firmware is unmapped. |
+| `render.py` | Processed clip + a list of `Step`s (`gain(db)`, `highpass(hz)` at 12 dB/oct, `low_shelf(hz, db)`, `high_shelf(hz, db)`) → preview clip, with `scipy.signal` biquads (RBJ cookbook, second-order sections). Never louder than −1 dBTP: if the gain would pass it, the gain is reduced to fit and the step reports `capped`. Deterministic. |
+| `options.py` | Measurements + grades + current settings → `OptionSet`: up to three `Option`s, by-hand-only advice, and whether the clip allowed options at all. |
+
+The current values come from the live tree: `ChannelSettings` gains
+`values`, the stored floats of the mapped properties (`hpfFrequency`,
+`compressorGain`), read by the same `_channel` path as the processing
+flags. A missing value means unmapped (by hand).
+
+`scipy` is already installed through `pyloudnorm`; it is added to the `audio`
+extra explicitly because `render.py` imports it.
+
+### Recipes
+
+| Finding (warn or fail) | Preview step | On the console |
+|---|---|---|
+| loudness too low or too high | `gain` to the target | makeup gain (`compressorGain`, between 0 and 9 dB) only if the compressor is already on; the rest (or all of it, with the compressor off) as "by hand: input gain about ±N dB". Switching the compressor on is never suggested here: it can't be previewed. |
+| low end too heavy | `highpass` raised in 10 Hz steps up to 120 Hz, then `low_shelf` at 200 Hz for what's left | `hpfFrequency` new value (and "turn the HPF on" if it's off); the shelf as "by hand: Low EQ about −N dB" |
+| highs too harsh | `high_shelf` at 5 kHz | "by hand: High EQ about −N dB" |
+| noise, hum, reverb, echo | none | by-hand advice only (the grader's existing messages) |
+
+Targets per option:
+
+- **Option 1, smallest fix:** each failing or warning check to the edge of
+  its pass band (−19 LUFS, low end −2 dB, highs −6 dB). *Final review:* it
+  aims 0.5 dB inside the edge (−18.5 / −13.5 LUFS, −2.5 dB, −6.5 dB), since
+  the preview is slightly optimistic (stacked high-pass; the compressor holds
+  back part of an input gain boost).
+- **Option 2, fuller fix:** to the middle (−16 LUFS, low end −4 dB, highs
+  −9 dB). Offered only if it differs from option 1.
+- **Option 3, style:** "warmer" (high shelf −2 dB) if the highs are above
+  −12 dB vs mids, otherwise "brighter" (high shelf +2 dB), on top of option 2
+  (or on the baseline if nothing needed fixing).
+- Everything passes: only option 3, and "you're good" is the headline.
+- **No options** when the clip has no signal, is digital silence, or is
+  clipped (`clipped_fraction` at or above the fail line): the result says
+  why. A clipped clip is never boosted.
+
+The steps for a recipe are computed from the measurements, then the preview
+is rendered and re-graded once; there is no iteration. If a fix falls short
+(the cap, or the 120 Hz HPF limit), the measured `grades_after` shows it and
+the option's summary says so.
+
+### MCP surface (phase 3)
+
+- `record_voice_check` adds:
+  - `options`: each with `id` (`option-1`..`option-3`), `kind` (`smallest`,
+    `fuller`, `style`), `summary`, `console_changes` (property, from and to as
+    screen value and stored value, map status), `by_hand` (strings),
+    `grades_after` (category → grade) and `capped`;
+  - `by_hand_only`: advice no option can preview;
+  - `no_options_reason` when options were withheld.
+- Previews are rendered during `record_voice_check` and held in the same
+  in-memory session (`CLIPS` grows to `baseline`, `option-1`..`option-3`).
+- `play_clip(session_id, clip)` accepts `baseline` and the session's option
+  ids; anything else is `unknown_clip` listing what the session has.
+- `end_voice_check(keep=true)` saves every clip in the session.
+- On a model or firmware without a unit map, every change is by hand;
+  previews still render.
+
+### Prompt steps
+
+4. **Options.** One line per option (summary and measured grades). Offer to
+   play each one and the baseline; say which is playing ("baseline… now
+   option 1").
+5. **Choose.** Keep the baseline, or pick one: give its console values and
+   by-hand steps for the user to do. Phase 4 will offer to apply the console
+   values. Suggest only.
+
+### Testing
+
+- `units`: round trips at the H21 points (70.0 Hz ↔ 0.527046,
+  100 Hz ↔ 0.6667, 2.1 dB ↔ 0.233333); unmapped properties, models and
+  firmware return None.
+- `render`: the high-pass lowers `low_ratio_db`; each shelf moves only its
+  band; gain moves LUFS by its amount; the −1 dBTP cap holds and reports
+  `capped`; the same input gives the same output.
+- `options`: table tests on fixtures. A take like the desk's second one
+  (−31.3 LUFS, low end −0.5 dB, makeup at 2.1 dB) gives option 1 = makeup
+  gain to 9 dB, input gain by hand, HPF about 100 Hz. All-pass gives only the
+  style option; silence and clipping give no options; every
+  `console_changes` property is on the allowlist for that model.
+- Tools, with the fake audio: options are returned, `play_clip option-2`
+  plays the rendered clip, `unknown_clip` lists the session's clips, `keep`
+  saves every clip.

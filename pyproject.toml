@@ -24,7 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Voice check (#95): audio analysis. Optional so the base install stays light.
-audio = ["numpy>=2.0", "pyloudnorm>=0.2", "sounddevice>=0.5"]
+audio = ["numpy>=2.0", "pyloudnorm>=0.2", "scipy>=1.11", "sounddevice>=0.5"]
 
 [project.scripts]
 rodecaster-mcp = "rodecaster_mcp.server:main"
@@ -83,6 +83,6 @@ mypy_path = "src"
 packages = ["rodecaster_mcp"]
 
 [[tool.mypy.overrides]]
-# pyloudnorm and sounddevice ship no type information.
-module = ["pyloudnorm", "pyloudnorm.*", "sounddevice"]
+# pyloudnorm, scipy and sounddevice ship no type information.
+module = ["pyloudnorm", "pyloudnorm.*", "scipy.*", "sounddevice"]
 ignore_missing_imports = true

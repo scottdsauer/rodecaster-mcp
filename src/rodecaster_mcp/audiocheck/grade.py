@@ -72,6 +72,9 @@ class ChannelSettings:
 
     processing: Mapping[str, bool | None] = field(default_factory=dict)
     voice_fx: Mapping[str, bool | None] = field(default_factory=dict)
+    values: Mapping[str, float | None] = field(default_factory=dict)
+    """Stored 0-1 values of mapped amounts (``hpfFrequency``, ``compressorGain``);
+    used by the options engine (phase 3), not by grading."""
 
 
 @dataclass(frozen=True)

@@ -15,13 +15,16 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from rodecaster_mcp.device import DeviceManager, DeviceUnavailableError
 from rodecaster_mcp.domain import channels as chans
-from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
+from rodecaster_mcp.model.capabilities import DeviceIdentity, detect_model
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.schemas import (
+    ConsoleChangeOut,
     EndVoiceCheckOut,
     PlayClipOut,
     VoiceCheckCategoryOut,
     VoiceCheckItemOut,
+    VoiceCheckOptionOut,
     VoiceCheckOut,
 )
 
@@ -29,9 +32,11 @@ if TYPE_CHECKING:
     from rodecaster_mcp.audiocheck.capture import AudioIO
     from rodecaster_mcp.audiocheck.session import SessionStore
 
-AUDIO_MODULES: Final = ("numpy", "pyloudnorm", "sounddevice")
+AUDIO_MODULES: Final = ("numpy", "scipy", "pyloudnorm", "sounddevice")
 INSTALL_HINT: Final = "pip install 'rodecaster-mcp[audio]'"
 OUTPUT_NAME: Final = "the Mac's default output"
+VALUE_PROPS: Final = ("hpfFrequency", "compressorGain")
+"""Amounts the options engine reads (stored 0-1 values)."""
 NOTE_INTO_CONSOLE: Final = (
     " That output is the console itself, so the clip went into its mix through "
     "that USB return strip, and into any bus it is routed to (Recording, "
@@ -89,16 +94,17 @@ def record_voice_check(
     from rodecaster_mcp.audiocheck.tracks import TrackNotMappedError
 
     try:
-        model, strip, processing = mgr.read(lambda tree: _channel(tree, channel))
+        ident, strip, processing, values = mgr.read(lambda tree: _channel(tree, channel))
     except DeviceUnavailableError as exc:
         raise ToolError(f"refused [device_unavailable]: {exc}") from exc
     try:
         vc = record(
             state.io,
             state.store,
-            model=model,
+            model=ident.model,
+            firmware=ident.firmware,
             channel=strip.number,
-            settings=ChannelSettings(processing=processing),
+            settings=ChannelSettings(processing=processing, values=values),
             seconds=seconds,
         )
     except TrackNotMappedError as exc:
@@ -138,22 +144,58 @@ def record_voice_check(
         ],
         report=vc.report,
         notes=list(vc.notes),
+        options=[
+            VoiceCheckOptionOut(
+                id=o.id,
+                kind=o.kind,
+                summary=o.summary,
+                console_changes=[
+                    ConsoleChangeOut(
+                        property=c.property,
+                        unit=c.unit,
+                        from_value=None if c.from_screen is None else round(c.from_screen, 1),
+                        to_value=round(c.to_screen, 1),
+                        to_stored=c.to_stored,
+                        map_status=c.status,
+                        turn_on=c.turn_on,
+                        screen_label=c.screen,
+                    )
+                    for c in o.console_changes
+                ],
+                by_hand=list(o.by_hand),
+                grades_after=dict(o.grades_after),
+                capped=o.capped,
+            )
+            for o in vc.options.options
+        ],
+        by_hand_only=list(vc.options.by_hand_only),
+        no_options_reason=vc.options.no_options_reason,
         message=(
-            f"Recorded {m.duration_s:.0f} s from {strip.name} ({vc.track.label}). The clip "
-            f"stays in memory on this machine. play_clip plays it on {OUTPUT_NAME}; "
-            "end_voice_check deletes it."
+            f"Recorded {m.duration_s:.0f} s from {strip.name} ({vc.track.label}) and built "
+            f"{len(vc.options.options)} option(s). The clips stay in memory on this machine. "
+            f"play_clip plays baseline or an option id on {OUTPUT_NAME}; "
+            "end_voice_check deletes them."
         ),
     )
 
 
 def _channel(
     tree: StateTree, channel: str
-) -> tuple[DeviceModel, chans.Channel, dict[str, bool | None]]:
+) -> tuple[DeviceIdentity, chans.Channel, dict[str, bool | None], dict[str, float | None]]:
     try:
         strip = chans.resolve_channel(tree, channel)
     except chans.UnknownChannelError as exc:
         raise ToolError(f"refused [unknown_channel]: {exc}") from exc
-    return detect_model(tree.root).model, strip, chans.processing_state(tree, strip.path)
+    values: dict[str, float | None] = {}
+    for prop in VALUE_PROPS:
+        v = tree.get(strip.path, prop)
+        values[prop] = v.value if isinstance(v, jv.VDouble) else None
+    return (
+        detect_model(tree.root),
+        strip,
+        chans.processing_state(tree, strip.path),
+        values,
+    )
 
 
 def play_clip(state: VoiceCheckState, session_id: str, clip: str) -> PlayClipOut:

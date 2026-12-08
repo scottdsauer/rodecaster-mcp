@@ -2,6 +2,17 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: voice check phase 3: options and previews (#95)
+
+- `record_voice_check` returns up to three options (smallest fix, fuller fix, style), each with a preview rendered from the processed clip (gain, high-pass, shelves; never louder than -1 dBTP) and re-graded with the same analyzer and grader, so `grades_after` is measured. `play_clip` plays `baseline` or an option id; `keep` saves every clip.
+- Console values only for mapped properties (Duo 1.7.7: `hpfFrequency` verified, `compressorGain` one-point fit; makeup gain only with the compressor on); everything else is a by-hand step (input gain, EQ gains). Noise, hum and room are by-hand advice only. Nothing is written; applying is phase 4.
+- New modules: `audiocheck/units.py`, `render.py`, `options.py`. `scipy` is now declared in the `audio` extra.
+- Final review: gain advice is sized from the gain the preview actually applied when the -1 dBTP cap holds a boost back (with a peak-control note and no duplicate fuller option); option 1 aims 0.5 dB inside each band; an HPF that is on with an unknown corner gets "raise it to at least about X Hz"; the style option merges into one High EQ instruction; the prompt relays `turn_on` and `map_status`; no boost when any samples clipped; the renderer's cap and the grader share one true-peak function.
+- **Desk test (Duo 1.7.7, Scott):** Scott applied option 1 by hand, and the readback confirmed the unit maps: 110 Hz stored as 0.70705, Compellor Gain 9.0 dB stored as 1.0. Tone landed as previewed. Level came up about 3 dB short, because the Compellor holds gain back. The noise floor rose 20 dB, because the extra input gain opened the noise gate on room noise, which a preview can't show. Fixes from this test:
+  - a "raise the noise gate threshold by as much" step whenever input gain is advised with the gate on;
+  - a stronger compressor caveat, using the console's names (`screen_label`: COMPELLOR > Gain, HIGH-PASS FILTER > Frequency);
+  - "fuller" is dropped when it grades worse than "smallest" on level or tone.
+
 ## 2026-12-07: restore_snapshot reports its automatic snapshot after an approval (#110)
 
 - **Cause:** when a restore's first write needs the owner's approval and nothing has been sent yet, the handler raises, the server asks for the code, and the call runs again. The first run had already taken the forced pre-restore snapshot and marked the plan, so the re-run skipped it and reported `auto_snapshot: null` (desk, recovery restore).

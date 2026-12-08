@@ -516,6 +516,9 @@ Most ranges are JUCE `NormalisableRange` with **skew 0.5**:
   units: see §9.3, H21.)
 - **H21 follow-ups:** EQ gain curve, gate and de-esser threshold ranges; a
   private preview playback path (§9.2); the Multitrack → USB 1 Input tab.
+  The voice check previews (#95) assume a 12 dB/oct high-pass and shelf EQ
+  at 200 Hz / 5 kHz; the Duo's actual EQ band shapes and HPF slope behavior
+  are unverified.
 - **H13:** bank mapping, `padType` for empty pads, what PADBUTTON 49–88 are,
   the `[0,3,1,4,2,5]` order.
 - **H14:** `recordState` with no SD card.

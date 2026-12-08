@@ -14,6 +14,7 @@ import numpy as np
 from rodecaster_mcp.audiocheck.analyze import Measurements, analyze
 from rodecaster_mcp.audiocheck.capture import DUO_INPUT_DEVICE, AudioDeviceError, AudioIO
 from rodecaster_mcp.audiocheck.grade import CategoryGrade, ChannelSettings, grade
+from rodecaster_mcp.audiocheck.options import OptionSet, build_options
 from rodecaster_mcp.audiocheck.report import format_report
 from rodecaster_mcp.audiocheck.session import SessionStore, VoiceSession
 from rodecaster_mcp.audiocheck.tracks import Track, strip_track
@@ -47,6 +48,7 @@ class VoiceCheck:
     grades: tuple[CategoryGrade, ...]
     report: str
     notes: tuple[str, ...]
+    options: OptionSet
 
 
 def record_voice_check(
@@ -54,6 +56,7 @@ def record_voice_check(
     store: SessionStore,
     *,
     model: DeviceModel,
+    firmware: str | None,
     channel: int,
     settings: ChannelSettings,
     seconds: float,
@@ -79,7 +82,9 @@ def record_voice_check(
             f"{track.label} for Channel {channel} follows the layout mapped at the "
             "desk, but this strip's track hasn't been confirmed yet."
         )
-    session = store.create(channel, device.rate, clip)
+    options = build_options(clip, device.rate, m, grades, settings, model, firmware)
+    clips = {"baseline": clip, **{o.id: o.samples for o in options.options}}
+    session = store.create(channel, device.rate, clips)
     return VoiceCheck(
-        session, track, device.name, m, grades, format_report(m, grades), tuple(notes)
+        session, track, device.name, m, grades, format_report(m, grades), tuple(notes), options
     )
