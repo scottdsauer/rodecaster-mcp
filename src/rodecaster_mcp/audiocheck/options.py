@@ -127,9 +127,11 @@ class OptionSet:
 
 
 PEAK_CONTROL_NOTE: Final = (
-    "More level needs peak control first: the loudest peaks would clip. Move back "
+    "More level needs peak control first: the loudest peaks would pass -1 dBTP. Move back "
     "slightly from loud moments or let the compressor work harder"
 )
+PEAK_NOTE_MIN_SHORTFALL_DB: Final = 1.0
+"""A capped level that stops short by less than this needs no peak-control note."""
 CLIPPED_PEAKS_NOTE: Final = (
     "Some peaks hit the top; lower the input gain a little before adding level"
 )
@@ -282,7 +284,7 @@ def _option(
                 by_hand.append(COMPRESSOR_CAVEAT)
     elif short:
         words.append("level unchanged")
-    if short:
+    if short and asked - applied >= PEAK_NOTE_MIN_SHORTFALL_DB:
         by_hand.append(PEAK_CONTROL_NOTE)
     if plan.boost_withheld:
         words.append("no level boost: some peaks hit the top")

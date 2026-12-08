@@ -341,3 +341,13 @@ def test_some_clipped_samples_block_any_boost() -> None:
         "Some peaks hit the top; lower the input gain a little before adding level" in h
         for h in out.options[0].by_hand
     )
+
+
+def test_tiny_capped_shortfall_has_no_peak_control_note() -> None:
+    """Final review: +17.5 dB asked, +17.3 previewed is not a peak problem worth a step."""
+    from rodecaster_mcp.audiocheck.options import PEAK_CONTROL_NOTE
+
+    style = _opts(_desk_take()).options[-1]
+    assert style.kind == "style" and style.capped
+    assert PEAK_CONTROL_NOTE not in style.by_hand
+    assert "stops short" in style.summary

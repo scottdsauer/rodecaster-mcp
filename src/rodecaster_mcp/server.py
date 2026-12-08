@@ -893,8 +893,9 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
             "plays. If the result says into_console, pass that warning on.\n"
             "5. Options. record_voice_check returns up to three options. Give one line "
             "each: its summary and the grades measured on its preview (grades_after). "
-            "If an option says its gain was held (capped), tell the user the preview is "
-            "quieter than the full fix. Offer to play each one and the baseline with "
+            "If an option is capped, say its level stops short because louder peaks "
+            "would pass -1 dBTP, and pass on its peak-control step. Offer to play each "
+            "one and the baseline with "
             'play_clip, and say which is playing ("baseline... now option 1"). Pass on '
             "by_hand_only and no_options_reason.\n"
             "6. Choose, don't change. The user keeps the baseline or picks an option. "
