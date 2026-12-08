@@ -458,7 +458,9 @@ class RestoreStepOut(BaseModel):
 class RestoreOutcomeOut(BaseModel):
     plan_id: str
     dry_run: bool
-    auto_snapshot: str | None = Field(description="Id of the snapshot taken before restoring")
+    auto_snapshot: str | None = Field(
+        description="Id of the snapshot taken before restoring (the same on every call for a plan)"
+    )
     done: list[RestoreStepOut]
     failed: RestoreStepOut | None
     awaiting_approval: RestoreStepOut | None = Field(
