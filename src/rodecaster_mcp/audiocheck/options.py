@@ -209,28 +209,36 @@ def _fix(
         words.append(f"highs {cut:+.1f} dB")
         by_hand.append(f"High EQ: about {cut:+.1f} dB")
 
+    # Decide and size the gain on the loudness after the tone steps: cutting
+    # lows lowers it, and can push a near-edge take out of the band.
     lufs = m.integrated_lufs
-    off_target = lufs is not None and not (LUFS_PASS[0] <= lufs <= LUFS_PASS[1])
-    polish = lufs is not None and t is FULLER and abs(lufs - t.lufs) > 1.0
-    if lufs is not None and (off_target or polish):
-        # Measure after the tone steps: cutting lows lowers the loudness.
-        eq_lufs = (
-            analyze(render(clip, rate, steps).samples, rate).integrated_lufs if steps else lufs
-        )
-        if eq_lufs is not None:
-            # Too quiet, or polishing: the target. Too loud with smallest: the top edge.
-            target = t.lufs if lufs < LUFS_PASS[0] or t is FULLER else LUFS_PASS[1]
-            need = round((target - eq_lufs) * 2) / 2
-            if need:
-                steps.append(Gain(need))
-                words.append(f"level {need:+.1f} dB")
-                change, rest = _makeup(s, model, firmware, need)
-                if change is not None:
-                    console.append(change)
-                if rest:
-                    by_hand.append(f"Input gain: about {rest:+.1f} dB")
+    if lufs is not None and steps:
+        lufs = analyze(render(clip, rate, steps).samples, rate).integrated_lufs
+    if lufs is not None:
+        need = _gain_need(lufs, t)
+        if need:
+            steps.append(Gain(need))
+            words.append(f"level {need:+.1f} dB")
+            change, rest = _makeup(s, model, firmware, need)
+            if change is not None:
+                console.append(change)
+            if rest:
+                by_hand.append(f"Input gain: about {rest:+.1f} dB")
 
     return _Fix(tuple(steps), tuple(console), tuple(by_hand), tuple(words))
+
+
+def _gain_need(lufs: float, t: Targets) -> float:
+    """The level change in 0.5 dB steps. Outside the band, the smallest fix goes
+    to the nearer edge, rounded toward the band so it lands inside; the fuller
+    fix goes to the middle (nearest step) when it is more than 1 dB off."""
+    if t is FULLER:
+        return round((t.lufs - lufs) * 2) / 2 if abs(lufs - t.lufs) > 1.0 else 0.0
+    if lufs < LUFS_PASS[0]:
+        return math.ceil((LUFS_PASS[0] - lufs) * 2) / 2
+    if lufs > LUFS_PASS[1]:
+        return math.floor((LUFS_PASS[1] - lufs) * 2) / 2
+    return 0.0
 
 
 def _shelf_cut(excess_db: float) -> float:
@@ -248,9 +256,16 @@ def _highpass_for(
     target_db: float,
 ) -> tuple[float | None, float | None]:
     """The lowest 10 Hz step (up to 120 Hz) that brings the low end to the target,
-    or 120 Hz if none does; with the low ratio measured on that render."""
+    or 120 Hz if none does; with the low ratio measured on that render.
+
+    The search starts at the first step strictly above the console's corner
+    (rounded to 1 Hz first: a stored 70 Hz reads back as 69.99995 Hz), or at
+    80 Hz when the HPF is off or its corner is unmapped or unknown; at 120 Hz
+    or above there is no step left. The preview stacks a second high-pass on
+    the already-filtered clip, an approximation steeper than moving the
+    console's one filter."""
     current = _screen(s, model, firmware, "hpfFrequency") if s.processing.get("hpf") else None
-    start = HPF_START_HZ if current is None else (current // HPF_STEP_HZ + 1) * HPF_STEP_HZ
+    start = HPF_START_HZ if current is None else (round(current) // HPF_STEP_HZ + 1) * HPF_STEP_HZ
     best: tuple[float | None, float | None] = (None, None)
     hz = start
     while hz <= HPF_MAX_HZ:
@@ -297,10 +312,11 @@ def _makeup(
     now = _screen(s, model, firmware, "compressorGain")
     if um is None or now is None or s.processing.get("compressor") is not True:
         return None, need
-    to = min(max(now + need, um.lo), um.hi)
-    moved = round((to - now) * 2) / 2
+    # One move feeds both halves, so makeup + input gain add up to the need.
+    moved = round(min(max(now + need, um.lo), um.hi) - now, 1)
     if not moved:
         return None, need
+    to = now + moved
     change = ConsoleChange(
         "compressorGain",
         um.unit,
@@ -309,7 +325,7 @@ def _makeup(
         round(um.to_stored(to), 6),
         um.status,
     )
-    return change, round((need - moved) * 2) / 2
+    return change, round(need - moved, 1)
 
 
 def _style(m: Measurements, base: _Fix | None) -> _Fix:
