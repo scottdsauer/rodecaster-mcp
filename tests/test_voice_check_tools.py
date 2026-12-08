@@ -1,0 +1,261 @@
+"""Voice check phase 2 (#95): record_voice_check, play_clip, end_voice_check.
+
+No hardware: a fake AudioIO stands in for Core Audio, and the console is the
+mock transport.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from mcp.client import Client
+
+from rodecaster_mcp import voicecheck_handlers
+from rodecaster_mcp.audiocheck.capture import AudioDeviceError, InputDevice, to_output_channels
+from rodecaster_mcp.audiocheck.session import IDLE_TIMEOUT_S, SessionStore
+from rodecaster_mcp.audiocheck.tracks import TrackNotMappedError, strip_track
+from rodecaster_mcp.device import DeviceManager
+from rodecaster_mcp.model.capabilities import DeviceModel
+from rodecaster_mcp.server import Settings, build_server
+from tests import audio_fixtures as af
+from tests.test_mcp_server import Rig, call, call_error
+
+DUO = InputDevice(0, "RODECaster Duo Main Multitrack", 20, af.RATE)
+
+
+class FakeAudio:
+    """Channel 1's track (input 3) gets ``voice``; the mix gets loud other noise."""
+
+    def __init__(self, voice: Any = None, device: InputDevice = DUO) -> None:
+        self.voice = af.good() if voice is None else voice
+        self.device = device
+        self.recorded: list[float] = []
+        self.played: list[tuple[Any, int]] = []
+        self.fail: str | None = None
+
+    def find_input(self, name: str) -> InputDevice:
+        if self.fail == "missing":
+            raise AudioDeviceError(f"no audio input named {name!r}")
+        return self.device
+
+    def record(self, device: InputDevice, seconds: float) -> Any:
+        self.recorded.append(seconds)
+        n = round(seconds * device.rate)
+        frames = np.zeros((n, device.channels))
+        frames[:, 0] = frames[:, 1] = af.speech_like(seconds, seed=9, level_dbfs=-3.0)
+        if device.channels > 3:
+            v = np.resize(self.voice, n)
+            frames[:, 2] = frames[:, 3] = v
+        return frames
+
+    output = "MacBook Pro Speakers"
+
+    def play(self, samples: Any, rate: int) -> str:
+        self.played.append((samples, rate))
+        return self.output
+
+
+def server(rig: Rig, audio: FakeAudio) -> Any:
+    s = Settings()
+    mgr = DeviceManager(dry_run=True, transport_factory=rig.factory)
+    return build_server(s, manager=mgr, audio_io=audio)
+
+
+async def record(c: Client, **args: Any) -> dict[str, Any]:
+    return await call(c, "record_voice_check", {"channel": "Channel 1", "consent": True, **args})
+
+
+# --- the tools ------------------------------------------------------------------------
+
+
+async def test_record_grades_the_channels_own_track() -> None:
+    audio = FakeAudio()
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=8)
+    assert audio.recorded == [8]
+    assert out["track"] == "USB input 3" and out["channel"] == "Channel 1"
+    # The good clip, not the -3 dBFS mix: every category passes.
+    assert {g["category"]: g["grade"] for g in out["grades"]} == {
+        "level": "pass",
+        "noise": "pass",
+        "tone": "pass",
+        "effects": "pass",
+    }
+    assert out["integrated_lufs"] is not None and -19 < out["integrated_lufs"] < -13
+    assert out["session_id"].startswith("vc-")
+    assert "| Category |" in out["report"]
+    assert any("Post-fader" in n for n in out["notes"])
+    assert set(out["processing"]) >= {"hpf", "compressor", "eq"}
+
+
+async def test_record_refuses_without_consent() -> None:
+    audio = FakeAudio()
+    async with Client(server(Rig(), audio)) as c:
+        err = await call_error(c, "record_voice_check", {"channel": "Channel 1", "consent": False})
+    assert "no_consent" in err
+    assert audio.recorded == []
+
+
+async def test_seconds_are_bounded() -> None:
+    async with Client(server(Rig(), FakeAudio())) as c:
+        result = await c.call_tool(
+            "record_voice_check", {"channel": "1", "consent": True, "seconds": 60}
+        )
+    assert result.is_error
+
+
+async def test_unknown_channel_records_nothing() -> None:
+    audio = FakeAudio()
+    async with Client(server(Rig(), audio)) as c:
+        err = await call_error(c, "record_voice_check", {"channel": "Channel 42", "consent": True})
+    assert "unknown_channel" in err
+    assert audio.recorded == []
+
+
+async def test_missing_audio_device_is_explained() -> None:
+    audio = FakeAudio()
+    audio.fail = "missing"
+    async with Client(server(Rig(), audio)) as c:
+        err = await call_error(c, "record_voice_check", {"channel": "1", "consent": True})
+    assert "audio_device" in err and "Duo Main Multitrack" in err
+
+
+async def test_multitrack_off_device_without_the_track() -> None:
+    audio = FakeAudio(device=InputDevice(0, "RODECaster Duo Main Multitrack", 2, af.RATE))
+    async with Client(server(Rig(), audio)) as c:
+        err = await call_error(c, "record_voice_check", {"channel": "1", "consent": True})
+    assert "audio_device" in err and "multitrack" in err.lower()
+    assert audio.recorded == []
+
+
+async def test_digital_silence_says_why() -> None:
+    audio = FakeAudio(voice=np.zeros(8 * af.RATE))
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=5)
+    assert "digital silence" in out["notes"][0]
+    assert {g["category"]: g["grade"] for g in out["grades"]}["level"] == "fail"
+
+
+async def test_play_baseline_on_the_default_output() -> None:
+    audio = FakeAudio()
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=4)
+        played = await call(c, "play_clip", {"session_id": out["session_id"]})
+    assert played["clip"] == "baseline" and played["seconds"] == 4.0
+    assert played["output"] == "MacBook Pro Speakers" and not played["into_console"]
+    assert "default output" in played["message"]
+    samples, rate = audio.played[0]
+    assert rate == af.RATE and samples.ndim == 1 and len(samples) == 4 * af.RATE
+
+
+async def test_playing_into_the_console_is_flagged() -> None:
+    """Desk test 2026-12-07: the Mac's default output was RODECaster Duo Chat."""
+    audio = FakeAudio()
+    audio.output = "RODECaster Duo Chat"
+    async with Client(server(Rig(), audio)) as c:
+        out = await record(c, seconds=4)
+        played = await call(c, "play_clip", {"session_id": out["session_id"]})
+    assert played["into_console"]
+    assert "into its mix" in played["message"] and "System Settings > Sound" in played["message"]
+
+
+def test_mono_clip_goes_to_every_output_channel() -> None:
+    """Desk test 2026-12-07: a 1-D clip played on the left speaker only."""
+    mono = np.arange(5, dtype=np.float64)
+    stereo = to_output_channels(mono, 2)
+    assert stereo.shape == (5, 2)
+    assert (stereo[:, 0] == mono).all() and (stereo[:, 1] == mono).all()
+    assert to_output_channels(mono, 1).shape == (5, 1)
+
+
+async def test_end_deletes_the_clips() -> None:
+    audio = FakeAudio()
+    async with Client(server(Rig(), audio)) as c:
+        sid = (await record(c, seconds=4))["session_id"]
+        ended = await call(c, "end_voice_check", {"session_id": sid})
+        err = await call_error(c, "play_clip", {"session_id": sid})
+    assert ended["saved"] == []
+    assert "unknown_session" in err
+    assert audio.played == []
+
+
+async def test_keep_saves_wav_to_the_named_folder(tmp_path: Path) -> None:
+    async with Client(server(Rig(), FakeAudio())) as c:
+        sid = (await record(c, seconds=4))["session_id"]
+        ended = await call(
+            c, "end_voice_check", {"session_id": sid, "keep": True, "folder": str(tmp_path)}
+        )
+    [saved] = ended["saved"]
+    assert Path(saved).parent == tmp_path and saved.endswith("-channel1-baseline.wav")
+    assert Path(saved).stat().st_size > 4 * af.RATE
+
+
+async def test_keep_needs_an_existing_folder(tmp_path: Path) -> None:
+    async with Client(server(Rig(), FakeAudio())) as c:
+        sid = (await record(c, seconds=4))["session_id"]
+        err = await call_error(
+            c,
+            "end_voice_check",
+            {"session_id": sid, "keep": True, "folder": str(tmp_path / "nope")},
+        )
+        still = await call(c, "play_clip", {"session_id": sid})  # nothing was deleted
+    assert "no_folder" in err and still["clip"] == "baseline"
+
+
+async def test_tools_are_absent_without_the_audio_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(voicecheck_handlers, "available", lambda: False)
+    mgr = DeviceManager(dry_run=True, transport_factory=Rig().factory)
+    async with Client(build_server(Settings(), manager=mgr)) as c:
+        names = {t.name for t in (await c.list_tools()).tools}
+        prompts = {p.name for p in (await c.list_prompts()).prompts}
+        status = await call(c, "get_status")
+    assert not names & {"record_voice_check", "play_clip", "end_voice_check"}
+    assert "check-my-audio" not in prompts
+    assert status["voice_check"].startswith("not installed")
+
+
+async def test_tools_and_prompt_are_listed_with_the_extra() -> None:
+    async with Client(server(Rig(), FakeAudio())) as c:
+        names = {t.name for t in (await c.list_tools()).tools}
+        prompt = await c.get_prompt("check-my-audio", {"channel": "Channel 1"})
+    assert {"record_voice_check", "play_clip", "end_voice_check"} <= names
+    text = prompt.messages[0].content.text  # type: ignore[union-attr]
+    assert "consent=true" in text and "Channel 1" in text and "end_voice_check" in text
+
+
+async def test_read_only_still_has_the_voice_check() -> None:
+    """Recording changes no console state, so RCD_READ_ONLY keeps it."""
+    mgr = DeviceManager(dry_run=True, transport_factory=Rig().factory)
+    srv = build_server(Settings(read_only=True), manager=mgr, audio_io=FakeAudio())
+    async with Client(srv) as c:
+        names = {t.name for t in (await c.list_tools()).tools}
+    assert "record_voice_check" in names
+
+
+# --- pieces ------------------------------------------------------------------------------
+
+
+def test_duo_track_layout() -> None:
+    assert strip_track(DeviceModel.DUO, 1).column == 2
+    assert strip_track(DeviceModel.DUO, 1).confirmed
+    assert strip_track(DeviceModel.DUO, 9).column == 18
+    assert not strip_track(DeviceModel.DUO, 2).confirmed
+
+
+@pytest.mark.parametrize(("model", "channel"), [(DeviceModel.PRO2, 1), (DeviceModel.DUO, 10)])
+def test_unmapped_tracks_are_refused(model: DeviceModel, channel: int) -> None:
+    with pytest.raises(TrackNotMappedError):
+        strip_track(model, channel)
+
+
+def test_sessions_expire_when_idle() -> None:
+    now = [0.0]
+    store = SessionStore(clock=lambda: now[0])
+    store.create(1, af.RATE, np.zeros(10))
+    now[0] = IDLE_TIMEOUT_S - 1
+    assert len(store) == 1
+    now[0] = 2 * IDLE_TIMEOUT_S
+    assert len(store) == 0

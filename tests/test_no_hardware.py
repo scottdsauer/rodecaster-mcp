@@ -27,7 +27,10 @@ def test_every_module_is_covered() -> None:
 
 def test_import_does_not_load_hid() -> None:
     imports = ", ".join(["rodecaster_mcp", *_all_modules()])
-    code = f"import sys, {imports}; assert 'hid' not in sys.modules, 'hid was imported'"
+    code = (
+        f"import sys, {imports}; assert 'hid' not in sys.modules, 'hid was imported'; "
+        "assert 'sounddevice' not in sys.modules, 'sounddevice (PortAudio) was imported'"
+    )
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
@@ -42,6 +45,18 @@ def test_server_does_not_load_audio_deps() -> None:
     # must start on a base install that doesn't have them.
     code = (
         "import sys, rodecaster_mcp.server; "
-        "assert not {'numpy', 'pyloudnorm'} & set(sys.modules), 'audio deps imported'"
+        "assert not {'numpy', 'pyloudnorm', 'sounddevice'} & set(sys.modules), "
+        "'audio deps imported'"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_building_the_server_does_not_load_audio_deps() -> None:
+    # Registering the voice check tools checks for the extra without importing it.
+    code = (
+        "import sys; from rodecaster_mcp.server import Settings, build_server; "
+        "build_server(Settings()); "
+        "assert not {'numpy', 'pyloudnorm', 'sounddevice'} & set(sys.modules), "
+        "'audio deps imported'"
     )
     subprocess.run([sys.executable, "-c", code], check=True)

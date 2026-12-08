@@ -271,8 +271,14 @@ def _heard_fx(
     unit: str,
     target: str,
     s: ChannelSettings,
-    room_message: str,
+    sound: str,
+    advice: str,
 ) -> Check:
+    """``sound`` names what was heard; ``advice`` says what to do if it's the room.
+
+    Only a setting read as off lets the message rule the effect out; when it
+    can't be read (voice FX aren't mapped per channel yet), say so.
+    """
     on = s.voice_fx.get(fx)
     prop = f"EFFECTS_PARAMETERS.{VOICE_FX[fx]}"
     name = fx.replace("_", " ")
@@ -286,8 +292,27 @@ def _heard_fx(
             f"The {name} effect is on and you can hear it. Turn it off unless you meant it.",
             (prop,),
         )
+    if heard and on is False:
+        return Check(
+            check_id,
+            "warn",
+            value,
+            unit,
+            target,
+            f"{sound}, but the {name} effect is off. {advice}",
+            ("manual:room",),
+        )
     if heard:
-        return Check(check_id, "warn", value, unit, target, room_message, ("manual:room",))
+        return Check(
+            check_id,
+            "warn",
+            value,
+            unit,
+            target,
+            f"{sound}. The {name} effect setting can't be read yet, so check it's off; "
+            f"if it is, {advice[0].lower()}{advice[1:]}",
+            ("manual:room", prop),
+        )
     if on is True:
         return Check(
             check_id,
@@ -314,8 +339,8 @@ def _effects(m: Measurements, s: ChannelSettings) -> tuple[Check, ...]:
             "ms",
             target,
             s,
-            "A reverb-like tail, but the reverb effect isn't on: probably the room. "
-            "Soft furnishings or moving closer to the mic help.",
+            "A reverb-like tail",
+            "It's probably the room: soft furnishings or moving closer to the mic help.",
         )
     echo = _heard_fx(
         "echo",
@@ -325,8 +350,8 @@ def _effects(m: Measurements, s: ChannelSettings) -> tuple[Check, ...]:
         "",
         f"score under {ECHO_SCORE}",
         s,
-        "A repeat like an echo, but the echo effect isn't on. Check for a speaker or "
-        "call feeding back into the mic (mix-minus).",
+        "A repeat like an echo",
+        "Check for a speaker or call feeding back into the mic (mix-minus).",
     )
     return (reverb, echo, _unheard_fx(s))
 

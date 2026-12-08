@@ -15,7 +15,7 @@ import anyio
 import pytest
 from mcp.client import Client
 
-from rodecaster_mcp import handlers
+from rodecaster_mcp import handlers, voicecheck_handlers
 from rodecaster_mcp.device import DeviceManager
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.model.capabilities import DeviceModel
@@ -152,6 +152,13 @@ async def call_error(client: Client, name: str, args: dict[str, Any] | None = No
     text = result.content[0]
     assert text.type == "text"
     return text.text
+
+
+@pytest.fixture(autouse=True)
+def _no_audio_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exact tool and prompt listings below don't depend on whether the audio
+    extra is installed here; the voice check tools have their own tests."""
+    monkeypatch.setattr(voicecheck_handlers, "available", lambda: False)
 
 
 @pytest.fixture
