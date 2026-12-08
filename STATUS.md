@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-07: release 0.3.0
+
+- Version 0.3.0 in `__init__.py` and both `server.json` fields; README pin example updated. A minor bump: new tools since 0.2.1.
+- **Ships:** configuration snapshots (#102: `take_snapshot`, `list_snapshots`, `diff_snapshot`, `plan_restore`, `restore_snapshot`, automatic snapshots before writes, recovery mode; #103-#110, #113), voice check phases 0-3 (#95: `record_voice_check`, `play_clip`, `end_voice_check`, the `check-my-audio` prompt and the optional `audio` extra; #98-#101, #112, #115), and the strip-mute verify fix (#111).
+- README: voice check tools added to the tool table, with how to install the `audio` extra.
+
 ## 2026-12-07: voice check phase 3: options and previews (#95)
 
 - `record_voice_check` returns up to three options (smallest fix, fuller fix, style), each with a preview rendered from the processed clip (gain, high-pass, shelves; never louder than -1 dBTP) and re-graded with the same analyzer and grader, so `grades_after` is measured. `play_clip` plays `baseline` or an option id; `keep` saves every clip.
