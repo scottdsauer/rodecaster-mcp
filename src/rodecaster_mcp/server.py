@@ -899,8 +899,9 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
             'play_clip, and say which is playing ("baseline... now option 1"). Pass on '
             "by_hand_only and no_options_reason.\n"
             "6. Choose, don't change. The user keeps the baseline or picks an option. "
-            "For a pick, list its console_changes (property, from -> to) and its by_hand "
-            "steps for the user to do; nothing is applied by this tool. If a change has "
+            "For a pick, list its console_changes (where on the screen: screen_label, "
+            "from -> to) and its by_hand steps for the user to do, using the console's "
+            "labels; nothing is applied by this tool. If a change has "
             "turn_on set, say to switch that on first. map_status fit means the value is "
             "approximate (fitted to one desk reading). Offer another "
             "recording afterwards to compare (with consent again).\n"

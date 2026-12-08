@@ -26,6 +26,8 @@ class UnitMap:
     hi: float
     skew: float
     status: MapStatus
+    screen: str
+    """Where it is on the console's advanced processing screen (section > control)."""
 
     def to_screen(self, stored: float) -> float:
         s = min(max(stored, 0.0), 1.0)
@@ -39,8 +41,8 @@ class UnitMap:
 _DUO_177: Final = {
     m.name: m
     for m in (
-        UnitMap("hpfFrequency", "Hz", 20.0, 200.0, 0.5, "verified"),
-        UnitMap("compressorGain", "dB", 0.0, 9.0, 1.0, "fit"),
+        UnitMap("hpfFrequency", "Hz", 20.0, 200.0, 0.5, "verified", "HIGH-PASS FILTER > Frequency"),
+        UnitMap("compressorGain", "dB", 0.0, 9.0, 1.0, "fit", "COMPELLOR > Gain"),
     )
 }
 _MAPS: Final[dict[tuple[DeviceModel, str], dict[str, UnitMap]]] = {

@@ -158,6 +158,7 @@ def record_voice_check(
                         to_stored=c.to_stored,
                         map_status=c.status,
                         turn_on=c.turn_on,
+                        screen_label=c.screen,
                     )
                     for c in o.console_changes
                 ],

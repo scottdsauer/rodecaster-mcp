@@ -23,6 +23,7 @@ from numpy.typing import NDArray
 from rodecaster_mcp.audiocheck.analyze import Measurements, analyze, speech_tone
 from rodecaster_mcp.audiocheck.grade import (
     CLIP_FAIL_FRACTION,
+    GRADE_ORDER,
     HIGH_PASS_MAX,
     LOW_PASS_MAX,
     LUFS_PASS,
@@ -104,6 +105,8 @@ class ConsoleChange:
     status: MapStatus
     turn_on: str | None = None
     """A processing switch that must be on first (``hpfOn``)."""
+    screen: str | None = None
+    """Where it is on the console screen, e.g. ``COMPELLOR > Gain``."""
 
 
 @dataclass(frozen=True)
@@ -128,7 +131,7 @@ class OptionSet:
 
 PEAK_CONTROL_NOTE: Final = (
     "More level needs peak control first: the loudest peaks would pass -1 dBTP. Move back "
-    "slightly from loud moments or let the compressor work harder"
+    "slightly from loud moments or let the compressor (COMPELLOR) work harder"
 )
 PEAK_NOTE_MIN_SHORTFALL_DB: Final = 1.0
 """A capped level that stops short by less than this needs no peak-control note."""
@@ -136,8 +139,13 @@ CLIPPED_PEAKS_NOTE: Final = (
     "Some peaks hit the top; lower the input gain a little before adding level"
 )
 COMPRESSOR_CAVEAT: Final = (
-    "The compressor will hold back part of an input gain boost, so the result may "
-    "come up a little short; record again to confirm"
+    "The compressor (COMPELLOR on the console screen) holds back part of an input "
+    "gain boost, so the level can come up a few dB short of this; record again to "
+    "confirm"
+)
+GATE_NOTE: Final = (
+    "Noise gate (NOISE GATE > Threshold): raise it by about {db:+.1f} dB too. More "
+    "input gain also lifts room noise, which can open the gate between words"
 )
 
 
@@ -213,12 +221,24 @@ def build_options(
         fuller = _plan(clip, rate, m, settings, model, firmware, FULLER)
         if fuller != smallest:
             two = make("fuller", fuller)
-            # After capping, a fuller fix can preview exactly what option 1 does.
-            if (two.steps, two.by_hand) != (one.steps, one.by_hand):
+            # After capping, a fuller fix can preview exactly what option 1 does, or
+            # worse (desk test: both capped, the extra low cut made it quieter).
+            if (two.steps, two.by_hand) != (one.steps, one.by_hand) and not _grades_worse(
+                two.grades_after, one.grades_after
+            ):
                 options.append(two)
                 base = fuller
     options.append(make("style", _style(m, base)))
     return OptionSet(tuple(options), by_hand_only)
+
+
+_TARGETED: Final = ("level", "tone")
+"""Categories the recipes aim at; noise and effects only change as side effects."""
+
+
+def _grades_worse(a: dict[str, str], b: dict[str, str]) -> bool:
+    """Whether ``a`` grades worse than ``b`` on a category the recipes target."""
+    return any(GRADE_ORDER[a[c]] > GRADE_ORDER[b[c]] for c in _TARGETED if c in a and c in b)
 
 
 def _option(
@@ -282,6 +302,10 @@ def _option(
             by_hand.append(f"Input gain: about {rest:+.1f} dB")
             if rest > 0 and s.processing.get("compressor") is True:
                 by_hand.append(COMPRESSOR_CAVEAT)
+            if rest > 0 and s.processing.get("noise_gate") is True:
+                # Desk test 2026-12-08: +3 dB input opened the gate on room noise
+                # (floor -73 -> -53 dBFS), which no processed-clip preview can show.
+                by_hand.append(GATE_NOTE.format(db=rest))
     elif short:
         words.append("level unchanged")
     if short and asked - applied >= PEAK_NOTE_MIN_SHORTFALL_DB:
@@ -431,6 +455,7 @@ def _hpf_advice(
         round(um.to_stored(hz), 6),
         um.status,
         None if on else "hpfOn",
+        um.screen,
     )
     return change, None
 
@@ -456,6 +481,7 @@ def _makeup(
         round(to, 1),
         round(um.to_stored(to), 6),
         um.status,
+        screen=um.screen,
     )
     return change, round(need - moved, 1)
 

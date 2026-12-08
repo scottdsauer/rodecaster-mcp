@@ -278,10 +278,10 @@ def test_option_one_aims_a_margin_inside_each_band() -> None:
 def test_input_gain_boost_through_the_compressor_carries_a_caveat() -> None:
     on = _opts(_desk_take()).options[0]
     assert _by_hand_gain(on) > 0
-    assert any("compressor will hold back" in h for h in on.by_hand)
+    assert any("holds back part of an input gain boost" in h for h in on.by_hand)
     off = _opts(_desk_take(), compressor=False).options[0]
     assert _by_hand_gain(off) > 0
-    assert not any("compressor will hold back" in h for h in off.by_hand)
+    assert not any("holds back part of an input gain boost" in h for h in off.by_hand)
 
 
 def test_hpf_on_with_an_unknown_corner_says_raise_it() -> None:
@@ -351,3 +351,56 @@ def test_tiny_capped_shortfall_has_no_peak_control_note() -> None:
     assert style.kind == "style" and style.capped
     assert PEAK_CONTROL_NOTE not in style.by_hand
     assert "stops short" in style.summary
+
+
+def _with(clip: np.ndarray, **processing: bool) -> OptionSet:
+    s = ChannelSettings(
+        processing={"hpf": True, "compressor": True, **processing},
+        values={"hpfFrequency": HPF70, "compressorGain": GAIN_2_1},
+    )
+    m = analyze(clip, RATE)
+    return build_options(clip, RATE, m, grade(m, s), s, DUO, "1.7.7")
+
+
+def test_input_gain_with_the_gate_on_says_to_raise_the_gate() -> None:
+    """Desk test 2026-12-08: +3 dB input opened the gate on room noise (-73 -> -53 dBFS)."""
+    from rodecaster_mcp.audiocheck.options import GATE_NOTE
+
+    gated = _with(_desk_take(), noise_gate=True).options[0]
+    [inp] = [h for h in gated.by_hand if h.startswith("Input gain: about +")]
+    rest = float(inp.split("about ")[1].split(" dB")[0])
+    assert GATE_NOTE.format(db=rest) in gated.by_hand
+    open_gate = _with(_desk_take(), noise_gate=False).options[0]
+    assert not any(h.startswith("Noise gate") for h in open_gate.by_hand)
+
+
+def test_console_changes_name_the_screen_controls() -> None:
+    one = _opts(_desk_take()).options[0]
+    screens = {c.property: c.screen for c in one.console_changes}
+    assert screens["compressorGain"] == "COMPELLOR > Gain"
+    assert screens["hpfFrequency"] == "HIGH-PASS FILTER > Frequency"
+    assert any("COMPELLOR" in h for h in one.by_hand)  # the caveat uses the screen name
+
+
+def test_grades_worse() -> None:
+    from rodecaster_mcp.audiocheck.options import _grades_worse
+
+    one = {"level": "warn", "noise": "pass", "tone": "pass", "effects": "pass"}
+    assert _grades_worse({**one, "level": "fail"}, one)
+    assert _grades_worse({**one, "tone": "warn"}, one)
+    assert not _grades_worse(dict(one), one)
+    assert not _grades_worse({**one, "level": "pass"}, one)
+    # Only what the recipes target: louder makes a room tail audible, which is honest
+    # but no reason to drop the fuller fix.
+    assert not _grades_worse({**one, "effects": "warn", "noise": "warn"}, one)
+
+
+@pytest.mark.parametrize("level", [-34.0, -30.0, -26.0])
+@pytest.mark.parametrize("low", [0.0, 6.0, 10.0])
+def test_fuller_never_grades_worse_than_smallest(level: float, low: float) -> None:
+    """Desk test 2026-12-08: both capped, the fuller option's extra cut made it quieter."""
+    from rodecaster_mcp.audiocheck.options import _grades_worse
+
+    opts = {o.kind: o for o in _opts(af.speech_like(level_dbfs=level, low_boost_db=low)).options}
+    if "fuller" in opts:
+        assert not _grades_worse(opts["fuller"].grades_after, opts["smallest"].grades_after)

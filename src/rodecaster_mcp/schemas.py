@@ -526,6 +526,9 @@ class ConsoleChangeOut(BaseModel):
         description="verified: unit map checked on the console; fit: fits one desk point"
     )
     turn_on: str | None = Field(description="A switch that must be on first, e.g. hpfOn")
+    screen_label: str | None = Field(
+        description="Where it is on the console screen, e.g. 'COMPELLOR > Gain'"
+    )
 
 
 class VoiceCheckOptionOut(BaseModel):
