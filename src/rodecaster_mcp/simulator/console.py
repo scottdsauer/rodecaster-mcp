@@ -5,9 +5,9 @@ The tree comes from the public, sanitized structure fixtures shipped in
 sanitizer flattened are put back as a real console has them: the first MIX
 run's cells are linked (``mixLink``), and a strip mute cascades to its linked
 ``mixMute`` cells (CLAUDE.md rule 4). The sanitizer also set every strip's
-``channelInputSource`` to 0; each strip gets its own source (its index) so a
-mute cascades to that strip's cells only. Which code a real strip carries is
-unverified (H7), so this is a simulator convention, not a protocol claim.
+``channelInputSource`` to 0: the Duo gets the real assignment from desk check
+H7; the Pro II gets one source per strip (a convention) so mutes cascade to
+that strip's cells only.
 """
 
 from __future__ import annotations
@@ -24,6 +24,16 @@ from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
 
 DATA_DIR: Final = Path(__file__).parent / "data"
+
+
+DUO_SOURCES: Final = (0, 19, 7, 8, -1, -1, -1, 11, -1)
+"""Strip -> source on a real Duo (H7, DUO-PROTOCOL §8.1): Mic 1, Wireless on
+fader 2, USB 1, USB Chat on the four physical faders; SMART pads (11) on strip 8
+(CHANNEL[33]); the rest unassigned. Source 19's mix row is in a later MIX run
+(H8 open), so its mute has no cascade here yet."""
+
+FADER_MAX: Final = 127
+"""Faders are 7-bit positions (H12, DUO-PROTOCOL §8.4)."""
 
 
 class SimModel(StrEnum):
@@ -43,7 +53,7 @@ def _body(model: SimModel) -> bytes:
 
 
 def base_root(model: SimModel) -> Node:
-    """A fresh copy of the model's structure tree: first MIX run linked, one source per strip."""
+    """A fresh copy of the model's structure tree: first MIX run linked, sources assigned."""
     frame = ch.decode_change(_body(model))
     if not isinstance(frame, ch.FullSync):  # pragma: no cover - shipped data
         raise ValueError(f"{_FRAMES[model]}: not a full sync")
@@ -53,13 +63,26 @@ def base_root(model: SimModel) -> Node:
         start, length = lay.mix_runs[0]
         for i in range(start, start + length):
             root.children[i].properties["mixLink"] = jv.VBool(True)
-    code = 0
-    for start, count in lay.channel_runs:  # every run, so no strip keeps Channel 1's 0
-        for i in range(start, start + count):
-            if code < lay.sources:
-                root.children[i].properties["channelInputSource"] = jv.VInt(code)
-                code += 1
+    strips = [i for start, count in lay.channel_runs for i in range(start, start + count)]
+    codes = DUO_SOURCES if model is SimModel.DUO else None
+    for n, i in enumerate(strips):
+        if codes is not None:  # the real Duo's assignment (H7)
+            code = codes[n] if n < len(codes) else -1
+        else:  # a convention: one source per strip, so cascades stay apart
+            code = n if n < lay.sources else -1
+        root.children[i].properties["channelInputSource"] = jv.VInt(code)
+    for fader in physical_nodes(root, "FADER"):
+        fader.properties["faderMax"] = jv.VInt(FADER_MAX)
     return root
+
+
+def physical_nodes(root: Node, node_type: str) -> list[Node]:
+    """PHYSICALINTERFACE children of one type, in order (DUO-PROTOCOL §8.5)."""
+    out: list[Node] = []
+    for child in root.children:
+        if child.type == "PHYSICALINTERFACE":
+            out += [c for c in child.children if c.type == node_type]
+    return out
 
 
 def mute_cascade(frame: ch.PropertyChanged, root: Node) -> None:

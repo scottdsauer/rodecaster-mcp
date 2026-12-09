@@ -9,15 +9,26 @@ write to a missing property creates it.
 
 from __future__ import annotations
 
+import threading
 from collections import deque
 from collections.abc import Callable, MutableSequence
+from typing import Protocol
 
 from rodecaster_mcp.model.diff import DiffKind, diff_trees
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import hid_framing as hf
+from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.constants import REPORT_PROPERTY_OUT, SESSION_OPEN_BODY
 from rodecaster_mcp.protocol.errors import DecodeError
 from rodecaster_mcp.protocol.valuetree import Node
+
+
+class Outlet(Protocol):
+    @property
+    def is_open(self) -> bool: ...
+
+    def queue_report(self, report: bytes) -> None: ...
+
 
 SideEffect = Callable[[ch.PropertyChanged, Node], None]
 
@@ -41,6 +52,29 @@ class SimulatedDevice:
         server; tests leave it unbounded."""
         self.session_opens = 0
         self._reassembler = hf.Reassembler(accept_ids=frozenset({REPORT_PROPERTY_OUT}))
+        self.lock = threading.RLock()
+        """Guards the tree: a desk action (panel thread) and a host write can overlap."""
+        self._outlets: list[Outlet] = []
+
+    def attach(self, outlet: Outlet) -> None:
+        """A transport that receives this device's notifications while it is open."""
+        with self.lock:
+            self._outlets = [*[o for o in self._outlets if o.is_open][-3:], outlet]
+
+    def human(self, changes: list[tuple[tuple[int, ...], str, jv.Var]]) -> None:
+        """A person at the console (#117 desk): apply each change and notify the host,
+        in order, exactly like the firmware reports a press. Never through a write path."""
+        with self.lock:
+            for path, name, value in changes:
+                node = self._node(path)
+                if node is None:
+                    raise KeyError(f"no node at {path}")
+                node.properties[name] = value
+                body = ch.encode_change(ch.PropertyChanged(path, name, value))
+                for outlet in self._outlets:
+                    if outlet.is_open:
+                        for report in hf.fragment_as_device(body):
+                            outlet.queue_report(report)
 
     @classmethod
     def from_full_sync_body(cls, body: bytes) -> SimulatedDevice:
@@ -50,6 +84,10 @@ class SimulatedDevice:
         return cls(frame.root)
 
     def handle_report(self, report: bytes) -> list[bytes]:
+        with self.lock:
+            return self._handle_report(report)
+
+    def _handle_report(self, report: bytes) -> list[bytes]:
         replies: list[bytes] = []
         for item in self._reassembler.push(report):
             if isinstance(item, hf.Message):

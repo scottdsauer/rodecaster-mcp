@@ -35,8 +35,8 @@ def test_builtin_duo_show_applies() -> None:
     hz = tree.get(ch1.path, "hpfFrequency")
     assert isinstance(hz, jv.VDouble)
     assert units.hpf_hz(hz.value) == pytest.approx(80.0)
-    ch3 = chans.resolve_channel(tree, "Channel 3")
-    assert chans.is_muted(tree, ch3.path) is True
+    ch2 = chans.resolve_channel(tree, "Channel 2")
+    assert chans.is_muted(tree, ch2.path) is True  # the wireless mic, not in use
 
 
 def test_builtin_pro2_show_is_none() -> None:
@@ -44,8 +44,8 @@ def test_builtin_pro2_show_is_none() -> None:
 
 
 def test_muted_uses_domain_polarity_and_cascades() -> None:
-    tree = _applied(HEAD + '[[channel]]\nchannel = "Channel 2"\nmuted = true\n')
-    ch2 = chans.resolve_channel(tree, "Channel 2")
+    tree = _applied(HEAD + '[[channel]]\nchannel = "Channel 3"\nmuted = true\n')
+    ch2 = chans.resolve_channel(tree, "Channel 3")  # USB 1, source 7 (H7)
     assert tree.get(ch2.path, "channelOutputMute") == mute.mute_to_wire(True)
     lay = discover_layout(tree)
     src = tree.get(ch2.path, "channelInputSource")

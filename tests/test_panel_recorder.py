@@ -74,7 +74,7 @@ async def test_server_records_a_session(tmp_path: Path) -> None:
     async with Client(build_server(s, snapshot_store=SnapshotStore(tmp_path))) as c:
         await c.call_tool("get_status", {})
         await _wait_for(out, '"state"')  # the first view lands on the next poll tick
-        await c.call_tool("mute_channel", {"channel": "Channel 2", "reason": "test"})
+        await c.call_tool("mute_channel", {"channel": "Channel 3", "reason": "test"})
         await _wait_for(out, '"change"')
     events = _lines(out)
     types = [e["type"] for e in events]

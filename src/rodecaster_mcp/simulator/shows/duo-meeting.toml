@@ -1,21 +1,23 @@
 # Demo show for the simulated RØDECaster Duo (#117).
 #
 # Hand-written. Every value here was typed by a person; nothing came from a
-# real console. It describes a sensible setup for business calls: a podcast
-# mic on Channel 1 with call-friendly processing, computer audio on Channel 2
-# left clean, and a phone channel muted until it's needed. Channels this file
-# doesn't name keep the simulator's neutral values.
+# real console. It describes a sensible setup for business calls on a Duo
+# whose faders carry Mic 1, the Wireless mic, USB 1 and USB Chat (desk check
+# H7): the podcast mic up with call-friendly processing, the wireless mic
+# muted and down (not in use), computer audio on USB 1 kept low, and the call
+# itself on USB Chat. Channels this file doesn't name keep neutral values.
 
 [show]
 name = "meeting"
 model = "duo"
 firmware = "1.7.7"
-description = "Business calls: mic with processing on Channel 1, computer audio on Channel 2, phone muted on Channel 3"
+description = "Business calls: Mic 1 up with processing, Wireless muted, computer audio low on USB 1, the call on USB Chat"
 
 [[channel]]
 channel = "Channel 1"
 muted = false
 hpf_hz = 80
+fader_level = 0.75
 
 [channel.processing]
 hpf = true
@@ -25,7 +27,13 @@ deesser = true
 
 [[channel]]
 channel = "Channel 2"
+muted = true
+fader_level = 0.0
+
+[[channel]]
+channel = "Channel 3"
 muted = false
+fader_level = 0.4
 
 [channel.processing]
 hpf = false
@@ -33,5 +41,6 @@ noise_gate = false
 compressor = false
 
 [[channel]]
-channel = "Channel 3"
-muted = true
+channel = "Channel 4"
+muted = false
+fader_level = 0.65

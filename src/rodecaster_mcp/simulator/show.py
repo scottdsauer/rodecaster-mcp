@@ -23,12 +23,15 @@ from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
-from rodecaster_mcp.simulator.console import SimModel, mute_cascade
+from rodecaster_mcp.simulator.console import FADER_MAX, SimModel, mute_cascade, physical_nodes
+
+PHYSICAL_FADERS: Final = 4
+"""Strips with a physical fader on the Duo (H7); also ``desk.PHYSICAL_FADERS``."""
 
 _MODELS: Final = {SimModel.DUO: DeviceModel.DUO, SimModel.PRO2: DeviceModel.PRO2}
 _BUILTIN: Final = {SimModel.DUO: "duo-meeting.toml"}
 _SHOW_KEYS: Final = {"name", "model", "firmware", "description"}
-_CHANNEL_KEYS: Final = {"channel", "muted", "hpf_hz", "processing"}
+_CHANNEL_KEYS: Final = {"channel", "muted", "hpf_hz", "processing", "fader_level"}
 _HPF_VERIFIED: Final = {(SimModel.DUO, "1.7.7")}
 """Where the Hz <-> stored map is hardware-verified (``domain.units``, H21). A show
 for any other model or firmware may not use ``hpf_hz``."""
@@ -44,6 +47,8 @@ class ChannelSettings:
     muted: bool | None = None
     hpf_hz: float | None = None
     processing: dict[str, bool] = field(default_factory=dict)
+    fader_level: float | None = None
+    """0-1, for a strip with a physical fader (the first four on the Duo)."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +90,11 @@ def _channel(raw: Any, i: int) -> ChannelSettings:
             raise ShowError(
                 f"{where}.hpf_hz: {hpf} is outside {units.HPF_MIN_HZ:g}-{units.HPF_MAX_HZ:g} Hz"
             )
+    level = raw.get("fader_level")
+    if level is not None and (
+        isinstance(level, bool) or not isinstance(level, int | float) or not 0 <= level <= 1
+    ):
+        raise ShowError(f"{where}.fader_level: must be a number from 0 to 1")
     processing = raw.get("processing", {})
     if not isinstance(processing, dict):
         raise ShowError(f"{where}.processing: must be a table")
@@ -97,6 +107,7 @@ def _channel(raw: Any, i: int) -> ChannelSettings:
         muted=muted,
         hpf_hz=None if hpf is None else float(hpf),
         processing=dict(processing),
+        fader_level=None if level is None else float(level),
     )
 
 
@@ -175,6 +186,13 @@ def apply_show(root: Node, show: Show) -> None:
             node.properties[chans.PROCESSORS[key]] = jv.VBool(on)
         if settings.hpf_hz is not None:
             node.properties["hpfFrequency"] = jv.VDouble.of(units.hpf_stored(settings.hpf_hz))
+        if settings.fader_level is not None:
+            faders = physical_nodes(root, "FADER")
+            if strip.index >= min(len(faders), PHYSICAL_FADERS):
+                raise ShowError(f"channel[{i}].fader_level: {strip.name} has no physical fader")
+            faders[strip.index].properties["faderLevel"] = jv.VInt(
+                round(settings.fader_level * FADER_MAX)
+            )
         if settings.muted is not None:
             wire = mute.mute_to_wire(settings.muted)
             node.properties["channelOutputMute"] = wire

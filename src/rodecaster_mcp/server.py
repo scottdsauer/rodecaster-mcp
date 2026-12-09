@@ -63,7 +63,7 @@ from rodecaster_mcp.device import (
 )
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
 from rodecaster_mcp.model.tree import StateTree
-from rodecaster_mcp.panel.host import PanelHost
+from rodecaster_mcp.panel.host import DeskHandler, PanelHost
 from rodecaster_mcp.panel.hub import EventHub
 from rodecaster_mcp.panel.recorder import Recorder
 from rodecaster_mcp.panel.viewmodel import ConsoleView, build_view
@@ -1114,12 +1114,17 @@ def build_server(
     if settings.record is not None and not simulated:
         # Safety E (#117): recordings are for publishing; a real console's session isn't.
         raise ValueError("RCD_RECORD is only allowed with RCD_SIMULATOR")
+    desk: DeskHandler | None = None
     if settings.simulator is not None and transport_factory is None and manager is None:
         # Safety A (#117): the simulator's own factory; the USB transport is never built.
         # Imported here so a real-hardware start never loads the simulator.
         from rodecaster_mcp.simulator import SimModel, simulator_factory
+        from rodecaster_mcp.simulator.desk import Desk
 
-        transport_factory = simulator_factory(SimModel(settings.simulator))
+        factory = simulator_factory(SimModel(settings.simulator))
+        transport_factory = factory
+        if factory.model is SimModel.DUO:  # the desk is mapped for the Duo (H7, H12)
+            desk = Desk(factory.device).act
     mgr = manager or DeviceManager(
         dry_run=settings.dry_run,
         write_tier=settings.write_tier,
@@ -1139,7 +1144,7 @@ def build_server(
     voice = VoiceCheckState(audio_io)
 
     recorder = Recorder(events, Path(settings.record)) if settings.record else None
-    panel_host = PanelHost(events)
+    panel_host = PanelHost(events, desk=desk)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
