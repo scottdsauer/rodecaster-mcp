@@ -1,0 +1,24 @@
+{"outcome": "ok", "tool": "get_status", "type": "activity"}
+{"outcome": "ok", "tool": "take_snapshot", "type": "activity"}
+{"action": "taken", "type": "snapshot"}
+{"outcome": "sent", "tool": "mute_channel", "type": "activity"}
+{"by": "claude", "channel": "Channel 1", "field": "muted", "from": false, "to": true, "type": "change"}
+{"outcome": "noop", "tool": "mute_channel", "type": "activity"}
+{"by": "hand", "channel": "Channel 2", "field": "muted", "from": true, "to": false, "type": "change"}
+{"by": "hand", "channel": "Channel 4", "field": "level", "from": 0.654, "to": 0.85, "type": "change"}
+{"outcome": "sent", "tool": "set_processing", "type": "activity"}
+{"by": "claude", "channel": "Channel 1", "field": "processing.hpf", "from": true, "to": false, "type": "change"}
+{"outcome": "refused", "tool": "mute_channel", "type": "activity"}
+{"outcome": "refused", "tool": "mute_channel", "type": "activity"}
+{"outcome": "refused", "tool": "set_processing", "type": "activity"}
+{"outcome": "ok", "tool": "run_checkup", "type": "activity"}
+{"findings": [["in-use-channel-muted", "Channel 1"], ["strip-live-without-source", "Channel 5"], ["strip-live-without-source", "Channel 6"], ["strip-live-without-source", "Channel 7"], ["unused-channel-live", "Channel 2"]], "tool": "run_checkup", "type": "result"}
+{"outcome": "ok", "tool": "diff_snapshot", "type": "activity"}
+{"outcome": "ok", "tool": "plan_restore", "type": "activity"}
+{"by_hand_count": 2, "tool": "plan_restore", "type": "result", "write_count": 2}
+{"outcome": "sent", "tool": "restore_snapshot", "type": "activity"}
+{"action": "restored", "type": "snapshot"}
+{"by": "claude", "channel": "Channel 1", "field": "muted", "from": true, "to": false, "type": "change"}
+{"by": "claude", "channel": "Channel 1", "field": "processing.hpf", "from": false, "to": true, "type": "change"}
+{"outcome": "ok", "tool": "run_checkup", "type": "activity"}
+{"findings": [["strip-live-without-source", "Channel 5"], ["strip-live-without-source", "Channel 6"], ["strip-live-without-source", "Channel 7"], ["unused-channel-live", "Channel 2"]], "tool": "run_checkup", "type": "result"}
