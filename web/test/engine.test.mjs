@@ -180,3 +180,91 @@ test("reset restores the show and re-announces", async () => {
   assert.equal(ch(e, "Channel 1").muted, false);
   assert.deepEqual(evs.map((x) => x.type), ["hello", "state"]);
 });
+
+test("snapshot, hand change, diff lists it", async () => {
+  const e = createEngine(data);
+  await e.call("take_snapshot", { label: "before" });
+  e.desk({ action: "mute", fader: 2 });
+  const d = await e.call("diff_snapshot", {});
+  assert.deepEqual(d.result.changes.map((c) => [c.where, c.field, c.before, c.after]), [["Channel 2", "muted", true, false]]);
+});
+
+test("diff with no snapshot is refused; snapshot emits taken event", async () => {
+  const e = createEngine(data);
+  const r = await e.call("diff_snapshot", {});
+  assert.equal(r.outcome, "refused");
+  assert.equal(r.detail, "no snapshot yet: take one first");
+  const evs = rec(e); evs.length = 0;
+  const s = await e.call("take_snapshot", { label: "Pre Show" });
+  assert.equal(s.result.id, "snap-1-pre-show");
+  assert.deepEqual(evs.map((x) => x.type), ["activity", "activity", "snapshot"]);
+  assert.deepEqual([evs[2].action, evs[2].id, evs[2].label], ["taken", "snap-1-pre-show", "Pre Show"]);
+});
+
+test("plan splits writes from by-hand steps; restore applies writes", async () => {
+  const e = createEngine(data);
+  await e.call("take_snapshot", {});
+  await e.call("mute_channel", { channel: "1" });
+  e.desk({ action: "mute", fader: 2 });
+  e.desk({ action: "fader", fader: 4, level: 0.85 });
+  const p = await e.call("plan_restore", {});
+  assert.equal(p.result.write_count, 1);
+  assert.equal(p.result.by_hand_count, 2);
+  assert.ok(p.result.by_hand.some((s) => /Channel 2: press its mute button/.test(JSON.stringify(s))));
+  const r = await e.call("restore_snapshot", { plan_id: p.result.plan_id });
+  assert.equal(r.outcome, "sent");
+  assert.equal(ch(e, "Channel 1").muted, false);
+  assert.equal((await e.call("restore_snapshot", { plan_id: p.result.plan_id })).outcome, "refused");
+});
+
+test("golden scenario plan: 2 writes, 2 by hand; restore event order", async () => {
+  const e = createEngine(data);
+  await e.call("take_snapshot", {});
+  await e.call("mute_channel", { channel: "1" });
+  await e.call("set_processing", { channel: "1", processor: "hpf", enabled: false });
+  e.desk({ action: "mute", fader: 2 });
+  e.desk({ action: "fader", fader: 4, level: 0.85 });
+  const p = await e.call("plan_restore", {});
+  assert.equal(p.result.write_count, 2);
+  assert.equal(p.result.by_hand_count, 2);
+  const evs = rec(e); evs.length = 0;
+  await e.call("restore_snapshot", { plan_id: p.result.plan_id });
+  assert.deepEqual(evs.map((x) => [x.type, x.phase ?? x.action ?? x.field]),
+    [["activity", "start"], ["activity", "end"], ["snapshot", "restored"], ["change", "muted"], ["change", "processing.hpf"]]);
+  assert.equal(evs[2].id, p.result.plan_id);
+  assert.equal(evs[3].cause, evs[0].id);
+});
+
+test("checkup on the demo show flags Channels 5-7", async () => {
+  const r = await createEngine(data).call("run_checkup", { profile: data.checkup.profile });
+  assert.equal(r.outcome, "ok");
+  assert.deepEqual(r.result.findings.map((f) => [f.rule, f.channel]),
+    [["strip-live-without-source", "Channel 5"], ["strip-live-without-source", "Channel 6"], ["strip-live-without-source", "Channel 7"]]);
+  assert.equal(r.result.findings[0].id, "F1");
+  assert.equal(r.result.findings[0].citation, data.checkup.rules["strip-live-without-source"].citation);
+  assert.deepEqual(r.result.advice, data.checkup.advice);
+});
+
+test("checkup sees an in-use mic muted, ordered blocker first", async () => {
+  const e = createEngine(data); await e.call("mute_channel", { channel: "1" });
+  const r = await e.call("run_checkup", { profile: data.checkup.profile });
+  const f = r.result.findings.find((x) => x.rule === "in-use-channel-muted");
+  assert.equal(f.title, "Channel 1 (host) is in use but muted");
+  assert.equal(r.result.findings[0].id, "F1");
+  assert.equal(r.result.findings[0].rule, "in-use-channel-muted");
+  assert.equal(f.severity, "blocker");
+  assert.deepEqual(f.fix, { tool: "unmute_channel", args: { channel: "Channel 1" } });
+});
+
+test("checkup: unused live and bypassed processing", async () => {
+  const e = createEngine(data);
+  e.desk({ action: "mute", fader: 2 }); // Channel 2 unmuted, profile says unused
+  e.desk({ action: "processing", channel: "Channel 3", processor: "hpf", enabled: true });
+  e.desk({ action: "processing", channel: "Channel 3", processor: "bypass_processing", enabled: true });
+  const r = await e.call("run_checkup", { profile: data.checkup.profile });
+  const by = Object.fromEntries(r.result.findings.map((f) => [f.rule + ":" + f.channel, f]));
+  assert.equal(by["unused-channel-live:Channel 2"].title, "Channel 2 isn't in use but is live in every mix");
+  assert.equal(by["processing-bypassed:Channel 3"].title, "Channel 3: processing is set up but bypassed");
+  assert.deepEqual(by["processing-bypassed:Channel 3"].fix,
+    { tool: "set_processing", args: { channel: "Channel 3", processor: "bypass_processing", enabled: false } });
+});

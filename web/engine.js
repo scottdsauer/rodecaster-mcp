@@ -18,6 +18,9 @@
     const subscribers = new Set();
     let channels = clone(data.channels);
     let counter = 0;
+    let snapshots = [];
+    let plans = new Map();
+    let planCounter = 0;
 
     const now = () => round3((Date.now() - started) / 1000);
     const emit = (ev) => {
@@ -108,7 +111,160 @@
       };
     }
 
+    const PROC_LABEL = {
+      aphex: "Aphex", bypass_processing: "processing bypass", compressor: "compressor",
+      deesser: "de-esser", eq: "EQ", hpf: "high-pass filter", noise_gate: "noise gate",
+    };
+    const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "snapshot";
+    const onOff = (v) => (v ? "on" : "off");
+
+    function findSnapshot(id) {
+      if (id === undefined || id === null || id === "") return snapshots[snapshots.length - 1] || null;
+      return snapshots.find((s) => s.id === id) || null;
+    }
+
+    // view-field differences, current console vs a snapshot (snapshot is the target)
+    function viewDiff(snap, current) {
+      const out = [];
+      for (const b of snap.channels) {
+        const a = current.find((c) => c.name === b.name);
+        if (!a) continue;
+        if (b.muted !== a.muted) out.push({ ch: a, field: "muted", before: b.muted, after: a.muted });
+        if (b.level !== a.level) out.push({ ch: a, field: "level", before: b.level, after: a.level });
+        for (const p of Object.keys(a.processing)) {
+          if (b.processing[p] !== a.processing[p]) out.push({ ch: a, field: "processing." + p, before: b.processing[p], after: a.processing[p] });
+        }
+      }
+      return out;
+    }
+
+    function summarize(d) {
+      if (d.field === "muted") return `${d.ch.name}: ${d.before ? "muted" : "live"} -> ${d.after ? "muted" : "live"}`;
+      if (d.field === "level") return `${d.ch.name}: fader ${Math.round(d.before * 100)}% -> ${Math.round(d.after * 100)}%`;
+      const p = d.field.slice("processing.".length);
+      return `${d.ch.name}: ${PROC_LABEL[p] || p} ${onOff(d.before)} -> ${onOff(d.after)}`;
+    }
+
+    function planFor(snap) {
+      const writes = [];
+      const byHand = [];
+      const unmapped = data.refusals.unmapped_mute || {};
+      for (const d of viewDiff(snap, channels)) {
+        const target = d.before; // restore = put the snapshot value back
+        const name = d.ch.name;
+        if (d.field === "muted") {
+          if (!d.ch.master && !Object.prototype.hasOwnProperty.call(unmapped, name)) {
+            writes.push({ channel: name, field: d.field, tool: target ? "mute_channel" : "unmute_channel", args: { channel: name }, summary: summarize(d) });
+          } else {
+            byHand.push({ channel: name, field: d.field, step: `${name}: press its mute button` });
+          }
+        } else if (d.field === "level") {
+          const pos = d.ch.fader != null ? `move fader ${d.ch.fader}` : "move its fader";
+          byHand.push({ channel: name, field: d.field, step: `${name}: ${pos} to ${Math.round(target * 100)}%` });
+        } else {
+          const p = d.field.slice("processing.".length);
+          if (data.tiers[p] <= 1) {
+            writes.push({ channel: name, field: d.field, tool: "set_processing", args: { channel: name, processor: p, enabled: target }, summary: summarize(d) });
+          } else {
+            byHand.push({ channel: name, field: d.field, step: `${name}: turn ${PROC_LABEL[p] || p} ${onOff(target)} on the touchscreen` });
+          }
+        }
+      }
+      return { writes, byHand };
+    }
+
+    function ruleOf(id) {
+      const r = data.checkup.rules[id];
+      return { severity: r.severity, why: r.why, citation: r.citation, url: r.url };
+    }
+
+    const SEVERITY_ORDER = { blocker: 0, warning: 1, tip: 2 };
+    const RULE_ORDER = ["in-use-channel-muted", "unused-channel-live", "strip-live-without-source", "processing-bypassed"];
+
+    function checkup(profile) {
+      const uses = new Map(((profile && profile.channels) || []).map((u) => [u.channel, u]));
+      const found = [];
+      const add = (rule, c, title, fix) => found.push({ rule, channel: c.name, title, fix });
+      for (const c of channels.filter((x) => !x.master)) {
+        const use = uses.get(c.name);
+        const who = use && use.who ? ` (${use.who})` : "";
+        if (use && use.in_use && c.muted === true) {
+          add("in-use-channel-muted", c, `${c.name}${who} is in use but muted`, { tool: "unmute_channel", args: { channel: c.name } });
+        }
+        if (use && !use.in_use && c.muted === false) {
+          add("unused-channel-live", c, `${c.name} isn't in use but is live in every mix`, { tool: "mute_channel", args: { channel: c.name } });
+        }
+        if (data.unassigned.includes(c.name) && c.muted === false && !(use && use.in_use)) {
+          add("strip-live-without-source", c, `${c.name} has no input assigned but isn't muted`, { tool: "mute_channel", args: { channel: c.name } });
+        }
+        if (c.processing.bypass_processing === true && !(use && !use.in_use)
+            && Object.keys(c.processing).some((p) => p !== "bypass_processing" && c.processing[p] === true)) {
+          add("processing-bypassed", c, `${c.name}: processing is set up but bypassed`,
+            { tool: "set_processing", args: { channel: c.name, processor: "bypass_processing", enabled: false } });
+        }
+      }
+      found.forEach((f, i) => { f.i = i; });
+      found.sort((a, b) => (SEVERITY_ORDER[data.checkup.rules[a.rule].severity] - SEVERITY_ORDER[data.checkup.rules[b.rule].severity])
+        || (RULE_ORDER.indexOf(a.rule) - RULE_ORDER.indexOf(b.rule)) || (a.i - b.i));
+      return found.map((f, n) => Object.assign({ id: "F" + (n + 1), rule: f.rule }, ruleOf(f.rule),
+        { title: f.title, channel: f.channel, fix: f.fix }));
+    }
+
     const TOOLS = {
+      take_snapshot(next, args) {
+        const label = args.label !== undefined && args.label !== null && String(args.label) !== "" ? String(args.label) : "snapshot";
+        const id = `snap-${snapshots.length + 1}-${slug(label)}`;
+        const snap = { id, label, channels: clone(channels) };
+        return {
+          outcome: "ok", result: { id, label, simulated: true },
+          apply: () => { snapshots.push(snap); },
+          events: [{ type: "snapshot", action: "taken", id, label }],
+        };
+      },
+      diff_snapshot(next, args) {
+        const snap = findSnapshot(args.snapshot_id);
+        if (!snap) return refuse(args.snapshot_id ? `unknown snapshot: ${args.snapshot_id}` : "no snapshot yet: take one first");
+        const changes = viewDiff(snap, channels).map((d) => ({
+          where: d.ch.name, field: d.field, before: d.before, after: d.after, summary: summarize(d),
+        }));
+        return { outcome: "ok", result: { snapshot: snap.id, change_count: changes.length, changes } };
+      },
+      plan_restore(next, args) {
+        const snap = findSnapshot(args.snapshot_id);
+        if (!snap) return refuse(args.snapshot_id ? `unknown snapshot: ${args.snapshot_id}` : "no snapshot yet: take one first");
+        const { writes, byHand } = planFor(snap);
+        const planId = `plan-${planCounter + 1}`;
+        const message = writes.length + byHand.length === 0
+          ? "Nothing to restore: the console already matches the snapshot."
+          : `${writes.length} change(s) can be written now; ${byHand.length} must be changed by hand.`;
+        return {
+          outcome: "ok",
+          result: { plan_id: planId, writes, by_hand: byHand, write_count: writes.length, by_hand_count: byHand.length, message },
+          apply: () => { planCounter += 1; plans.set(planId, { snapshot: snap.id, writes, byHand }); },
+        };
+      },
+      restore_snapshot(next, args) {
+        const plan = plans.get(args.plan_id);
+        if (!plan) return refuse("unknown or expired plan_id; call plan_restore again");
+        const applied = [];
+        for (const w of plan.writes) {
+          const r = w.tool === "set_processing"
+            ? setProcessing(next, w.args)
+            : setMute(next, w.args, w.tool === "mute_channel");
+          applied.push({ channel: w.channel, field: w.field, outcome: r.outcome });
+        }
+        const sent = applied.some((a) => a.outcome === "sent");
+        const message = `Restored ${applied.filter((a) => a.outcome === "sent").length} change(s); ${plan.byHand.length} still need to be changed by hand.`;
+        return {
+          outcome: sent ? "sent" : "noop", detail: message,
+          result: { plan_id: args.plan_id, applied, by_hand: plan.byHand, by_hand_count: plan.byHand.length, simulated: true, message },
+          apply: () => { plans.delete(args.plan_id); },
+          events: [{ type: "snapshot", action: "restored", id: args.plan_id }],
+        };
+      },
+      run_checkup(next, args) {
+        return { outcome: "ok", result: { findings: checkup(args.profile), advice: clone(data.checkup.advice) } };
+      },
       get_status() {
         return {
           outcome: "ok",
@@ -159,6 +315,7 @@
           res = fn(next, args || {});
           // test-only hook: set by tests to force a throw after the tool ran
           if (engine._failNext) { engine._failNext = false; throw new Error("simulated failure"); }
+          if (res.apply) res.apply();
         } catch (err) {
           engine._failNext = false;
           next = null;
@@ -168,6 +325,7 @@
         const end = { type: "activity", phase: "end", id, tool, outcome: res.outcome };
         if (res.detail !== undefined) end.detail = res.detail;
         emit(end);
+        for (const ev of res.events || []) emit(ev);
         if (res.outcome === "sent" && next) commit(next, id);
         return { id, tool, outcome: res.outcome, detail: res.detail, result: res.result };
       },
@@ -189,6 +347,9 @@
       reset() {
         channels = clone(data.channels);
         counter = 0;
+        snapshots = [];
+        plans = new Map();
+        planCounter = 0;
         announce();
       },
     };
