@@ -61,6 +61,29 @@ onto a real console (or the reverse). The voice check isn't available in the
 simulator yet. Built from the public structure fixtures: nothing in it came
 from anyone's console.
 
+## Watch it live
+
+Ask Claude to **open the panel** (the `open_panel` tool). You get a private
+link to a page on your own Mac that shows the console's channel strips and,
+as it happens, every tool call Claude makes: what it did, the reason it gave,
+whether the safety layer refused it, and which changes came from Claude
+versus someone at the console. It works for the simulator and for a real
+console.
+
+The page is read-only (it can't change anything), listens on 127.0.0.1 only,
+and needs the token in its link. It only ever receives a small, explicitly
+chosen view of the console (names, mutes, processing on/off), never raw
+settings, so your Wi-Fi password and serial numbers have no way onto it.
+The event format is in [docs/panel-events.md](docs/panel-events.md).
+
+<p align="center">
+  <img src="docs/examples/simulator-session/panel-live.jpg" alt="The live panel: an activity feed of Claude's tool calls with its reasons on the left, nine channel strips on the right with Channel 2 just muted by Claude, and a SIMULATED badge" width="100%">
+</p>
+
+To save a simulator session for replay, set `RCD_RECORD=session.jsonl`
+alongside `RCD_SIMULATOR` (it's refused for real consoles), then open the
+panel with `?replay=` pointing at the file.
+
 ## Setup
 
 Requirements: macOS (Linux should work), [uv](https://docs.astral.sh/uv/), and
@@ -125,6 +148,7 @@ reports why it is not connected, and the next call retries.
 | Flag | Default | Effect |
 |---|---|---|
 | `RCD_DRY_RUN` | `1` (`0` with `RCD_SIMULATOR`) | Encode and report writes; send nothing |
+| `RCD_RECORD` | unset | With `RCD_SIMULATOR` only: record the session's panel events to this `.jsonl` file |
 | `RCD_SIMULATOR` | unset | `duo` or `pro2`: drive a virtual console instead of USB hardware (see [Try it without a console](#try-it-without-a-console)) |
 | `RCD_READ_ONLY` | `0` | `1` registers no mutating tools at all |
 | `RCD_WRITE_TIER` | `1` | Highest allowlist tier the write gate accepts (1-3). Tier 1 = strip mute, HPF on/off |

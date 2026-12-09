@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import anyio
 import anyio.to_thread
@@ -31,6 +32,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated
 from mcp.types import (
+    CallToolResult,
     ElicitRequest,
     ElicitRequestFormParams,
     ElicitResult,
@@ -46,6 +48,7 @@ from rodecaster_mcp.config import (
     ENV_READ_ONLY,
     approval_from_env,
     env_flag,
+    record_path_from_env,
     simulator_from_env,
     write_tier_from_env,
 )
@@ -55,10 +58,15 @@ from rodecaster_mcp.device import (
     PROTOCOL_URI,
     STATE_URI,
     DeviceManager,
+    DeviceUnavailableError,
     TransportFactory,
 )
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.panel.host import PanelHost
+from rodecaster_mcp.panel.hub import EventHub
+from rodecaster_mcp.panel.recorder import Recorder
+from rodecaster_mcp.panel.viewmodel import ConsoleView, build_view
 from rodecaster_mcp.safety import approval as appr
 from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
 from rodecaster_mcp.schemas import (
@@ -67,6 +75,7 @@ from rodecaster_mcp.schemas import (
     EndVoiceCheckOut,
     NodeOut,
     PadList,
+    PanelOut,
     PlayClipOut,
     PropertyOut,
     ReleaseOut,
@@ -140,6 +149,15 @@ real hardware.
 
 INSTRUCTIONS = _instructions()
 
+ReasonArg = Annotated[
+    str | None,
+    Field(
+        max_length=200,
+        description="Optional: why you are doing this, in a few words for the user "
+        '(shown on the live panel, e.g. "cut rumble before the 2pm call")',
+    ),
+]
+
 ChannelArg = Annotated[
     str,
     Field(description='Channel by strip position: "Channel 1", "channel-1" or "1" (1-based)'),
@@ -160,6 +178,8 @@ _SNAPSHOT = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempo
 _RECORD = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False)
 """record_voice_check records the user's mic (with consent) into memory; it changes no
 console state."""
+_PANEL = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
+"""open_panel starts a local, read-only web server; it never changes console state."""
 _END_VOICE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
 """end_voice_check deletes the session's clips (and with keep=true writes WAV files)."""
 _RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
@@ -179,6 +199,8 @@ class Settings:
     """``off`` or ``elicit`` (``RCD_APPROVAL``); see :mod:`.safety.approval`."""
     simulator: str | None = None
     """``duo``/``pro2`` (``RCD_SIMULATOR``): drive a virtual console, never hardware (#117)."""
+    record: str | None = None
+    """``RCD_RECORD``: record panel events to this ``.jsonl`` file (simulator only, #117)."""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -191,6 +213,7 @@ class Settings:
             write_tier=write_tier_from_env(env),
             approval=approval_from_env(env),
             simulator=simulator,
+            record=record_path_from_env(env),
         )
 
 
@@ -335,6 +358,7 @@ def _register_snapshot_tools(
                 'starting with "auto: ")'
             ),
         ] = None,
+        reason: ReasonArg = None,
     ) -> SnapshotInfo:
         """Save a snapshot of the console's current settings on this machine.
 
@@ -430,6 +454,7 @@ def _register_mutating_tools(
     async def restore_snapshot(
         plan_id: Annotated[str, Field(description="From plan_restore, after the user said yes")],
         ctx: Context,
+        reason: ReasonArg = None,
     ) -> RestoreOutcomeOut | InputRequiredResult:
         """Write a plan_restore plan back to the console, one setting at a time.
 
@@ -451,7 +476,9 @@ def _register_mutating_tools(
         )
 
     @mcp.tool(annotations=_TOGGLE)
-    async def mute_channel(channel: ChannelArg, ctx: Context) -> WriteOutcome | InputRequiredResult:
+    async def mute_channel(
+        channel: ChannelArg, ctx: Context, reason: ReasonArg = None
+    ) -> WriteOutcome | InputRequiredResult:
         """Mute one channel strip (all of its output mixes follow).
 
         Dry-run by default: returns the frame that would be sent and sends nothing.
@@ -460,7 +487,7 @@ def _register_mutating_tools(
 
     @mcp.tool(annotations=_TOGGLE)
     async def unmute_channel(
-        channel: ChannelArg, ctx: Context
+        channel: ChannelArg, ctx: Context, reason: ReasonArg = None
     ) -> WriteOutcome | InputRequiredResult:
         """Unmute one channel strip. Dry-run by default."""
         return await run(ctx, lambda: handlers.set_mute(mgr, channel, muted=False))
@@ -471,6 +498,7 @@ def _register_mutating_tools(
         processor: Annotated[Processor, Field(description="Which processing block")],
         enabled: Annotated[bool, Field(description="true = on, false = off")],
         ctx: Context,
+        reason: ReasonArg = None,
     ) -> WriteOutcome | InputRequiredResult:
         """Turn a channel's processing block on or off (HPF, gate, compressor, ...).
 
@@ -489,6 +517,7 @@ def _register_mutating_tools(
             Field(description="New value; JSON bool, integer or number matching the property"),
         ],
         ctx: Context,
+        reason: ReasonArg = None,
     ) -> WriteOutcome | InputRequiredResult:
         """Raw escape hatch: write one allowlisted property at a path.
 
@@ -928,6 +957,131 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
         )
 
 
+_ARG_TEXT_MAX = 200
+
+
+def _panel_args(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A tool call's arguments as the panel shows them: small JSON values only."""
+    out: dict[str, Any] = {}
+    for key, value in arguments.items():
+        if key == "reason":
+            continue
+        if isinstance(value, str):
+            out[key] = value[:_ARG_TEXT_MAX]
+        elif value is None or isinstance(value, bool | int | float):
+            out[key] = value
+        elif isinstance(value, list) and all(isinstance(v, int) for v in value):
+            out[key] = value[:16]
+    return out
+
+
+def _outcome(result: Any) -> tuple[str, str | None]:
+    if isinstance(result, InputRequiredResult):
+        return "approval_needed", "waiting for the console owner's approval"
+    if getattr(result, "is_error", False):
+        return "refused", _first_text(result)
+    data = getattr(result, "structured_content", None) or {}
+    detail = data.get("message") if isinstance(data.get("message"), str) else None
+    if "not_attempted" in data:  # restore_snapshot: it can stop partway
+        sent_any = any(step.get("sent") for step in data.get("done") or [])
+        if data.get("awaiting_approval"):
+            return "approval_needed", detail
+        if data.get("failed"):
+            return ("partial" if sent_any else "refused"), detail
+        if data.get("dry_run"):
+            return "dry_run", detail
+        return ("sent" if sent_any else "noop"), detail
+    if data.get("noop") is True:
+        return "noop", detail
+    if data.get("sent") is True:
+        return "sent", detail
+    if data.get("dry_run") is True and "sent" in data:
+        return "dry_run", detail
+    return "ok", detail
+
+
+_MCP_ERROR_PREFIX = re.compile(r"^Error executing tool \S+: ")
+
+
+def _first_text(result: Any) -> str | None:
+    for block in getattr(result, "content", None) or []:
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            return _MCP_ERROR_PREFIX.sub("", text)[:300]
+    return None
+
+
+_CONSOLE_WRITERS = frozenset(
+    {"mute_channel", "unmute_channel", "set_processing", "set_property", "restore_snapshot"}
+)
+"""Tools whose real (non-dry-run) calls can change the console: the only ones a
+change is ever attributed to."""
+
+
+class _PanelServer(MCPServer):
+    """MCPServer that tells the panel's hub about every tool call (#117 phase 2)."""
+
+    hub: EventHub
+    dry_run: bool = True
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> CallToolResult | InputRequiredResult:
+        reason = arguments.get("reason")
+        aid = self.hub.activity_start(
+            name,
+            _panel_args(arguments),
+            reason if isinstance(reason, str) else None,
+            causal=name in _CONSOLE_WRITERS and not self.dry_run,
+        )
+        try:
+            result = await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            self.hub.activity_end(aid, name, "refused", _MCP_ERROR_PREFIX.sub("", str(exc))[:300])
+            raise
+        except BaseException as exc:
+            self.hub.activity_end(aid, name, "error", type(exc).__name__)
+            raise
+        outcome, detail = _outcome(result)
+        self.hub.activity_end(aid, name, outcome, detail)
+        data = getattr(result, "structured_content", None) or {}
+        if outcome == "approval_needed":
+            self.hub.publish("approval", state="pending", tool=name)
+        elif name == "take_snapshot" and outcome == "ok":
+            self.hub.publish("snapshot", action="taken", id=data.get("id"), label=data.get("label"))
+        elif name == "restore_snapshot" and outcome == "sent":
+            self.hub.publish("snapshot", action="restored", id=data.get("plan_id"))
+        return result
+
+
+def _register_panel_tool(mcp: MCPServer, mgr: DeviceManager, host: PanelHost) -> None:
+    """The live panel (#117 phase 2). Always registered: it only reads."""
+
+    @mcp.tool(annotations=_PANEL)
+    def open_panel() -> PanelOut:
+        """Start the live panel and return its URL: a read-only page on this Mac that
+        shows the console and every tool call, with your reasons, as it happens.
+
+        Give the user the URL to open in a browser. Pass a short reason on the
+        tools that change things, so the panel can show the user why. The page
+        binds to 127.0.0.1 only, needs the private token in the URL, and cannot
+        change anything.
+        """
+        host.start()
+        try:
+            mgr.read(lambda tree: None)  # connect, so the panel has a console to show
+            connected = True
+        except DeviceUnavailableError:
+            connected = False
+        note = (
+            "Open the URL in a browser on this Mac. It shows the console live, "
+            "and every tool call with its reason."
+        )
+        if not connected:
+            note += " The console isn't connected yet; the panel fills in once it is."
+        return PanelOut(url=host.url, simulated=mgr.simulated, connected=connected, note=note)
+
+
 def simulator_prefix(*, simulated: bool, message: str) -> str:
     """Approval prompts for a simulated console say so (safety B, #117)."""
     return f"[SIMULATOR] {message}" if simulated else message
@@ -946,6 +1100,7 @@ def build_server(
     manager: DeviceManager | None = None,
     snapshot_store: SnapshotStore | None = None,
     audio_io: AudioIO | None = None,
+    hub: EventHub | None = None,
 ) -> MCPServer:
     """Construct the MCP server with tools registered according to ``settings``.
 
@@ -956,6 +1111,9 @@ def build_server(
     """
     settings = Settings.from_env() if settings is None else settings
     simulated = settings.simulator is not None
+    if settings.record is not None and not simulated:
+        # Safety E (#117): recordings are for publishing; a real console's session isn't.
+        raise ValueError("RCD_RECORD is only allowed with RCD_SIMULATOR")
     if settings.simulator is not None and transport_factory is None and manager is None:
         # Safety A (#117): the simulator's own factory; the USB transport is never built.
         # Imported here so a real-hardware start never loads the simulator.
@@ -974,13 +1132,22 @@ def build_server(
         # Safety A (#117): one source of truth for "is this a virtual console".
         raise ValueError("the manager's simulated flag must match settings.simulator")
     bus = InMemorySubscriptionBus()
+    events = hub or EventHub()
+    events.server_version = __version__
+    if settings.simulator == "duo":
+        events.show = "meeting"
     voice = VoiceCheckState(audio_io)
+
+    recorder = Recorder(events, Path(settings.record)) if settings.record else None
+    panel_host = PanelHost(events)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
+        if recorder is not None:
+            recorder.start()
         try:
             async with anyio.create_task_group() as tg:
-                tg.start_soon(_poll_loop, mgr, bus)
+                tg.start_soon(_poll_loop, mgr, bus, events)
                 try:
                     yield None
                 finally:
@@ -988,17 +1155,23 @@ def build_server(
         finally:
             # Release the exclusive handle even when the host cancels us (review M3.3).
             voice.close()  # drop any recorded clips (privacy, #95)
+            if recorder is not None:
+                recorder.stop()
+            panel_host.stop()
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(mgr.close)
 
-    mcp: MCPServer = MCPServer(
+    mcp = _PanelServer(
         SERVER_NAME,
         version=__version__,
         instructions=INSTRUCTIONS,
         lifespan=lifespan,
         subscriptions=bus,
     )
+    mcp.hub = events
+    mcp.dry_run = mgr.dry_run
     _register_read_tools(mcp, settings, mgr)
+    _register_panel_tool(mcp, mgr, panel_host)
     store = snapshot_store or SnapshotStore(snapshot_dir(simulated=mgr.simulated))
     plans = snap_handlers.PlanRegistry()
     _register_snapshot_tools(mcp, mgr, store, plans, read_only=settings.read_only)
@@ -1014,16 +1187,48 @@ def build_server(
     return mcp
 
 
-async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus) -> None:
+_Seen = tuple[StateTree, int] | None
+"""The tree object and content generation the panel last saw. The object matters:
+a full sync builds a new tree whose generation starts again at 1."""
+
+
+async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus, hub: EventHub) -> None:
+    seen: _Seen = None
     while True:
         await anyio.sleep(POLL_INTERVAL_S)
         try:
             uris = await anyio.to_thread.run_sync(mgr.poll_changes)
         except Exception:  # keep polling: a crash here would stop subscriptions
             log.exception("polling the device failed")
-            continue
+            uris = []
         for uri in uris:
             await bus.publish(ResourceUpdated(uri=uri))
+        # Always, not only while a panel watches: a late joiner then gets the current
+        # state instead of a burst of stale "changes" (cheap: only on new content).
+        seen = await _feed_panel(mgr, hub, seen)
+
+
+async def _feed_panel(mgr: DeviceManager, hub: EventHub, seen: _Seen) -> _Seen:
+    """Give the panel's hub a fresh view when the tree's content changed (#117)."""
+
+    def look(tree: StateTree) -> tuple[_Seen, ConsoleView | None]:
+        now = (tree, tree.content_generation)
+        if seen is not None and seen[0] is tree and seen[1] == now[1] and hub.view is not None:
+            return now, None
+        return now, build_view(tree, simulated=mgr.simulated)
+
+    try:
+        got = await anyio.to_thread.run_sync(mgr.peek, look)
+    except Exception:  # the panel must never stop the poller
+        log.exception("updating the panel failed")
+        return seen
+    if got is None:
+        hub.update_view(None)
+        return None
+    gen, view = got
+    if view is not None:
+        hub.update_view(view)
+    return gen
 
 
 def main() -> None:

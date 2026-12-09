@@ -33,6 +33,10 @@ ENV_SIMULATOR: Final[str] = "RCD_SIMULATOR"
 Unset or empty: real hardware. In simulator mode ``RCD_DRY_RUN`` defaults to off
 (writes change the fake console); the USB transport is never constructed."""
 
+ENV_RECORD: Final[str] = "RCD_RECORD"
+"""Path of a ``.jsonl`` file to record the session's panel events into (#117).
+Only with ``RCD_SIMULATOR``: recordings are meant to be published."""
+
 SIMULATOR_MODELS: Final[tuple[str, ...]] = ("duo", "pro2")
 
 REMOVED_ENV_FLAGS: Final[dict[str, str]] = {
@@ -116,3 +120,8 @@ def simulator_from_env(env: Mapping[str, str] | None = None) -> str | None:
     if value not in SIMULATOR_MODELS:
         raise ValueError(f"{ENV_SIMULATOR} must be one of {list(SIMULATOR_MODELS)}, got {raw!r}")
     return value
+
+
+def record_path_from_env(env: Mapping[str, str] | None = None) -> str | None:
+    raw = _env(env).get(ENV_RECORD)
+    return raw.strip() if raw is not None and raw.strip() else None

@@ -272,6 +272,22 @@ class DeviceManager:
                 raise DeviceUnavailableError(_unavailable(exc)) from exc
         raise AssertionError("unreachable")  # pragma: no cover
 
+    def peek[T](self, fn: Callable[[StateTree], T]) -> T | None:
+        """Run ``fn`` on the current tree if a session is open, else return None.
+
+        Never connects and never pumps (the poller does that), so the live panel
+        can watch without opening the console or adding device traffic (#117).
+        """
+        with self._lock:
+            session = self._session
+        if session is None or session.closed:
+            return None
+        with session.lock:
+            tree = session.tree
+            if session.closed or tree is None:
+                return None
+            return fn(tree)
+
     def tree(self) -> StateTree:
         """The current tree, after applying pending notifications.
 

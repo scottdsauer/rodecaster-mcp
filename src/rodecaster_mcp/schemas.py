@@ -76,6 +76,15 @@ class RecorderState(BaseModel):
     )
 
 
+class PanelOut(BaseModel):
+    """Result of ``open_panel`` (#117)."""
+
+    url: str = Field(description="Open this in a browser on this Mac; it holds a private token")
+    simulated: bool
+    connected: bool = Field(description="Whether the console is connected right now")
+    note: str
+
+
 class Status(BaseModel):
     server_version: str
     dry_run: bool

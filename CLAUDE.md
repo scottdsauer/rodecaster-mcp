@@ -131,6 +131,7 @@ src/rodecaster_mcp/
   snapshot/      configuration snapshots (#102): capture, local store, diff, restore planning, auto snapshots
   audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
   simulator/     virtual console (#117): SimulatedDevice, shipped structure fixtures, demo shows, RCD_SIMULATOR factory
+  panel/         live panel (#117): view model (mapped fields only), event hub, recorder, 127.0.0.1 SSE host, static UI
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```
@@ -152,7 +153,10 @@ npx @modelcontextprotocol/inspector uv run rodecaster-mcp   # manual testing
 
 Env flags: `RCD_DRY_RUN` (default on; off with `RCD_SIMULATOR`), `RCD_READ_ONLY` (default off),
 `RCD_SNAPSHOT_DIR` (default `~/.local/state/rodecaster-mcp/snapshots`),
-`RCD_SIMULATOR` (`duo`/`pro2`: a virtual console; the USB transport is never built).
+`RCD_SIMULATOR` (`duo`/`pro2`: a virtual console; the USB transport is never built),
+`RCD_RECORD` (simulator only: record panel events to a `.jsonl`).
+Panel event contract: `docs/panel-events.md`; regenerate the sample with
+`uv run python scripts/record_sample_session.py`.
 `uv run python scripts/sim_smoke.py` drives the real server over stdio against the simulator.
 
 ## Working together (two people, two Claude sessions)
