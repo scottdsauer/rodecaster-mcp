@@ -19,7 +19,7 @@ dry-run, read-only mode, and a mode-byte encoder that can never put the device
 into firmware-update mode).
 
 **Try it in your browser:** [scottdsauer.com/try/rodecaster](https://scottdsauer.com/try/rodecaster/)
-(coming with 0.4.0): a scripted assistant driving a virtual Duo, no install,
+(coming soon): a scripted assistant driving a virtual Duo, no install,
 no hardware.
 
 **Status: pre-alpha.** The MCP server reads the console's state, and every
@@ -114,7 +114,7 @@ claude mcp add rodecaster -- uvx rodecaster-mcp
 ```
 
 For Claude Desktop, use `"command": "uvx", "args": ["rodecaster-mcp"]` in the
-config below. Pin a version with `uvx rodecaster-mcp@0.3.0`.
+config below. Pin a version with `uvx rodecaster-mcp@0.4.0`.
 
 For the voice check (record a channel and grade how it sounds), add the `audio`
 extra: `claude mcp add rodecaster -- uvx --from 'rodecaster-mcp[audio]' rodecaster-mcp`

@@ -267,7 +267,7 @@
   "desk": "interactive",
   "firmware": "1.7.7",
   "model": "RØDECaster Duo",
-  "server_version": "0.3.0",
+  "server_version": "0.4.0",
   "show": "meeting",
   "simulated": true,
   "type": "hello",
@@ -297,7 +297,7 @@
   }
  },
  "schema": 1,
- "server_version": "0.3.0",
+ "server_version": "0.4.0",
  "tiers": {
   "aphex": 2,
   "bypass_processing": 2,
