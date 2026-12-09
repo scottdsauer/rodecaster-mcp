@@ -105,6 +105,7 @@ def test_static_files_when_present(host: PanelHost) -> None:
         ("/", "index.html", "text/html"),
         ("/panel.js", "panel.js", "text/javascript"),
         ("/panel.css", "panel.css", "text/css"),
+        ("/desk.js", "desk.js", "text/javascript"),
     ):
         r = _req(host, path)
         if (static / name).exists():

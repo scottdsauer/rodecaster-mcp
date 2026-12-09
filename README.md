@@ -77,8 +77,17 @@ settings, so your Wi-Fi password and serial numbers have no way onto it.
 The event format is in [docs/panel-events.md](docs/panel-events.md).
 
 <p align="center">
-  <img src="docs/examples/simulator-session/panel-live.jpg" alt="The live panel: an activity feed of Claude's tool calls with its reasons on the left, nine channel strips on the right with Channel 2 just muted by Claude, and a SIMULATED badge" width="100%">
+  <img src="docs/examples/simulator-session/virtual-desk.jpg" alt="The live panel with the virtual desk: Claude's tool call with its reason in violet above three changes made by hand at the console in teal, next to a tilted virtual RØDECaster Duo with faders, lit mute buttons, SMART pads and a touchscreen" width="100%">
 </p>
+
+**With the simulator, the console in the panel is a virtual desk you can
+play:** drag its faders, press its mute buttons, tap processing on its
+touchscreen. Each acts as a hand on the simulated console, so Claude sees it
+through its normal tools and the panel tags it "at the console", next to
+Claude's own changes. Claude still can't move a fader (they aren't
+motorised), and it can't mute the Wireless strip (that source's mix row isn't
+mapped yet), exactly as on a real Duo; your hand on the desk can. With a real
+Duo the desk is a read-only mirror of the hardware.
 
 To save a simulator session for replay, set `RCD_RECORD=session.jsonl`
 alongside `RCD_SIMULATOR` (it's refused for real consoles), then open the
