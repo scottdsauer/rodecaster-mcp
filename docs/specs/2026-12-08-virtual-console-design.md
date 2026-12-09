@@ -161,7 +161,8 @@ Events are JSON lines with `v` (schema version, starting at 1) and `t`
 ## 4. Error handling
 
 - Demo show errors (unknown name, wrong type, model/firmware mismatch) fail
-  at startup with the line number.
+  at startup and name the offending setting (for example
+  `channel[0].processing.reverb`).
 - The panel is never on the critical path. Each SSE client has a bounded
   queue and is dropped when it fills; publishing never blocks the
   DeviceManager (the panel's version of rule 3).
