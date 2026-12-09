@@ -202,6 +202,7 @@ def get_status(mgr: DeviceManager, *, read_only: bool) -> Status:
         "dry_run": mgr.dry_run,
         "read_only": read_only,
         "write_tier": int(mgr.write_tier),
+        "simulated": mgr.simulated,
         "voice_check": (
             "available"
             if voicecheck_handlers.available()
@@ -545,7 +546,8 @@ def _write(
                     if exc.code == "stale_generation" and attempt + 1 < WRITE_ATTEMPTS:
                         continue  # a delta landed; re-resolve on the new tree
                     raise
-                return _outcome(tool, tree, writer, target, result)
+                outcome = _outcome(tool, tree, writer, target, result)
+                return outcome.model_copy(update={"simulated": mgr.simulated})
         raise AssertionError("unreachable")  # pragma: no cover
     except DeviceUnavailableError as exc:
         raise ToolError(str(exc)) from exc

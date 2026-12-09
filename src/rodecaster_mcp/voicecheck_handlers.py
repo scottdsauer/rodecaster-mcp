@@ -81,6 +81,11 @@ class VoiceCheckState:
 def record_voice_check(
     mgr: DeviceManager, state: VoiceCheckState, channel: str, seconds: float, consent: bool
 ) -> VoiceCheckOut:
+    if mgr.simulated:
+        raise ToolError(
+            "not available in the simulator yet: a virtual console has no microphone "
+            "(planned, #117 phase 3). Nothing was recorded."
+        )
     if not consent:
         raise ToolError(
             "refused [no_consent]: ask the user first, every time: say which channel "

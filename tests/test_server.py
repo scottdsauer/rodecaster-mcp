@@ -36,6 +36,7 @@ async def test_server_info_listed_and_shape() -> None:
         "dry_run": True,
         "read_only": False,
         "approval": "off",
+        "simulated": False,
     }
 
 

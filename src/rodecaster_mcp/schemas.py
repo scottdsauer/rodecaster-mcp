@@ -27,6 +27,8 @@ class ServerInfo(BaseModel):
     read_only: bool
     approval: str = "off"
     """``RCD_APPROVAL``: ``off`` or ``elicit`` (owner approves first writes in the client)."""
+    simulated: bool = False
+    """``RCD_SIMULATOR`` is set: a virtual console, never hardware (#117)."""
 
 
 class DeviceIdentityOut(BaseModel):
@@ -80,6 +82,10 @@ class Status(BaseModel):
     read_only: bool
     write_tier: int
     connected: bool
+    simulated: bool = Field(
+        default=False,
+        description="A virtual console (RCD_SIMULATOR), not hardware; say so to the user",
+    )
     error: str | None = Field(None, description="Why the device is not available, if it is not")
     reconnects: int = Field(
         0,
@@ -264,6 +270,7 @@ class WriteOutcome(BaseModel):
         description="The entry's first real write is done on this model and firmware"
     )
     tier: int
+    simulated: bool = Field(default=False, description="Written to a virtual console, not hardware")
     frame_hex: str | None = Field(
         None, description="The encoded propertyChanged body (dry-run: what would be sent)"
     )

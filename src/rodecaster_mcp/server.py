@@ -21,6 +21,7 @@ import os
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
 import anyio
@@ -45,6 +46,7 @@ from rodecaster_mcp.config import (
     ENV_READ_ONLY,
     approval_from_env,
     env_flag,
+    simulator_from_env,
     write_tier_from_env,
 )
 from rodecaster_mcp.device import (
@@ -80,6 +82,7 @@ from rodecaster_mcp.schemas import (
     VoiceCheckOut,
     WriteOutcome,
 )
+from rodecaster_mcp.simulator import SimModel, simulator_factory
 from rodecaster_mcp.snapshot import handlers as snap_handlers
 from rodecaster_mcp.snapshot.auto import AutoSnapshotError, AutoSnapshots
 from rodecaster_mcp.snapshot.store import SnapshotStore, default_dir
@@ -130,6 +133,9 @@ also plans settings outside the allowlist (snapshot values only; the owner types
 confirmation code for each): offer it only when the user wants a full recovery.
 For a voice check (record the user's voice through the console and grade it), use the
 check-my-audio prompt. Ask before every recording; clips stay on this machine.
+If get_status says simulated, you are driving a virtual console started with
+RCD_SIMULATOR: say it is simulated whenever you report a change; nothing reaches
+real hardware.
 """
 
 
@@ -172,15 +178,20 @@ class Settings:
     write_tier: int = 1
     approval: str = "off"
     """``off`` or ``elicit`` (``RCD_APPROVAL``); see :mod:`.safety.approval`."""
+    simulator: str | None = None
+    """``duo``/``pro2`` (``RCD_SIMULATOR``): drive a virtual console, never hardware (#117)."""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
         env = os.environ if env is None else env
+        simulator = simulator_from_env(env)
         return cls(
-            dry_run=env_flag(env, ENV_DRY_RUN, default=True),
+            # A simulated console defaults to real writes: they only change the fake.
+            dry_run=env_flag(env, ENV_DRY_RUN, default=simulator is None),
             read_only=env_flag(env, ENV_READ_ONLY, default=False),
             write_tier=write_tier_from_env(env),
             approval=approval_from_env(env),
+            simulator=simulator,
         )
 
 
@@ -196,6 +207,7 @@ def _register_read_tools(mcp: MCPServer, settings: Settings, mgr: DeviceManager)
             dry_run=settings.dry_run,
             read_only=settings.read_only,
             approval=settings.approval,
+            simulated=settings.simulator is not None,
         )
 
     @mcp.tool(annotations=_READ)
@@ -531,7 +543,12 @@ async def _write_with_approval[T: BaseModel](
             "was sent."
         )
     code = appr.new_confirm_code()
-    message = appr.approval_message(cause.approved, cause.ident, cause.reasons, cause.reports, code)
+    message = simulator_prefix(
+        simulated=mgr.simulated,
+        message=appr.approval_message(
+            cause.approved, cause.ident, cause.reasons, cause.reports, code
+        ),
+    )
     key = appr.grant_key(cause.approved, cause.ident)
 
     version = ctx.protocol_version
@@ -910,6 +927,17 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
         )
 
 
+def simulator_prefix(*, simulated: bool, message: str) -> str:
+    """Approval prompts for a simulated console say so (safety B, #117)."""
+    return f"[SIMULATOR] {message}" if simulated else message
+
+
+def snapshot_dir(*, simulated: bool) -> Path:
+    """Simulator snapshots live in their own folder (safety D, #117)."""
+    base = default_dir()
+    return base / "simulated" if simulated else base
+
+
 def build_server(
     settings: Settings | None = None,
     *,
@@ -926,10 +954,15 @@ def build_server(
     even without the audio extra's sounddevice.
     """
     settings = Settings.from_env() if settings is None else settings
+    simulated = settings.simulator is not None
+    if settings.simulator is not None and transport_factory is None and manager is None:
+        # Safety A (#117): the simulator's own factory; the USB transport is never built.
+        transport_factory = simulator_factory(SimModel(settings.simulator))
     mgr = manager or DeviceManager(
         dry_run=settings.dry_run,
         write_tier=settings.write_tier,
         transport_factory=transport_factory,
+        simulated=simulated,
     )
     if mgr.dry_run != settings.dry_run:
         raise ValueError("the manager's dry_run must match the settings")
@@ -959,7 +992,7 @@ def build_server(
         subscriptions=bus,
     )
     _register_read_tools(mcp, settings, mgr)
-    store = snapshot_store or SnapshotStore(default_dir())
+    store = snapshot_store or SnapshotStore(snapshot_dir(simulated=mgr.simulated))
     plans = snap_handlers.PlanRegistry()
     _register_snapshot_tools(mcp, mgr, store, plans, read_only=settings.read_only)
     if not settings.read_only:
