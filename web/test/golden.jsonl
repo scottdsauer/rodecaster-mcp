@@ -1,0 +1,33 @@
+{"args": {}, "outcome": "ok", "tool": "get_status", "type": "activity"}
+{"args": {"channel": "Channel 5"}, "detail": "write refused [invalid_value]: strip has no input source assigned (channelInputSource < 0)", "outcome": "refused", "tool": "mute_channel", "type": "activity"}
+{"args": {"channel": "Channel 12"}, "detail": "refused [unknown_channel]: no channel 12. Valid names: Channel 1, Channel 2, Channel 3, Channel 4, Channel 5, Channel 6, Channel 7, Channel 8, Channel 9", "outcome": "refused", "tool": "mute_channel", "type": "activity"}
+{"args": {"channel": "Channel 3"}, "outcome": "sent", "tool": "mute_channel", "type": "activity"}
+{"by": "claude", "channel": "Channel 3", "field": "muted", "from": false, "to": true, "type": "change"}
+{"args": {}, "outcome": "ok", "tool": "diff_snapshot", "type": "activity"}
+{"changes": [["Channel 3", "muted"]], "snapshot": "auto: before mute_channel", "tool": "diff_snapshot", "type": "result"}
+{"args": {"channel": "Channel 3"}, "outcome": "sent", "tool": "unmute_channel", "type": "activity"}
+{"by": "claude", "channel": "Channel 3", "field": "muted", "from": true, "to": false, "type": "change"}
+{"args": {"label": "before"}, "outcome": "ok", "tool": "take_snapshot", "type": "activity"}
+{"action": "taken", "type": "snapshot"}
+{"args": {"channel": "Channel 1"}, "outcome": "sent", "tool": "mute_channel", "type": "activity"}
+{"by": "claude", "channel": "Channel 1", "field": "muted", "from": false, "to": true, "type": "change"}
+{"args": {"channel": "Channel 1"}, "outcome": "noop", "tool": "mute_channel", "type": "activity"}
+{"by": "hand", "channel": "Channel 2", "field": "muted", "from": true, "to": false, "type": "change"}
+{"by": "hand", "channel": "Channel 4", "field": "level", "from": 0.654, "to": 0.85, "type": "change"}
+{"args": {"channel": "Channel 1", "enabled": false, "processor": "hpf"}, "outcome": "sent", "tool": "set_processing", "type": "activity"}
+{"by": "claude", "channel": "Channel 1", "field": "processing.hpf", "from": true, "to": false, "type": "change"}
+{"args": {"channel": "Channel 9"}, "detail": "write refused [invalid_value]: the last CHANNEL is the master strip; strip mutes cover strips 0..n-2 only", "outcome": "refused", "tool": "mute_channel", "type": "activity"}
+{"args": {"channel": "Channel 2"}, "detail": "write refused [invalid_value]: source 19's mix row is not mapped yet (only sources 0..11 are), so this mute's side effects can't be verified; refused before sending (#45, H8)", "outcome": "refused", "tool": "mute_channel", "type": "activity"}
+{"args": {"channel": "Channel 1", "enabled": true, "processor": "eq"}, "detail": "write refused [tier]: CHANNEL.eqOn is tier 2", "outcome": "refused", "tool": "set_processing", "type": "activity"}
+{"args": {}, "outcome": "ok", "tool": "run_checkup", "type": "activity"}
+{"findings": [["in-use-channel-muted", "Channel 1"], ["strip-live-without-source", "Channel 5"], ["strip-live-without-source", "Channel 6"], ["strip-live-without-source", "Channel 7"], ["unused-channel-live", "Channel 2"]], "tool": "run_checkup", "type": "result"}
+{"args": {}, "outcome": "ok", "tool": "diff_snapshot", "type": "activity"}
+{"changes": [["Channel 1", "muted"], ["Channel 1", "processing.hpf"], ["Channel 2", "muted"]], "snapshot": "before", "tool": "diff_snapshot", "type": "result"}
+{"args": {}, "outcome": "ok", "tool": "plan_restore", "type": "activity"}
+{"by_hand_count": 2, "tool": "plan_restore", "type": "result", "write_count": 2, "writes": [{"channel": "Channel 1", "field": "muted", "from": true, "to": false}, {"channel": "Channel 1", "field": "processing.hpf", "from": false, "to": true}]}
+{"args": {"plan_id": "@last_plan"}, "outcome": "sent", "tool": "restore_snapshot", "type": "activity"}
+{"action": "restored", "type": "snapshot"}
+{"by": "claude", "channel": "Channel 1", "field": "muted", "from": true, "to": false, "type": "change"}
+{"by": "claude", "channel": "Channel 1", "field": "processing.hpf", "from": false, "to": true, "type": "change"}
+{"args": {}, "outcome": "ok", "tool": "run_checkup", "type": "activity"}
+{"findings": [["strip-live-without-source", "Channel 5"], ["strip-live-without-source", "Channel 6"], ["strip-live-without-source", "Channel 7"], ["unused-channel-live", "Channel 2"]], "tool": "run_checkup", "type": "result"}

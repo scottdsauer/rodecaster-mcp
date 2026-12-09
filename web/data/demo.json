@@ -1,0 +1,315 @@
+{
+ "channels": [
+  {
+   "fader": 1,
+   "hpf_hz": 80.0,
+   "label": "Mic 1",
+   "level": 0.748,
+   "master": false,
+   "muted": false,
+   "name": "Channel 1",
+   "number": 1,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": true,
+    "deesser": true,
+    "eq": false,
+    "hpf": true,
+    "noise_gate": true
+   },
+   "source_hint": "Mic 1",
+   "source_verified": false
+  },
+  {
+   "fader": 2,
+   "hpf_hz": 20.0,
+   "label": "Wireless",
+   "level": 0.0,
+   "master": false,
+   "muted": true,
+   "name": "Channel 2",
+   "number": 2,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": null,
+   "source_verified": false
+  },
+  {
+   "fader": 3,
+   "hpf_hz": 20.0,
+   "label": "USB 1",
+   "level": 0.402,
+   "master": false,
+   "muted": false,
+   "name": "Channel 3",
+   "number": 3,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "USB 1",
+   "source_verified": false
+  },
+  {
+   "fader": 4,
+   "hpf_hz": 20.0,
+   "label": "USB Chat",
+   "level": 0.654,
+   "master": false,
+   "muted": false,
+   "name": "Channel 4",
+   "number": 4,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "USB chat",
+   "source_verified": false
+  },
+  {
+   "fader": null,
+   "hpf_hz": 20.0,
+   "label": null,
+   "level": null,
+   "master": false,
+   "muted": false,
+   "name": "Channel 5",
+   "number": 5,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "unassigned",
+   "source_verified": false
+  },
+  {
+   "fader": null,
+   "hpf_hz": 20.0,
+   "label": null,
+   "level": null,
+   "master": false,
+   "muted": false,
+   "name": "Channel 6",
+   "number": 6,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "unassigned",
+   "source_verified": false
+  },
+  {
+   "fader": null,
+   "hpf_hz": 20.0,
+   "label": null,
+   "level": null,
+   "master": false,
+   "muted": false,
+   "name": "Channel 7",
+   "number": 7,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "unassigned",
+   "source_verified": false
+  },
+  {
+   "fader": null,
+   "hpf_hz": 20.0,
+   "label": "SMART Pads",
+   "level": null,
+   "master": false,
+   "muted": false,
+   "name": "Channel 8",
+   "number": 8,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "SMART pads",
+   "source_verified": false
+  },
+  {
+   "fader": null,
+   "hpf_hz": 20.0,
+   "label": null,
+   "level": null,
+   "master": true,
+   "muted": false,
+   "name": "Channel 9",
+   "number": 9,
+   "processing": {
+    "aphex": false,
+    "bypass_processing": false,
+    "compressor": false,
+    "deesser": false,
+    "eq": false,
+    "hpf": false,
+    "noise_gate": false
+   },
+   "source_hint": "unassigned",
+   "source_verified": false
+  }
+ ],
+ "checkup": {
+  "advice": [
+   {
+    "citation": "RØDECaster Pro II and Duo user guide: Recording > Starting and Stopping",
+    "summary": "REC is green when media is ready, red while recording and orange when paused. By default a press pauses and a hold stops. With no media mounted, an on-board recording can't start.",
+    "title": "Check that recording media is mounted, and know what REC does",
+    "url": "https://rode.com/en-us/user-guides/rodecaster-duo"
+   },
+   {
+    "citation": "RØDECaster Pro II and Duo user guide: Get Started > Microphone Basic Setup",
+    "summary": "The mic locker sets level, voicing and phantom power for the chosen mic. Use \"universal dynamic\" or \"universal condenser\" when your mic isn't listed, and Line-in or Instrument for anything that isn't a mic.",
+    "title": "Choose the actual mic in the mic locker, or Line-in/Instrument for other sources",
+    "url": "https://rode.com/en-us/user-guides/rodecaster-duo"
+   },
+   {
+    "citation": "RØDECaster Pro II and Duo user guide: Get Started > Microphone Basic Setup",
+    "summary": "Condenser mics need phantom power; dynamic mics don't. The mic locker sets it for you, and it can also be switched by hand.",
+    "title": "Phantom power on for condensers, off for dynamics",
+    "url": "https://rode.com/en-us/user-guides/rodecaster-duo"
+   }
+  ],
+  "profile": {
+   "channels": [
+    {
+     "channel": "Channel 1",
+     "in_use": true,
+     "mic_type": "dynamic",
+     "who": "host"
+    },
+    {
+     "channel": "Channel 2",
+     "in_use": false
+    },
+    {
+     "channel": "Channel 3",
+     "in_use": true,
+     "who": "computer audio"
+    },
+    {
+     "channel": "Channel 4",
+     "in_use": true,
+     "who": "the call"
+    }
+   ],
+   "show_type": "call_in"
+  },
+  "rules": {
+   "in-use-channel-muted": {
+    "citation": "RØDECaster Pro II and Duo user guide: Channels and Outputs > Using the Mute Buttons",
+    "severity": "blocker",
+    "url": "https://rode.com/en-us/user-guides/rodecaster-duo",
+    "why": "Mute takes the channel out of the outputs and the recording, even though the meter still shows input. A muted channel someone is speaking on won't be recorded."
+   },
+   "processing-bypassed": {
+    "citation": "RØDECaster Pro II and Duo user guide: On-board Processing > Accessing Audio Processing",
+    "severity": "warning",
+    "url": "https://rode.com/en-us/user-guides/rodecaster-duo",
+    "why": "Processing blocks (high-pass filter, gate, compressor, de-esser, Aphex or EQ) are switched on for this channel, but processing bypass is also on, so none of them affect the sound. If you meant to use them, turn bypass off; if the channel should stay raw (a USB music feed, say), this is fine to ignore."
+   },
+   "strip-live-without-source": {
+    "citation": "console behaviour: docs/DUO-PROTOCOL.md §8.1 (channelInputSource -1 = unassigned)",
+    "severity": "warning",
+    "url": null,
+    "why": "The strip carries nothing now, but it is open. If a source is assigned to it later, that source goes straight into every mix without anyone deciding to bring it in."
+   },
+   "unused-channel-live": {
+    "citation": "RØDECaster Pro II and Duo user guide: Setting Up USB Connections > Mixer Architecture",
+    "severity": "warning",
+    "url": "https://rode.com/en-us/user-guides/rodecaster-duo",
+    "why": "Every output gets the main mix by default, so an unused channel that isn't muted adds its noise, or anything that gets plugged in, to the recording, the stream and every pair of headphones. Muting it removes that risk."
+   }
+  }
+ },
+ "hello": {
+  "desk": "interactive",
+  "firmware": "1.7.7",
+  "model": "RØDECaster Duo",
+  "server_version": "0.3.0",
+  "show": "meeting",
+  "simulated": true,
+  "type": "hello",
+  "v": 1
+ },
+ "messages": {
+  "noop_mute": "Already muted: nothing was sent.",
+  "noop_unmute": "Already unmuted: nothing was sent.",
+  "sent": "Sent, then verified by resync + diff."
+ },
+ "props": {
+  "aphex": "aphexOn",
+  "bypass_processing": "channelBypassProcessing",
+  "compressor": "compressorOn",
+  "deesser": "deesserOn",
+  "eq": "eqOn",
+  "hpf": "hpfOn",
+  "mute": "channelOutputMute",
+  "noise_gate": "noiseGateOn"
+ },
+ "refusals": {
+  "master": "write refused [invalid_value]: the last CHANNEL is the master strip; strip mutes cover strips 0..n-2 only",
+  "tier": "write refused [tier]: CHANNEL.eqOn is tier 2",
+  "unassigned_mute": "write refused [invalid_value]: strip has no input source assigned (channelInputSource < 0)",
+  "unmapped_mute": {
+   "Channel 2": "write refused [invalid_value]: source 19's mix row is not mapped yet (only sources 0..11 are), so this mute's side effects can't be verified; refused before sending (#45, H8)"
+  }
+ },
+ "schema": 1,
+ "server_version": "0.3.0",
+ "tiers": {
+  "aphex": 2,
+  "bypass_processing": 2,
+  "compressor": 2,
+  "deesser": 2,
+  "eq": 2,
+  "hpf": 1,
+  "noise_gate": 2
+ },
+ "unassigned": [
+  "Channel 5",
+  "Channel 6",
+  "Channel 7"
+ ]
+}

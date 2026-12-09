@@ -41,6 +41,27 @@ jobs:
           name: dist
           path: dist/
 
+  web:
+    # Website preview zip, attached to the GitHub release (#117 phase 3).
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the release / upload the asset; nothing else
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Build the preview
+        run: uv sync --locked && uv run python scripts/build_web.py --zip
+
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/try-rodecaster.zip \
+            || gh release upload "$GITHUB_REF_NAME" dist/try-rodecaster.zip --clobber
+
   publish:
     needs: build
     runs-on: ubuntu-latest

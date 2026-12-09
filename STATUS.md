@@ -2,6 +2,17 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-09: website preview with a scripted chat (#117 phase 3)
+
+- **Spec and plan:** `docs/specs/2026-12-09-website-preview-design.md`, `docs/plans/2026-12-09-website-preview.md`. A static page where a visitor chats with a scripted assistant that drives a virtual Duo through the real tool names; no AI, no console, no network after load.
+- **Engine** (`web/engine.js`): the console as the panel's view model, emitting panel events (schema v1). Mirrors the real server's tools, refusal texts (master, unmapped Wireless, unassigned strip, tier 2, unknown channel), noops, `_panel_args` for activity args, automatic snapshots (`auto: before <tool>`, first real write of a burst; no panel event), snapshot choice (the user's newest, else the newest automatic), restore plans whose lines read live → snapshot value, `snapshot restored` only when something was sent, and the four console checkup rules. All-or-nothing on a thrown error. DOM-free; runs under Node.
+- **Scripted assistant** (`web/intents.js`): phrasings → real tool calls with a `You asked: "…"` reason; honest replies for each refusal; checkup fix chips only for fixes the engine wouldn't refuse. **Chat** (`web/chat.js`): messages, tool cards, chips, Reset (late replies after a Reset are dropped); designed by Fable.
+- **Panel `?demo` mode:** events from the in-page engine, desk clicks go to it; demo labels credit the preview assistant, not Claude.
+- **Fidelity:** `scripts/web_golden.py` drives the real simulator through `SCENARIO` and exports `web/data/demo.json` (values and texts, never hand-typed), `web/test/golden.jsonl` and `web/test/scenario.json`; `web/test/fidelity.test.mjs` replays it through the engine and must match (activity args, outcomes, refusal texts, changes, snapshot events, diff snapshot and fields, plan writes and directions, findings). A pytest fails if the exports are stale.
+- **Refactor:** `domain.mute.MUTE_PROPERTY` names the mute property in one place (checkup rules, handlers, export).
+- **Build/CI/release:** `scripts/build_web.py` assembles `dist/try-rodecaster/` (static files from `web/` plus the panel's `panel.js`, `panel.css`, `desk.js`, and `demo-data.js`); `--zip` writes `dist/try-rodecaster.zip`; it refuses a stale export (`--skip-check` for quick local rebuilds). The page has a CSP (`default-src 'self'`). CI runs `node --test web/test/*.test.mjs` (Node 22, no npm dependencies); a `web` job in the release workflow attaches the zip to the GitHub release. README links the preview, marked as coming with 0.4.0.
+- **Found while building:** the real checkup suggests `mute_channel` for a strip with no input assigned, which the safety layer refuses (`channelInputSource < 0`); the preview shows that finding without a fix chip. Filed as #122.
+
 ## 2026-12-08: virtual desk laid out like a real Duo (#117)
 
 - Scott sent a photo of his Duo: the desk now follows its top panel. Touchscreen top left (the mixer page: vertical meters per strip, mute badge, and the selected channel's processing chips); phones knobs with LED rings and the dial top right; four outlined strips bottom left (coloured channel button, fader, listen + mute at the bottom); six SMART pads in a 3x2 box with bank buttons bottom right. Built by Fable.

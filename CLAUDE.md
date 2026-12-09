@@ -132,6 +132,7 @@ src/rodecaster_mcp/
   audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
   simulator/     virtual console (#117): SimulatedDevice, shipped structure fixtures, demo shows, RCD_SIMULATOR factory
   panel/         live panel (#117): view model (mapped fields only), event hub, recorder, 127.0.0.1 SSE host, static UI
+web/             website preview (#117 phase 3): demo engine, scripted assistant, chat; built by scripts/build_web.py
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```
@@ -147,6 +148,7 @@ uv run pytest                 # tests (add --cov=rodecaster_mcp for coverage)
 uv run ruff check             # lint
 uv run ruff format --check    # format check (uv run ruff format to fix)
 uv run mypy src               # strict type check
+node --test web/test/*.test.mjs   # website preview tests (no npm deps)
 uv run rodecaster-mcp     # run the server over stdio
 npx @modelcontextprotocol/inspector uv run rodecaster-mcp   # manual testing
 ```

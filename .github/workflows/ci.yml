@@ -33,6 +33,13 @@ jobs:
       - name: Install Python and dependencies
         run: uv sync --locked --all-extras
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Website preview tests (node, no dependencies)
+        run: node --test web/test/*.test.mjs
+
       - name: Lint
         run: uv run ruff check
 
