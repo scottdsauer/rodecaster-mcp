@@ -4,6 +4,34 @@
   {}
  ],
  [
+  "mute_channel",
+  {
+   "channel": "Channel 5"
+  }
+ ],
+ [
+  "mute_channel",
+  {
+   "channel": "Channel 12"
+  }
+ ],
+ [
+  "mute_channel",
+  {
+   "channel": "Channel 3"
+  }
+ ],
+ [
+  "diff_snapshot",
+  {}
+ ],
+ [
+  "unmute_channel",
+  {
+   "channel": "Channel 3"
+  }
+ ],
+ [
   "take_snapshot",
   {
    "label": "before"

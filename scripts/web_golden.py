@@ -21,6 +21,7 @@ from __future__ import annotations
 import difflib
 import http.client
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -58,6 +59,11 @@ CHECKUP_PROFILE: dict[str, Any] = {
 # virtual console, "@last_plan" is the previous plan_restore's plan_id.
 SCENARIO: list[tuple[str, dict[str, Any]]] = [
     ("get_status", {}),
+    ("mute_channel", {"channel": "Channel 5"}),  # refused: no input source assigned
+    ("mute_channel", {"channel": "Channel 12"}),  # refused: unknown channel
+    ("mute_channel", {"channel": "Channel 3"}),  # sent: takes "auto: before mute_channel"
+    ("diff_snapshot", {}),  # no user snapshot yet: compares with the automatic one
+    ("unmute_channel", {"channel": "Channel 3"}),  # same burst: no second auto snapshot
     ("take_snapshot", {"label": "before"}),
     ("mute_channel", {"channel": "Channel 1"}),
     ("mute_channel", {"channel": "Channel 1"}),  # noop
@@ -177,6 +183,59 @@ def _mute_call(results: list[tuple[str, dict[str, Any], Any]], channel: str, nth
     return [r for r in results if r[0] == "mute_channel" and r[1]["channel"] == channel][nth][2]
 
 
+_BOOL_WORDS = {"muted": True, "unmuted": False, "True": True, "False": False}
+_SUMMARY = re.compile(r"^(?P<where>.+) (?P<prop>\S+): (?P<from>.+) -> (?P<to>.+)$")
+
+
+def _view_field(prop: str) -> str | None:
+    """A CHANNEL property name -> the engine's view-model field (None: not mapped)."""
+    if prop == MUTE_PROPERTY:
+        return "muted"
+    for proc, name in PROCESSORS.items():
+        if name == prop:
+            return f"processing.{proc}"
+    return None
+
+
+def _plan_writes(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each planned write as channel, view field and live -> target value."""
+    out = []
+    for w in plan["writes"]:
+        m = _SUMMARY.match(w["summary"])
+        assert m and w["node_type"] == "CHANNEL", w
+        field = _view_field(w["property"])
+        assert field is not None, w
+        out.append(
+            {
+                "channel": m["where"],
+                "field": field,
+                "from": _BOOL_WORDS[m["from"]],
+                "to": _BOOL_WORDS[m["to"]],
+            }
+        )
+    return out
+
+
+def _diff_result(payload: dict[str, Any]) -> dict[str, Any]:
+    """Which snapshot a diff used, and its strip-level changes in view fields.
+
+    The real diff also lists every linked mixMute cell a strip mute sets, and
+    properties the view model doesn't map; the engine shows only mapped fields.
+    """
+    s = payload["structured"]
+    changes = sorted(
+        [c["where"], f]
+        for c in s["changes"]
+        if c["node_type"] == "CHANNEL" and (f := _view_field(c["name"])) is not None
+    )
+    return {
+        "type": "result",
+        "tool": "diff_snapshot",
+        "snapshot": s["snapshot"]["label"],
+        "changes": changes,
+    }
+
+
 def _finding_pairs(payload: dict[str, Any]) -> list[list[str | None]]:
     pairs = [[f["rule"], f["channel"]] for f in payload["structured"]["findings"]]
     return sorted(pairs, key=lambda p: (p[0] or "", p[1] or ""))
@@ -218,6 +277,7 @@ def build(record: Path, snapshots: Path) -> tuple[dict[str, Any], list[dict[str,
         "props": {**PROCESSORS, "mute": MUTE_PROPERTY},
         "refusals": {
             "master": _mute_call(results, "Channel 9", 0)["text"],
+            "unassigned_mute": _mute_call(results, "Channel 5", 0)["text"],
             "unmapped_mute": {"Channel 2": _mute_call(results, "Channel 2", 0)["text"]},
             "tier": _call(results, "set_processing", 1)["text"],
         },
@@ -237,11 +297,23 @@ def _golden(
 ) -> list[dict[str, Any]]:
     plan = _call(results, "plan_restore")["structured"]
     checkups = iter([_call(results, "run_checkup", 0), _call(results, "run_checkup", 1)])
+    diffs = iter([r[2] for r in results if r[0] == "diff_snapshot"])
+    starts: dict[str, dict[str, Any]] = {}
     lines: list[dict[str, Any]] = []
     for e in events:
         t = e["type"]
-        if t == "activity" and e["phase"] == "end" and e["tool"] != "open_panel":
-            lines.append({"type": "activity", "tool": e["tool"], "outcome": e["outcome"]})
+        if t == "activity" and e["phase"] == "start":
+            starts[e["id"]] = e
+        elif t == "activity" and e["phase"] == "end" and e["tool"] != "open_panel":
+            # the panel's args (server._panel_args); plan ids are random, so named
+            args = {
+                k: ("@last_plan" if k == "plan_id" else v)
+                for k, v in starts[e["id"]]["args"].items()
+            }
+            line = {"type": "activity", "tool": e["tool"], "args": args, "outcome": e["outcome"]}
+            if e["outcome"] == "refused":
+                line["detail"] = e.get("detail")
+            lines.append(line)
             if e["tool"] == "plan_restore":
                 lines.append(
                     {
@@ -249,8 +321,11 @@ def _golden(
                         "tool": "plan_restore",
                         "write_count": plan["write_count"],
                         "by_hand_count": plan["by_hand_count"],
+                        "writes": _plan_writes(plan),
                     }
                 )
+            elif e["tool"] == "diff_snapshot":
+                lines.append(_diff_result(next(diffs)))
             elif e["tool"] == "run_checkup":
                 lines.append(
                     {

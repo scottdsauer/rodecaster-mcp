@@ -291,6 +291,7 @@
  "refusals": {
   "master": "write refused [invalid_value]: the last CHANNEL is the master strip; strip mutes cover strips 0..n-2 only",
   "tier": "write refused [tier]: CHANNEL.eqOn is tier 2",
+  "unassigned_mute": "write refused [invalid_value]: strip has no input source assigned (channelInputSource < 0)",
   "unmapped_mute": {
    "Channel 2": "write refused [invalid_value]: source 19's mix row is not mapped yet (only sources 0..11 are), so this mute's side effects can't be verified; refused before sending (#45, H8)"
   }

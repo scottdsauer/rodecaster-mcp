@@ -57,7 +57,35 @@ test("tier 2 processing is refused, hpf is sent", async () => {
 test("unknown channel is refused", async () => {
   const r = await createEngine(data).call("mute_channel", { channel: "Channel 42" });
   assert.equal(r.outcome, "refused");
-  assert.equal(r.detail, "unknown channel: Channel 42");
+  assert.equal(r.detail, `refused [unknown_channel]: no channel 42. Valid names: ${data.channels.map((c) => c.name).join(", ")}`);
+  const w = await createEngine(data).call("mute_channel", { channel: "Mic 1" });
+  assert.match(w.detail, /^refused \[unknown_channel\]: unknown channel 'Mic 1'\. Valid names: Channel 1, /);
+});
+
+test("unassigned strips: mute and unmute are refused with the real text", async () => {
+  const e = createEngine(data); const evs = rec(e); evs.length = 0;
+  for (const tool of ["mute_channel", "unmute_channel"]) {
+    const r = await e.call(tool, { channel: "Channel 5" });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.detail, data.refusals.unassigned_mute);
+  }
+  assert.match(data.refusals.unassigned_mute, /no input source assigned/);
+  assert.ok(!evs.some((x) => x.type === "change"));
+  assert.equal(e.refusal("mute_channel", { channel: "Channel 5" }), data.refusals.unassigned_mute);
+  assert.equal(e.refusal("mute_channel", { channel: "Channel 2" }), data.refusals.unmapped_mute["Channel 2"]);
+  assert.equal(e.refusal("unmute_channel", { channel: "Channel 1" }), null);
+  assert.equal(e.refusal("take_snapshot", {}), null);
+  assert.equal(ch(e, "Channel 1").muted, false); // refusal() keeps nothing
+});
+
+test("activity args are the panel's: no reason, no objects, strings cut to 200", async () => {
+  const e = createEngine(data); const evs = rec(e); evs.length = 0;
+  await e.call("run_checkup", { profile: data.checkup.profile, reason: "why" });
+  await e.call("take_snapshot", { label: "x".repeat(300), n: 3, ok: true, none: null, ids: Array.from({ length: 20 }, (_, i) => i), mixed: [1, "a"] });
+  const starts = evs.filter((x) => x.phase === "start");
+  assert.deepEqual(starts[0].args, {});
+  assert.equal(starts[0].reason, "why");
+  assert.deepEqual(starts[1].args, { label: "x".repeat(200), n: 3, ok: true, none: null, ids: Array.from({ length: 16 }, (_, i) => i) });
 });
 
 test("get_status and list_channels are ok reads", async () => {
@@ -193,7 +221,7 @@ test("diff with no snapshot is refused; snapshot emits taken event", async () =>
   const e = createEngine(data);
   const r = await e.call("diff_snapshot", {});
   assert.equal(r.outcome, "refused");
-  assert.equal(r.detail, "no snapshot yet: take one first");
+  assert.equal(r.detail, "refused [no_snapshot]: no snapshots yet; call take_snapshot first");
   const evs = rec(e); evs.length = 0;
   const s = await e.call("take_snapshot", { label: "Pre Show" });
   assert.equal(s.result.id, "snap-1-pre-show");
@@ -267,4 +295,55 @@ test("checkup: unused live and bypassed processing", async () => {
   assert.equal(by["processing-bypassed:Channel 3"].title, "Channel 3: processing is set up but bypassed");
   assert.deepEqual(by["processing-bypassed:Channel 3"].fix,
     { tool: "set_processing", args: { channel: "Channel 3", processor: "bypass_processing", enabled: false } });
+});
+
+test("plan write summaries read live -> snapshot value", async () => {
+  const e = createEngine(data);
+  await e.call("take_snapshot", {});
+  await e.call("mute_channel", { channel: "Channel 1" });
+  await e.call("set_processing", { channel: "Channel 1", processor: "hpf", enabled: false });
+  const p = await e.call("plan_restore", {});
+  assert.deepEqual(p.result.writes.map((w) => w.summary), ["Channel 1: muted -> live", "Channel 1: high-pass filter off -> on"]);
+});
+
+test("first real write takes an automatic snapshot that diff and plan fall back to", async () => {
+  const e = createEngine(data); const evs = rec(e); evs.length = 0;
+  await e.call("mute_channel", { channel: "Channel 5" }); // refused: no snapshot
+  await e.call("mute_channel", { channel: "Channel 1" }); // sent: takes the automatic snapshot
+  await e.call("mute_channel", { channel: "Channel 1" }); // noop
+  await e.call("set_processing", { channel: "Channel 1", processor: "hpf", enabled: false }); // same burst
+  assert.ok(!evs.some((x) => x.type === "snapshot"), "auto snapshots publish no panel event");
+  const d = await e.call("diff_snapshot", {});
+  assert.equal(d.outcome, "ok");
+  assert.equal(d.result.snapshot_label, "auto: before mute_channel");
+  assert.equal(d.result.auto, true);
+  assert.deepEqual(d.result.changes.map((c) => c.field), ["muted", "processing.hpf"]);
+  const p = await e.call("plan_restore", {});
+  assert.equal(p.result.write_count, 2);
+  // a user snapshot wins over a newer automatic one
+  await e.call("take_snapshot", { label: "mine" });
+  await e.call("unmute_channel", { channel: "Channel 1" });
+  assert.equal((await e.call("diff_snapshot", {})).result.snapshot_label, "mine");
+});
+
+test("no automatic snapshot for refused or noop writes; reset clears the burst", async () => {
+  const e = createEngine(data);
+  await e.call("mute_channel", { channel: "Channel 9" });
+  await e.call("unmute_channel", { channel: "Channel 1" });
+  assert.equal((await e.call("diff_snapshot", {})).outcome, "refused");
+  await e.call("mute_channel", { channel: "Channel 1" });
+  e.reset();
+  assert.equal((await e.call("diff_snapshot", {})).outcome, "refused");
+});
+
+test("a noop restore emits no snapshot restored event", async () => {
+  const e = createEngine(data);
+  await e.call("take_snapshot", {});
+  await e.call("mute_channel", { channel: "Channel 1" });
+  const p = await e.call("plan_restore", {});
+  e.desk({ action: "mute", fader: 1 }); // hand unmutes it: the write is now a noop
+  const evs = rec(e); evs.length = 0;
+  const r = await e.call("restore_snapshot", { plan_id: p.result.plan_id });
+  assert.equal(r.outcome, "noop");
+  assert.ok(!evs.some((x) => x.type === "snapshot"));
 });

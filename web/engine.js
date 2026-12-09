@@ -10,8 +10,36 @@
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const round3 = (x) => Math.round(x * 1000) / 1000;
   const FADER_MAX = 127;
+  // the real server's automatic snapshots (snapshot/auto.py): one before the first
+  // real write of a burst; a burst ends after IDLE_S with no real write
+  const AUTO_IDLE_MS = 600 * 1000;
+  const AUTO_PREFIX = "auto: ";
+  const ARG_TEXT_MAX = 200;
+  // domain/channels.py _NAME: "Channel N", "ch-N", "strip_N", "N" (but not "-1")
+  const CHANNEL_NAME = /^(?:(?:channel|strip|ch)[\s_-]*)?(\d+)$/;
+
+  /* The real server's _panel_args (server.py): a tool call's arguments as the
+   * panel shows them. Drops `reason`; strings cut to 200 chars; keeps null, bool
+   * and numbers; keeps int lists (first 16); drops everything else. */
+  function panelArgs(args) {
+    const out = {};
+    for (const [k, v] of Object.entries(args || {})) {
+      if (k === "reason") continue;
+      if (typeof v === "string") out[k] = v.slice(0, ARG_TEXT_MAX);
+      else if (v === null || typeof v === "boolean" || typeof v === "number") out[k] = v;
+      else if (Array.isArray(v) && v.every((x) => Number.isInteger(x))) out[k] = v.slice(0, 16);
+    }
+    return out;
+  }
 
   class DeskError extends Error {}
+
+  // Python's repr() of a str, as the real error texts quote names
+  function pyRepr(s) {
+    const q = s.includes("'") && !s.includes('"') ? '"' : "'";
+    const body = s.replace(/\\/g, "\\\\").replace(new RegExp(q, "g"), "\\" + q);
+    return q + body + q;
+  }
 
   function createEngine(data, { delayMs = 0 } = {}) {
     const started = Date.now();
@@ -21,6 +49,7 @@
     let snapshots = [];
     let plans = new Map();
     let planCounter = 0;
+    let lastWrite = null; // Date.now() of the last real write (auto-snapshot bursts)
 
     const now = () => round3((Date.now() - started) / 1000);
     const emit = (ev) => {
@@ -57,17 +86,26 @@
 
     function findChannel(list, arg) {
       const s = String(arg ?? "").trim();
-      const m = /^(?:channel[\s-]*)?(\d+)$/i.exec(s);
+      const m = CHANNEL_NAME.exec(s.toLowerCase());
       if (!m) return null;
       return list.find((c) => c.number === Number(m[1])) || null;
     }
 
     const refuse = (detail) => ({ outcome: "refused", detail, result: { error: detail } });
+    // the real handlers' unknown-channel text (domain/channels.py resolve_channel)
+    function unknownChannel(arg) {
+      const valid = channels.map((c) => c.name).join(", ");
+      const m = CHANNEL_NAME.exec(String(arg ?? "").trim().toLowerCase());
+      const why = m ? `no channel ${Number(m[1])}` : `unknown channel ${pyRepr(String(arg ?? ""))}`;
+      return refuse(`refused [unknown_channel]: ${why}. Valid names: ${valid}`);
+    }
 
     function setMute(next, args, muted) {
       const c = findChannel(next, args.channel);
-      if (!c) return refuse(`unknown channel: ${args.channel}`);
+      if (!c) return unknownChannel(args.channel);
       if (c.master) return refuse(data.refusals.master);
+      // refused before the noop check, as the real gate does (safety/allowlist.py)
+      if (data.unassigned.includes(c.name)) return refuse(data.refusals.unassigned_mute);
       const unmapped = data.refusals.unmapped_mute || {};
       if (Object.prototype.hasOwnProperty.call(unmapped, c.name)) return refuse(unmapped[c.name]);
       const tool = muted ? "mute_channel" : "unmute_channel";
@@ -81,14 +119,14 @@
       }
       c.muted = muted;
       return {
-        outcome: "sent", detail: data.messages.sent,
+        outcome: "sent", detail: data.messages.sent, auto: { tool },
         result: { tool, channel: c.name, property: data.props.mute, before, after: muted, sent: true, noop: false, simulated: true, message: data.messages.sent },
       };
     }
 
     function setProcessing(next, args) {
       const c = findChannel(next, args.channel);
-      if (!c) return refuse(`unknown channel: ${args.channel}`);
+      if (!c) return unknownChannel(args.channel);
       const p = args.processor;
       if (!Object.prototype.hasOwnProperty.call(data.tiers, p)) {
         return refuse(`unknown processor ${JSON.stringify(p)}; one of ${Object.keys(data.tiers).sort().join(", ")}`);
@@ -106,7 +144,7 @@
       }
       c.processing[p] = args.enabled;
       return {
-        outcome: "sent", detail: data.messages.sent,
+        outcome: "sent", detail: data.messages.sent, auto: { tool: "set_processing" },
         result: { tool: "set_processing", channel: c.name, property: data.props[p], before, after: args.enabled, sent: true, noop: false, simulated: true, message: data.messages.sent },
       };
     }
@@ -118,9 +156,28 @@
     const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "snapshot";
     const onOff = (v) => (v ? "on" : "off");
 
+    // no id: the user's newest snapshot, else the newest automatic one
+    // (snapshot/handlers.py _load: store.latest_user() or store.latest())
     function findSnapshot(id) {
-      if (id === undefined || id === null || id === "") return snapshots[snapshots.length - 1] || null;
+      if (id === undefined || id === null || id === "") {
+        const user = snapshots.filter((s) => !s.auto);
+        return user[user.length - 1] || snapshots[snapshots.length - 1] || null;
+      }
       return snapshots.find((s) => s.id === id) || null;
+    }
+    // snapshot/handlers.py _load's refusal texts
+    const noSnapshot = (id) => refuse(id
+      ? `refused [unknown_snapshot]: no snapshot ${pyRepr(String(id))}`
+      : "refused [no_snapshot]: no snapshots yet; call take_snapshot first");
+    const snapId = (label) => `snap-${snapshots.length + 1}-${slug(label)}`;
+    // snapshot/auto.py before_write: due on the first real write, after IDLE_S, or forced
+    function autoSnapshot(tool, force) {
+      const t = Date.now();
+      if (force || lastWrite === null || t - lastWrite > AUTO_IDLE_MS) {
+        const label = `${AUTO_PREFIX}before ${tool}`;
+        snapshots.push({ id: snapId(label), label, auto: true, channels: clone(channels) });
+      }
+      lastWrite = t;
     }
 
     // view-field differences, current console vs a snapshot (snapshot is the target)
@@ -138,6 +195,10 @@
       return out;
     }
 
+    // d.before/d.after are the snapshot/live values; restoreSummary reads live -> snapshot
+    // (snapshot/compare.py PropertyChange.restore_summary)
+    const restoreSummary = (d) => summarize({ ch: d.ch, field: d.field, before: d.after, after: d.before });
+
     function summarize(d) {
       if (d.field === "muted") return `${d.ch.name}: ${d.before ? "muted" : "live"} -> ${d.after ? "muted" : "live"}`;
       if (d.field === "level") return `${d.ch.name}: fader ${Math.round(d.before * 100)}% -> ${Math.round(d.after * 100)}%`;
@@ -153,8 +214,8 @@
         const target = d.before; // restore = put the snapshot value back
         const name = d.ch.name;
         if (d.field === "muted") {
-          if (!d.ch.master && !Object.prototype.hasOwnProperty.call(unmapped, name)) {
-            writes.push({ channel: name, field: d.field, tool: target ? "mute_channel" : "unmute_channel", args: { channel: name }, summary: summarize(d) });
+          if (!d.ch.master && !Object.prototype.hasOwnProperty.call(unmapped, name) && !data.unassigned.includes(name)) {
+            writes.push({ channel: name, field: d.field, tool: target ? "mute_channel" : "unmute_channel", args: { channel: name }, summary: restoreSummary(d) });
           } else {
             byHand.push({ channel: name, field: d.field, step: `${name}: press its mute button` });
           }
@@ -164,7 +225,7 @@
         } else {
           const p = d.field.slice("processing.".length);
           if (data.tiers[p] <= 1) {
-            writes.push({ channel: name, field: d.field, tool: "set_processing", args: { channel: name, processor: p, enabled: target }, summary: summarize(d) });
+            writes.push({ channel: name, field: d.field, tool: "set_processing", args: { channel: name, processor: p, enabled: target }, summary: restoreSummary(d) });
           } else {
             byHand.push({ channel: name, field: d.field, step: `${name}: turn ${PROC_LABEL[p] || p} ${onOff(target)} on the touchscreen` });
           }
@@ -213,8 +274,8 @@
     const TOOLS = {
       take_snapshot(next, args) {
         const label = args.label !== undefined && args.label !== null && String(args.label) !== "" ? String(args.label) : "snapshot";
-        const id = `snap-${snapshots.length + 1}-${slug(label)}`;
-        const snap = { id, label, channels: clone(channels) };
+        const id = snapId(label);
+        const snap = { id, label, auto: false, channels: clone(channels) };
         return {
           outcome: "ok", result: { id, label, simulated: true },
           apply: () => { snapshots.push(snap); },
@@ -223,15 +284,18 @@
       },
       diff_snapshot(next, args) {
         const snap = findSnapshot(args.snapshot_id);
-        if (!snap) return refuse(args.snapshot_id ? `unknown snapshot: ${args.snapshot_id}` : "no snapshot yet: take one first");
+        if (!snap) return noSnapshot(args.snapshot_id);
         const changes = viewDiff(snap, channels).map((d) => ({
           where: d.ch.name, field: d.field, before: d.before, after: d.after, summary: summarize(d),
         }));
-        return { outcome: "ok", result: { snapshot: snap.id, change_count: changes.length, changes } };
+        return {
+          outcome: "ok",
+          result: { snapshot: snap.id, snapshot_label: snap.label, auto: snap.auto, change_count: changes.length, changes },
+        };
       },
       plan_restore(next, args) {
         const snap = findSnapshot(args.snapshot_id);
-        if (!snap) return refuse(args.snapshot_id ? `unknown snapshot: ${args.snapshot_id}` : "no snapshot yet: take one first");
+        if (!snap) return noSnapshot(args.snapshot_id);
         const { writes, byHand } = planFor(snap);
         const planId = `plan-${planCounter + 1}`;
         const message = writes.length + byHand.length === 0
@@ -239,13 +303,16 @@
           : `${writes.length} change(s) can be written now; ${byHand.length} must be changed by hand.`;
         return {
           outcome: "ok",
-          result: { plan_id: planId, writes, by_hand: byHand, write_count: writes.length, by_hand_count: byHand.length, message },
+          result: {
+            plan_id: planId, snapshot: snap.id, snapshot_label: snap.label, auto: snap.auto,
+            writes, by_hand: byHand, write_count: writes.length, by_hand_count: byHand.length, message,
+          },
           apply: () => { planCounter += 1; plans.set(planId, { snapshot: snap.id, writes, byHand }); },
         };
       },
       restore_snapshot(next, args) {
         const plan = plans.get(args.plan_id);
-        if (!plan) return refuse("unknown or expired plan_id; call plan_restore again");
+        if (!plan) return refuse(`refused [unknown_plan]: no plan ${pyRepr(String(args.plan_id ?? ""))} (plans last 15 minutes); call plan_restore first. Nothing was sent.`);
         const applied = [];
         for (const w of plan.writes) {
           const r = w.tool === "set_processing"
@@ -258,8 +325,11 @@
         return {
           outcome: sent ? "sent" : "noop", detail: message,
           result: { plan_id: args.plan_id, applied, by_hand: plan.byHand, by_hand_count: plan.byHand.length, simulated: true, message },
+          // the real restore always takes a forced automatic snapshot first
+          auto: { tool: "restore_snapshot", force: true },
           apply: () => { plans.delete(args.plan_id); },
-          events: [{ type: "snapshot", action: "restored", id: args.plan_id }],
+          // the real server publishes "snapshot restored" only when something was sent
+          events: sent ? [{ type: "snapshot", action: "restored", id: args.plan_id }] : [],
         };
       },
       run_checkup(next, args) {
@@ -302,9 +372,9 @@
 
       async call(tool, args = {}) {
         const id = "a" + ++counter;
-        const { reason, ...shown } = args || {};
-        const start = { type: "activity", phase: "start", id, tool, args: shown };
-        if (reason !== undefined) start.reason = reason;
+        const reason = (args || {}).reason;
+        const start = { type: "activity", phase: "start", id, tool, args: panelArgs(args) };
+        if (typeof reason === "string") start.reason = reason;
         emit(start);
         if (delayMs > 0) await sleep(delayMs); else await Promise.resolve();
         let res, next = null;
@@ -316,6 +386,8 @@
           // test-only hook: set by tests to force a throw after the tool ran
           if (engine._failNext) { engine._failNext = false; throw new Error("simulated failure"); }
           if (res.apply) res.apply();
+          // before the write lands: channels still hold the pre-write console
+          if (res.auto && (res.outcome === "sent" || res.auto.force)) autoSnapshot(res.auto.tool, !!res.auto.force);
         } catch (err) {
           engine._failNext = false;
           next = null;
@@ -323,7 +395,7 @@
           res = { outcome: "error", detail, result: { error: detail } };
         }
         const end = { type: "activity", phase: "end", id, tool, outcome: res.outcome };
-        if (res.detail !== undefined) end.detail = res.detail;
+        if (res.detail !== undefined) end.detail = res.outcome === "refused" ? String(res.detail).slice(0, 300) : res.detail;
         emit(end);
         for (const ev of res.events || []) emit(ev);
         if (res.outcome === "sent" && next) commit(next, id);
@@ -344,12 +416,21 @@
 
       channels: () => clone(channels),
 
+      /* Would this write be refused right now? Runs the tool on a copy and keeps
+       * nothing; returns the refusal text, or null. Only for the write tools. */
+      refusal(tool, args = {}) {
+        if (!["mute_channel", "unmute_channel", "set_processing"].includes(tool)) return null;
+        const r = TOOLS[tool](clone(channels), args);
+        return r.outcome === "refused" ? r.detail : null;
+      },
+
       reset() {
         channels = clone(data.channels);
         counter = 0;
         snapshots = [];
         plans = new Map();
         planCounter = 0;
+        lastWrite = null;
         announce();
       },
     };
@@ -401,5 +482,5 @@
     return engine;
   }
 
-  return { createEngine };
+  return { createEngine, panelArgs };
 });
