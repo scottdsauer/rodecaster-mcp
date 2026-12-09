@@ -18,15 +18,19 @@ from typing import Any, Final
 
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import mute, units
+from rodecaster_mcp.domain.physical import (
+    FADER_MAX,
+    MAPPED,
+    PHYSICAL_FADERS,
+    node_at,
+    physical_paths,
+)
 from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.protocol.valuetree import Node
-from rodecaster_mcp.simulator.console import FADER_MAX, SimModel, mute_cascade, physical_nodes
-
-PHYSICAL_FADERS: Final = 4
-"""Strips with a physical fader on the Duo (H7); also ``desk.PHYSICAL_FADERS``."""
+from rodecaster_mcp.simulator.console import SimModel, linked_row, mute_cascade
 
 _MODELS: Final = {SimModel.DUO: DeviceModel.DUO, SimModel.PRO2: DeviceModel.PRO2}
 _BUILTIN: Final = {SimModel.DUO: "duo-meeting.toml"}
@@ -187,12 +191,22 @@ def apply_show(root: Node, show: Show) -> None:
         if settings.hpf_hz is not None:
             node.properties["hpfFrequency"] = jv.VDouble.of(units.hpf_stored(settings.hpf_hz))
         if settings.fader_level is not None:
-            faders = physical_nodes(root, "FADER")
+            if (ident.model, ident.firmware) not in MAPPED:
+                raise ShowError(
+                    f"channel[{i}].fader_level: the faders are not mapped on "
+                    f"{show.model} {show.firmware}"
+                )
+            faders = physical_paths(root, "FADER")
             if strip.index >= min(len(faders), PHYSICAL_FADERS):
                 raise ShowError(f"channel[{i}].fader_level: {strip.name} has no physical fader")
-            faders[strip.index].properties["faderLevel"] = jv.VInt(
-                round(settings.fader_level * FADER_MAX)
-            )
+            pos = round(settings.fader_level * FADER_MAX)
+            node_at(root, faders[strip.index]).properties["faderLevel"] = jv.VInt(pos)
+            # The same state a fader move reaches: the source row's linked cells follow.
+            value = f"{pos / FADER_MAX:.6f}"
+            for cell in linked_row(root, strip.path):
+                node_at(root, cell).properties["mixLevelWithAnchor"] = jv.VString(
+                    f"{value}|{value}"
+                )
         if settings.muted is not None:
             wire = mute.mute_to_wire(settings.muted)
             node.properties["channelOutputMute"] = wire

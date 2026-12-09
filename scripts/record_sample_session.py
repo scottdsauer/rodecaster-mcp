@@ -68,7 +68,13 @@ def _desk(url: str, action: dict[str, Any]) -> int:
             "Origin": f"http://{parts.netloc}",
         },
     )
-    return conn.getresponse().status
+    try:
+        status = conn.getresponse().status
+    finally:
+        conn.close()
+    if status != 200:  # the sample must not silently lack its 'at the console' events
+        raise SystemExit(f"desk action {action} failed: HTTP {status}")
+    return status
 
 
 async def main(out: Path) -> None:

@@ -65,10 +65,12 @@ class SimulatedDevice:
         """A person at the console (#117 desk): apply each change and notify the host,
         in order, exactly like the firmware reports a press. Never through a write path."""
         with self.lock:
-            for path, name, value in changes:
-                node = self._node(path)
-                if node is None:
-                    raise KeyError(f"no node at {path}")
+            nodes = [self._node(path) for path, _name, _value in changes]
+            missing = [c[0] for c, n in zip(changes, nodes, strict=True) if n is None]
+            if missing:  # all or nothing: never a stuck button or half a cascade
+                raise ValueError(f"no node at {missing[0]}")
+            for (path, name, value), node in zip(changes, nodes, strict=True):
+                assert node is not None
                 node.properties[name] = value
                 body = ch.encode_change(ch.PropertyChanged(path, name, value))
                 for outlet in self._outlets:

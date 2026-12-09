@@ -14,6 +14,13 @@ from typing import Any
 
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import units
+from rodecaster_mcp.domain.physical import (
+    MAPPED,
+    PHYSICAL_FADERS,
+    fader_level,
+    node_at,
+    physical_paths,
+)
 from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import juce_var as jv
@@ -21,11 +28,6 @@ from rodecaster_mcp.protocol import juce_var as jv
 _HZ_VERIFIED = {(DeviceModel.DUO, "1.7.7")}
 """Where ``hpfFrequency`` <-> Hz is hardware-verified (``domain.units``, H21)."""
 
-_DESK = {(DeviceModel.DUO, "1.7.7")}
-"""Where the physical faders are mapped (H7, H12): 4 faders on the first 4 strips,
-``FADER.faderLevel`` a 7-bit position."""
-PHYSICAL_FADERS = 4
-FADER_MAX = 127
 
 DUO_SOURCE_LABELS = {0: "Mic 1", 19: "Wireless", 7: "USB 1", 8: "USB Chat", 11: "SMART Pads"}
 """Source names confirmed on a Duo by colour (H7, DUO-PROTOCOL §8.1)."""
@@ -99,22 +101,16 @@ def _hz(tree: StateTree, path: tuple[int, ...], verified: bool) -> float | None:
 
 
 def _fader_levels(tree: StateTree) -> list[float | None]:
-    out: list[float | None] = []
-    for child in tree.root.children:
-        if child.type == "PHYSICALINTERFACE":
-            for node in child.children:
-                if node.type == "FADER":
-                    v = node.properties.get("faderLevel")
-                    out.append(
-                        min(max(v.value / FADER_MAX, 0.0), 1.0) if isinstance(v, jv.VInt) else None
-                    )
-    return out[:PHYSICAL_FADERS]
+    paths = physical_paths(tree.root, "FADER")[:PHYSICAL_FADERS]
+    return [fader_level(node_at(tree.root, p)) for p in paths]
 
 
-def build_view(tree: StateTree, *, simulated: bool) -> ConsoleView:
+def build_view(tree: StateTree, *, simulated: bool, interactive: bool | None = None) -> ConsoleView:
+    """``interactive``: the desk takes hands (the simulator, not read-only). Defaults
+    to ``simulated``."""
     ident = detect_model(tree.root)
     verified = (ident.model, ident.firmware) in _HZ_VERIFIED
-    mapped = (ident.model, ident.firmware) in _DESK
+    mapped = (ident.model, ident.firmware) in MAPPED
     levels = _fader_levels(tree) if mapped else []
     views = []
     for c in chans.channels(tree):
@@ -136,7 +132,8 @@ def build_view(tree: StateTree, *, simulated: bool) -> ConsoleView:
                 label=DUO_SOURCE_LABELS.get(code) if mapped and code is not None else None,
             )
         )
-    desk = ("interactive" if simulated else "mirror") if mapped else None
+    hands = simulated if interactive is None else interactive
+    desk = ("interactive" if hands else "mirror") if mapped else None
     return ConsoleView(ident.model.value, ident.firmware, simulated, tuple(views), desk)
 
 

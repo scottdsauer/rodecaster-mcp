@@ -23,12 +23,12 @@ from typing import Any
 
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import mute
+from rodecaster_mcp.domain.physical import FADER_MAX, PHYSICAL_FADERS, physical_paths
 from rodecaster_mcp.model.layout import discover_layout
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import juce_var as jv
-from rodecaster_mcp.simulator.console import FADER_MAX
+from rodecaster_mcp.simulator.console import linked_row
 from rodecaster_mcp.simulator.device import SimulatedDevice
-from rodecaster_mcp.simulator.show import PHYSICAL_FADERS
 
 Change = tuple[tuple[int, ...], str, jv.Var]
 
@@ -42,41 +42,33 @@ class Desk:
     device: SimulatedDevice
     faders: int = PHYSICAL_FADERS
 
+    def __post_init__(self) -> None:
+        # The console's shape never changes: work it out once, not on every drag tick.
+        root = self.device.root
+        self._lay = discover_layout(StateTree(root))
+        self._strips = [c.path for c in chans.channels(StateTree(root))]
+        self._fader_nodes = physical_paths(root, "FADER")
+        self._buttons = physical_paths(root, "SOLOMUTEBUTTON")
+        self.faders = min(
+            self.faders, len(self._strips), len(self._fader_nodes), len(self._buttons)
+        )
+
     def _tree(self) -> StateTree:
         return StateTree(self.device.root)
 
     def _strip(self, fader: int) -> tuple[int, ...]:
         if not 1 <= fader <= self.faders:
             raise DeskError(f"no fader {fader}: the console has faders 1-{self.faders}")
-        strips = chans.channels(self._tree())
-        return strips[fader - 1].path
-
-    def _physical(self, node_type: str, n: int) -> tuple[int, ...]:
-        root = self.device.root
-        for i, child in enumerate(root.children):
-            if child.type == "PHYSICALINTERFACE":
-                idx = [j for j, c in enumerate(child.children) if c.type == node_type]
-                if n < len(idx):
-                    return (i, idx[n])
-        raise DeskError(f"no {node_type} {n + 1} on this console")
+        return self._strips[fader - 1]
 
     def _row(self, strip: tuple[int, ...]) -> list[tuple[int, ...]]:
-        """The linked mix cells of the strip's source (first MIX run only, H8)."""
-        tree = self._tree()
-        lay = discover_layout(tree)
-        src = tree.get(strip, "channelInputSource")
-        if not isinstance(src, jv.VInt) or not lay.mix_addressable:
-            return []
-        if not 0 <= src.value < lay.sources:
-            return []
-        cells = [lay.mix_cell(src.value, bus) for bus in range(lay.mixes_per_source)]
-        return [c for c in cells if tree.get(c, "mixLink") == jv.VBool(True)]
+        return linked_row(self.device.root, strip, self._lay)
 
     def press_mute(self, fader: int) -> bool:
         """Press fader N's mute button. Returns the strip's new muted state."""
         with self.device.lock:
             strip = self._strip(fader)
-            button = self._physical("SOLOMUTEBUTTON", fader - 1)
+            button = self._buttons[fader - 1]
             now = self._tree().get(strip, "channelOutputMute")
             muted = not (isinstance(now, jv.VBool) and mute.wire_is_muted(now))
             wire = mute.mute_to_wire(muted)
@@ -93,7 +85,7 @@ class Desk:
             raise DeskError(f"fader level {level} is outside 0-1")
         with self.device.lock:
             strip = self._strip(fader)
-            node = self._physical("FADER", fader - 1)
+            node = self._fader_nodes[fader - 1]
             pos = round(level * FADER_MAX)
             value = f"{pos / FADER_MAX:.6f}"
             changes: list[Change] = [(node, "faderLevel", jv.VInt(pos))]

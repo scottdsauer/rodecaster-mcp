@@ -93,3 +93,18 @@ def test_hpf_hz_only_where_the_map_is_verified() -> None:
     )
     with pytest.raises(ShowError, match=r"channel\[0\]\.hpf_hz: the Hz map is not"):
         apply_show(root, show)
+
+
+def test_fader_level_only_where_faders_are_mapped() -> None:
+    show = load_show(
+        '[show]\nname = "t"\nmodel = "pro2"\nfirmware = "1.8.0"\n'
+        '[[channel]]\nchannel = "Channel 1"\nfader_level = 0.5\n'
+    )
+    with pytest.raises(ShowError, match=r"fader_level: the faders are not mapped"):
+        apply_show(base_root(SimModel.PRO2), show)
+
+
+def test_fader_level_moves_the_mix_row_too() -> None:
+    tree = _applied(HEAD + '[[channel]]\nchannel = "Channel 3"\nfader_level = 0.5\n')
+    cell = discover_layout(tree).mix_cell(7, 0)  # USB 1's row (H7)
+    assert tree.get(cell, "mixLevelWithAnchor") == jv.VString("0.503937|0.503937")

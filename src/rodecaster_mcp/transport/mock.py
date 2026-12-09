@@ -33,12 +33,12 @@ class MockTransport(Transport):
     ) -> None:
         super().__init__(clock=clock)
         self.device = device
-        if device is not None:
-            device.attach(self)
         self.writes: MutableSequence[bytes] = [] if keep is None else deque(maxlen=keep)
         """Every outbound report. ``keep`` bounds it for a long-running simulator."""
         self._inbound: deque[tuple[bytes, float]] = deque((r, clock()) for r in inbound)
         self._open = False
+        if device is not None:  # last: the panel thread may look at it right away
+            device.attach(self)
 
     @property
     def is_open(self) -> bool:

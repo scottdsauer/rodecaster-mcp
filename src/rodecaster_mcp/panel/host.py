@@ -188,6 +188,11 @@ def _handler(host: PanelHost) -> type[BaseHTTPRequestHandler]:
                 body = json.dumps({"error": str(exc)}).encode()
                 self._send(HTTPStatus.BAD_REQUEST, body, "application/json")
                 return
+            except Exception:  # never leave the page without an answer
+                log.exception("desk action failed: %r", action)
+                body = json.dumps({"error": "the simulator could not do that"}).encode()
+                self._send(HTTPStatus.INTERNAL_SERVER_ERROR, body, "application/json")
+                return
             self._send(HTTPStatus.OK, json.dumps(result).encode(), "application/json")
 
         def do_GET(self) -> None:

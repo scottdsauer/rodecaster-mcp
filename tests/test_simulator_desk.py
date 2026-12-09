@@ -207,3 +207,51 @@ async def test_claude_still_cannot_move_a_fader(tmp_path: Path) -> None:
     async with Client(srv) as c:
         r = await c.call_tool("set_property", {"path": [0, 4], "name": "faderLevel", "value": 100})
         assert r.is_error  # rule 6: faders are not motorised, on any console
+
+
+def test_a_failed_action_changes_nothing() -> None:
+    desk, t = _desk()
+    before = desk.device.root.copy()
+    queued = len(t._inbound)
+    with pytest.raises(ValueError, match="no node"):
+        desk.device.human(
+            [((0, 43), "mutePressed", jv.VBool(True)), ((9999,), "x", jv.VBool(True))]
+        )
+    assert desk.device.root == before and len(t._inbound) == queued  # all or nothing
+
+
+def test_an_unexpected_desk_failure_still_answers() -> None:
+    def boom(_: dict[str, Any]) -> dict[str, Any]:
+        raise IndexError("bug")
+
+    h = PanelHost(EventHub(), desk=boom)
+    h.start()
+    try:
+        origin = f"http://127.0.0.1:{h.port}"
+        status, out = _post(h.url, {"action": "mute", "fader": 1}, token=h.token, origin=origin)
+        assert status == 500 and "error" in out
+    finally:
+        h.stop()
+
+
+async def test_read_only_means_no_hands(tmp_path: Path) -> None:
+    hub = EventHub()
+    srv = build_server(
+        Settings(simulator="duo", dry_run=False, read_only=True),
+        snapshot_store=SnapshotStore(tmp_path),
+        hub=hub,
+    )
+    sub = hub.subscribe()
+    async with Client(srv) as c:
+        url = dict((await c.call_tool("open_panel", {})).structured_content or {})["url"]
+        origin, token = url.split("/?")[0], url.split("token=")[1]
+        status, _ = await anyio.to_thread.run_sync(
+            lambda: _post(url, {"action": "mute", "fader": 1}, token=token, origin=origin)
+        )
+        assert status == 404
+        seen: list[dict[str, Any]] = []
+        with anyio.fail_after(5):
+            while not any(e["type"] == "hello" for e in seen):
+                seen += _drain(sub)
+                await anyio.sleep(0.05)
+    assert next(e for e in seen if e["type"] == "hello")["desk"] == "mirror"
