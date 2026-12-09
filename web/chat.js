@@ -24,6 +24,7 @@
       super();
       this._assistant = null;
       this._busy = false;
+      this._gen = 0;
     }
 
     connectedCallback() {
@@ -60,6 +61,7 @@
       this._busy = busy;
       this._input.disabled = busy;
       this._send.disabled = busy;
+      if (this._reset) this._reset.disabled = busy;
       for (const b of this._chips.querySelectorAll("button")) b.disabled = busy;
     }
 
@@ -106,22 +108,29 @@
       this._addMessage("user", text);
       this._input.value = "";
       this._setBusy(true);
+      const gen = this._gen;
       try {
         const out = await this._assistant.reply(text);
+        if (gen !== this._gen) return;
         const m = this._addMessage("assistant", out.text);
         for (const card of out.cards || []) m.append(this._addCard(card));
         this._renderChips(out.chips && out.chips.length ? out.chips : this._defaultChips());
         this._scroll();
       } catch (err) {
+        if (gen !== this._gen) return;
         console.error(err);
         this._addMessage("assistant", BROKEN);
       } finally {
-        this._setBusy(false);
-        this._input.focus();
+        if (gen === this._gen) {
+          this._setBusy(false);
+          this._input.focus();
+        }
       }
     }
 
     _doReset() {
+      if (this._busy) return;
+      this._gen += 1;
       this._log.replaceChildren();
       this._input.value = "";
       this._renderChips(this._defaultChips());
