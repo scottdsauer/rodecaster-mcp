@@ -15,6 +15,10 @@ tag is that call.
 
 1. Bump `__version__` in `src/rodecaster_mcp/__init__.py`, and **both** `version`
    fields in `server.json`, to the same value.
+   In the same commit, regenerate the website preview's exports:
+   `uv run python scripts/web_golden.py`. They embed the version
+   (`hello.server_version` in `web/data/demo.json`), so `tests/test_web_golden.py`
+   and `scripts/build_web.py` fail on a bump without it.
 2. Add a STATUS.md entry.
 3. Check: `uv run pytest` (`tests/test_registry_metadata.py` checks that the
    versions match, that the README has the `mcp-name` marker, and that the

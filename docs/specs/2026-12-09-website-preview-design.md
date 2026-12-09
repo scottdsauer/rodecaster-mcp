@@ -106,12 +106,14 @@ Channels resolve by number ("channel 4", "4") or by name: "my mic"/"mic 1"
 | "mute my mic", "unmute channel 4" | `mute_channel` / `unmute_channel` | already-muted → noop, said plainly |
 | "mute the wireless" | `mute_channel` → **refused** | unmapped mix row (#45/H8): "press its mute on the desk" |
 | "mute master" | `mute_channel` → **refused** | master strip mute is refused |
+| "mute channel 5" (no input assigned) | `mute_channel` → **refused** | the safety layer refuses mutes on a strip with no input source (`channelInputSource < 0`): "Channel 5 has no input assigned, so the server won't change its mute." |
+| "mute channel 12" | `mute_channel` → **refused** `[unknown_channel]` | input validation, not the safety layer: "There's no Channel 12 on this console." |
 | "turn off the high-pass on my mic" | `set_processing(hpf, false)` | |
 | "turn off the gate / compressor / EQ" | `set_processing` → **refused** | tier 2, not desk-verified |
 | "take a snapshot", "save this as before call" | `take_snapshot(label)` | |
-| "what changed?" | `diff_snapshot` | includes changes made by hand on the desk |
-| "undo", "put it back" | `plan_restore` → show plan → "go ahead?" → `restore_snapshot` on yes | mirrors the real approval step; no snapshot → offer to take one |
-| "check my setup for a call" | `run_checkup(profile={show_type: "call_in", Ch1 host, Ch2 not in use, Ch3 computer audio, Ch4 the call})` | the four console rules ported from `checkup/console_rules.py`, with their real titles, reasons and citations (exported, not retyped) |
+| "what changed?" | `diff_snapshot` | includes changes made by hand on the desk; compares with the user's newest snapshot, else the newest automatic one (`auto: before <tool>`, taken before the first real write of a burst, as the real server does) and says so; "no snapshot yet" → offer to take one only when none exists at all |
+| "undo", "put it back" | `plan_restore` → show plan → "go ahead?" → `restore_snapshot` on yes | mirrors the real approval step; same snapshot choice as "what changed?"; plan lines read live → snapshot value |
+| "check my setup for a call" | `run_checkup(profile={show_type: "call_in", Ch1 host, Ch2 not in use, Ch3 computer audio, Ch4 the call})` | the four console rules ported from `checkup/console_rules.py`, with their real titles, reasons and citations (exported, not retyped); a fix chip only when the engine wouldn't refuse that fix (the real checkup suggests muting a strip with no input, which the safety layer refuses: no chip, the finding says why) |
 | "turn up the call", "set my mic to 50%" | none | faders aren't motorised (rule 6): "drag fader 4 yourself" |
 | anything else | none | honest fallback + chips |
 
@@ -124,8 +126,8 @@ Default chips: *What's connected?* · *Take a snapshot* · *Mute my mic* ·
 ### One request, end to end
 
 1. The visitor types "mute my mic".
-2. `intents.js` returns `mute_channel("Channel 1", reason="you asked to mute your mic")`.
-3. The chat shows the assistant's line and a tool card (running).
+2. `intents.js` calls `mute_channel("Channel 1")` with `reason='You asked: "mute my mic"'`.
+3. The chat shows a typing indicator (no "running" card; see Accepted deviations).
 4. After about 400 ms, `engine.js` applies the call and emits `activity` start, `change`, `activity` end.
 5. The panel feed shows the call in violet and the desk's mute lights.
 6. The card fills in the result.
@@ -181,9 +183,33 @@ macOS (adds `actions/setup-node`; no npm dependencies, `node --test` only):
 | no-network | grep guard (section 3) |
 | browser smoke (local, not CI, like phase 2) | headless Chrome loads `?demo`, types "mute my mic", checks the desk mute is lit; clicks use real pointer events, not `.click()` (lesson from PR #121) |
 
-Fidelity scenario: get_status → take_snapshot → mute Ch1 → hand-press Ch2
-mute → HPF off Ch1 → mute master (refused) → EQ off Ch1 (refused) →
-diff_snapshot → plan_restore → restore_snapshot.
+Fidelity scenario (`SCENARIO` in `scripts/web_golden.py` is the single
+source; it writes `web/test/scenario.json`, which the Node test reads):
+get_status → mute Ch5 (refused: no input) → mute Ch12 (unknown channel) →
+mute Ch3 (takes the automatic snapshot) → diff_snapshot (against it) →
+unmute Ch3 → take_snapshot → mute Ch1 → mute Ch1 (noop) → hand-press Ch2
+mute → hand fader 4 → HPF off Ch1 → mute master (refused) → mute Ch2
+(refused: unmapped) → EQ on Ch1 (refused: tier) → run_checkup →
+diff_snapshot → plan_restore → restore_snapshot → run_checkup.
+
+The golden compares, per call, the panel's activity args (after the real
+`_panel_args`), the outcome and any refusal text; every `change` and
+`snapshot` event; each diff's snapshot label and strip-level changes in view
+fields; each planned write's channel, field and live → target value; and the
+checkup findings.
+
+### Accepted deviations
+
+- **No "running" card state.** A tool card appears when the reply resolves;
+  while the call runs, the panel feed shows it.
+- **Tool cards show args and the outcome's detail,** not the raw result.
+- **Chat summaries are friendly text,** not verbatim server output. For
+  example, the real diff also lists the 13 linked `mixMute` cells a strip
+  mute sets; the preview shows one line per strip field.
+- **`createAssistant(engine, data)`:** the assistant takes the demo data
+  (for the checkup profile) as well as the engine.
+- **Demo-mode panel labels:** in `?demo` the panel credits the preview
+  assistant, not Claude.
 
 ## 6. Build and rollout
 
