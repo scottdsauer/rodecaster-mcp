@@ -46,6 +46,7 @@ READ = {
     "run_checkup",
     "list_snapshots",
     "diff_snapshot",
+    "open_panel",
 }
 SNAPSHOT_WRITE = "take_snapshot"  # writes a local file, never the console
 

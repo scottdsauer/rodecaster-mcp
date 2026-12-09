@@ -57,10 +57,12 @@ from rodecaster_mcp.device import (
     PROTOCOL_URI,
     STATE_URI,
     DeviceManager,
+    DeviceUnavailableError,
     TransportFactory,
 )
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.panel.host import PanelHost
 from rodecaster_mcp.panel.hub import EventHub
 from rodecaster_mcp.panel.recorder import Recorder
 from rodecaster_mcp.panel.viewmodel import ConsoleView, build_view
@@ -72,6 +74,7 @@ from rodecaster_mcp.schemas import (
     EndVoiceCheckOut,
     NodeOut,
     PadList,
+    PanelOut,
     PlayClipOut,
     PropertyOut,
     ReleaseOut,
@@ -174,6 +177,8 @@ _SNAPSHOT = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempo
 _RECORD = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False)
 """record_voice_check records the user's mic (with consent) into memory; it changes no
 console state."""
+_PANEL = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
+"""open_panel starts a local, read-only web server; it never changes console state."""
 _END_VOICE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
 """end_voice_check deletes the session's clips (and with keep=true writes WAV files)."""
 _RELEASE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)
@@ -1025,6 +1030,34 @@ class _PanelServer(MCPServer):
         return result
 
 
+def _register_panel_tool(mcp: MCPServer, mgr: DeviceManager, host: PanelHost) -> None:
+    """The live panel (#117 phase 2). Always registered: it only reads."""
+
+    @mcp.tool(annotations=_PANEL)
+    def open_panel() -> PanelOut:
+        """Start the live panel and return its URL: a read-only page on this Mac that
+        shows the console and every tool call, with your reasons, as it happens.
+
+        Give the user the URL to open in a browser. Pass a short reason on the
+        tools that change things, so the panel can show the user why. The page
+        binds to 127.0.0.1 only, needs the private token in the URL, and cannot
+        change anything.
+        """
+        host.start()
+        try:
+            mgr.read(lambda tree: None)  # connect, so the panel has a console to show
+            connected = True
+        except DeviceUnavailableError:
+            connected = False
+        note = (
+            "Open the URL in a browser on this Mac. It shows the console live, "
+            "and every tool call with its reason."
+        )
+        if not connected:
+            note += " The console isn't connected yet; the panel fills in once it is."
+        return PanelOut(url=host.url, simulated=mgr.simulated, connected=connected, note=note)
+
+
 def simulator_prefix(*, simulated: bool, message: str) -> str:
     """Approval prompts for a simulated console say so (safety B, #117)."""
     return f"[SIMULATOR] {message}" if simulated else message
@@ -1082,6 +1115,7 @@ def build_server(
     voice = VoiceCheckState(audio_io)
 
     recorder = Recorder(events, Path(settings.record)) if settings.record else None
+    panel_host = PanelHost(events)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
@@ -1099,6 +1133,7 @@ def build_server(
             voice.close()  # drop any recorded clips (privacy, #95)
             if recorder is not None:
                 recorder.stop()
+            panel_host.stop()
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(mgr.close)
 
@@ -1111,6 +1146,7 @@ def build_server(
     )
     mcp.hub = events
     _register_read_tools(mcp, settings, mgr)
+    _register_panel_tool(mcp, mgr, panel_host)
     store = snapshot_store or SnapshotStore(snapshot_dir(simulated=mgr.simulated))
     plans = snap_handlers.PlanRegistry()
     _register_snapshot_tools(mcp, mgr, store, plans, read_only=settings.read_only)
