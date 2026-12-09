@@ -132,8 +132,11 @@ class DeviceManager:
         transport_factory: TransportFactory | None = None,
         approval: ApprovalHook = refuse_unverified,
         sync_timeout_s: float = 10.0,
+        simulated: bool = False,
     ) -> None:
         self.dry_run = dry_run
+        self.simulated = simulated
+        """A virtual console (``RCD_SIMULATOR``, #117); reported on status and writes."""
         self.write_tier = Tier(write_tier)
         self.before_write: Callable[[StateTree, str], None] | None = None
         """Called with the tree and tool name just before a real write (auto snapshot, #102)."""
@@ -168,6 +171,10 @@ class DeviceManager:
         ``fresh``: always check (opens, writes, resyncs). Otherwise a recent
         "not running" answer is reused for :data:`~.app_guard.CHECK_INTERVAL_S`.
         """
+        if self.simulated:
+            # Rule 7 protects a real console the app can't share; a simulated one
+            # has nothing to share (#117).
+            return
         now = time.monotonic()
         if not fresh and now < self._apps_checked_until:
             return
@@ -231,7 +238,11 @@ class DeviceManager:
             self._snap = self._diff_into_pending(session, tree)
             self._session, self._writer = session, writer
             self.last_error = None
-            log.info("connected to the console; dry_run=%s", self.dry_run)
+            log.info(
+                "connected to the %s; dry_run=%s",
+                "simulated console" if self.simulated else "console",
+                self.dry_run,
+            )
             return session, writer
 
     def read[T](self, fn: Callable[[StateTree], T]) -> T:

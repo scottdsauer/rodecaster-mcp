@@ -27,6 +27,14 @@ ENV_APPROVAL: Final[str] = "RCD_APPROVAL"
 confirmation code (see :mod:`rodecaster_mcp.safety.approval`). Has no
 effect while dry-run is on, because dry-run never sends."""
 
+ENV_SIMULATOR: Final[str] = "RCD_SIMULATOR"
+"""Run against a virtual console instead of USB hardware: ``duo`` or ``pro2`` (#117).
+
+Unset or empty: real hardware. In simulator mode ``RCD_DRY_RUN`` defaults to off
+(writes change the fake console); the USB transport is never constructed."""
+
+SIMULATOR_MODELS: Final[tuple[str, ...]] = ("duo", "pro2")
+
 REMOVED_ENV_FLAGS: Final[dict[str, str]] = {
     "RCD_SEND_MODE_APP": (
         "removed: report 1 is never sent (checklist H1, fw 1.7.7: session-open alone "
@@ -96,4 +104,15 @@ def approval_from_env(env: Mapping[str, str] | None = None) -> str:
     value = raw.strip().lower()
     if value not in ("off", "elicit"):
         raise ValueError(f"{ENV_APPROVAL} must be 'off' or 'elicit', got {raw!r}")
+    return value
+
+
+def simulator_from_env(env: Mapping[str, str] | None = None) -> str | None:
+    """``"duo"``, ``"pro2"`` or None (real hardware). Unset or empty means None."""
+    raw = _env(env).get(ENV_SIMULATOR)
+    if raw is None or not raw.strip():
+        return None
+    value = raw.strip().lower()
+    if value not in SIMULATOR_MODELS:
+        raise ValueError(f"{ENV_SIMULATOR} must be one of {list(SIMULATOR_MODELS)}, got {raw!r}")
     return value

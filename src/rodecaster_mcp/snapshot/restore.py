@@ -152,11 +152,27 @@ def evidence(snapshot: Snapshot, change: PropertyChange, value: jv.Var) -> Recov
 
 
 def make_plan(
-    snapshot: Snapshot, tree: StateTree, gate: WriteGate, *, recovery: bool = False
+    snapshot: Snapshot,
+    tree: StateTree,
+    gate: WriteGate,
+    *,
+    recovery: bool = False,
+    live_simulated: bool = False,
 ) -> RestorePlan:
     diff = compare(snapshot, tree)
     refused = None
-    if not diff.same_device:
+    if snapshot.simulated != live_simulated:
+        # Safety D (#117): the simulator reports the same model and firmware as the
+        # real console, so the same-device check below can't tell them apart.
+        def side(sim: bool) -> str:
+            return "a simulated console" if sim else "a real console"
+
+        refused = (
+            f"the snapshot is from {side(snapshot.simulated)}, but this is "
+            f"{side(live_simulated)}; simulated and real snapshots are never restored "
+            "onto each other"
+        )
+    elif not diff.same_device:
         refused = (
             f"the snapshot is from {snapshot.model} {snapshot.firmware}, but the console "
             f"is {diff.live_model} {diff.live_firmware}; settings can move between firmware"

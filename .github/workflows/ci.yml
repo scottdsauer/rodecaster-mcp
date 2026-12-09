@@ -44,3 +44,6 @@ jobs:
 
       - name: Tests
         run: uv run pytest --cov=rodecaster_mcp --cov-report=term-missing
+
+      - name: Simulator smoke (real server over stdio, no hardware)
+        run: uv run python scripts/sim_smoke.py
