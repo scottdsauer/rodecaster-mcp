@@ -77,9 +77,10 @@ def test_security_headers(host: PanelHost) -> None:
 def test_stream_starts_with_hello_and_state(host: PanelHost) -> None:
     r = _req(host, f"/events?token={host.token}")
     assert r.status == 200 and r.getheader("Content-Type") == "text/event-stream"
+    assert r.getheader("Transfer-Encoding") == "chunked"
     events = []
     while len(events) < 2:
-        line = r.fp.readline().decode()
+        line = r.readline().decode()  # http.client de-chunks
         if line.startswith("data: "):
             events.append(json.loads(line[6:]))
     assert [e["type"] for e in events] == ["hello", "state"]

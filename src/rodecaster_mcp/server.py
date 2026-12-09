@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -990,11 +991,14 @@ def _outcome(result: Any) -> tuple[str, str | None]:
     return "ok", detail
 
 
+_MCP_ERROR_PREFIX = re.compile(r"^Error executing tool \S+: ")
+
+
 def _first_text(result: Any) -> str | None:
     for block in getattr(result, "content", None) or []:
         text = getattr(block, "text", None)
         if isinstance(text, str):
-            return text[:300]
+            return _MCP_ERROR_PREFIX.sub("", text)[:300]
     return None
 
 
@@ -1013,7 +1017,7 @@ class _PanelServer(MCPServer):
         try:
             result = await super().call_tool(name, arguments, context)
         except ToolError as exc:
-            self.hub.activity_end(aid, name, "refused", str(exc)[:300])
+            self.hub.activity_end(aid, name, "refused", _MCP_ERROR_PREFIX.sub("", str(exc))[:300])
             raise
         except BaseException as exc:
             self.hub.activity_end(aid, name, "error", type(exc).__name__)

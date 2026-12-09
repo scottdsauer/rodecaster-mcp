@@ -68,3 +68,9 @@ def test_secrets_canary() -> None:
     plant(tree.root)
     text = json.dumps(build_view(tree, simulated=True).to_json())
     assert SECRET not in text and SERIAL not in text and "channelFooBar" not in text
+
+
+def test_simulator_hides_source_hints() -> None:
+    assert all(c.source_hint is None for c in build_view(_tree(), simulated=True).channels)
+    real = build_view(_tree(), simulated=False)
+    assert real.channels[0].source_hint == "Mic 1"

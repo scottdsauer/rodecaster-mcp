@@ -14,6 +14,7 @@ Standard library only (``http.server``), no new dependencies.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import secrets
@@ -155,6 +156,9 @@ def _handler(host: PanelHost) -> type[BaseHTTPRequestHandler]:
                 self.send_header(key, value)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Connection", "close")
+            # Chunked, so browsers deliver each event as it arrives (curl doesn't care,
+            # but Chrome held a read-until-close body back).
+            self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
             sub = host.hub.subscribe()
             quiet = 0.0
@@ -166,15 +170,20 @@ def _handler(host: PanelHost) -> type[BaseHTTPRequestHandler]:
                         if quiet < host.keepalive_s:
                             continue
                         quiet = 0.0
-                        self.wfile.write(b": keepalive\n\n")
+                        self._chunk(b": keepalive\n\n")
                     else:
                         quiet = 0.0
                         data = json.dumps(event, ensure_ascii=False)
-                        self.wfile.write(f"data: {data}\n\n".encode())
-                    self.wfile.flush()
+                        self._chunk(f"data: {data}\n\n".encode())
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             finally:
                 host.hub.unsubscribe(sub)
+                with contextlib.suppress(OSError):
+                    self.wfile.write(b"0\r\n\r\n")
+
+        def _chunk(self, data: bytes) -> None:
+            self.wfile.write(f"{len(data):X}\r\n".encode() + data + b"\r\n")
+            self.wfile.flush()
 
     return Handler

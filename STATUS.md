@@ -2,6 +2,16 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-08: virtual console phase 2: event stream, recorder, live panel (#117)
+
+- **Plan:** `docs/plans/2026-12-08-virtual-console-phase-2.md`. Event contract: `docs/panel-events.md`.
+- **View model** (`panel/viewmodel.py`): names, mute (domain layer), processing on/off, HPF Hz where verified; nothing else exists, so secrets can't reach the panel (canary test). Simulator views hide source hints (its source codes are a convention).
+- **Event hub** (`panel/hub.py`): thread-safe, never blocks a producer; a slow subscriber is dropped. Activity start/end for every tool call (an `MCPServer` subclass), new optional `reason` argument on mutating tools and `take_snapshot`, snapshot and approval events, view changes from the poll loop (only while someone watches, only when the tree changed) with `cause` = the activity id inside its window, else null ("at the console"). `DeviceManager.peek` reads without connecting. MCP's "Error executing tool" prefix is stripped from refusal details.
+- **Recorder** (`RCD_RECORD`, simulator only, refused otherwise; also refuses a non-simulated `hello`). `scripts/record_sample_session.py` writes `docs/examples/simulator-session/session.jsonl`.
+- **Local host + `open_panel`** (`panel/host.py`): stdlib HTTP + chunked SSE on 127.0.0.1, random port, 32-byte token, Host check, GET only, CSP `default-src 'self'`, no-referrer; disconnects stay out of stderr.
+- **Panel** (`panel/static/`), designed and built by Fable: activity feed first (Claude's reason as the hero text, refusals as the safety layer at work), channel strips, violet/teal/amber attribution for Claude/console/safety, session tally, live and replay modes (play, pause, scrub, speed), light and dark, 375 px. Checked in real Chrome against the live host: three tool calls streamed with reasons and causes, no console errors.
+- Found while testing: headless Chrome can't screenshot a page with an open event stream (it waits for the network to go idle), which first looked like a server bug; the stream now uses chunked encoding anyway.
+
 ## 2026-12-08: virtual console phase 1: shipped simulator (#117)
 
 - **Spec and plan:** `docs/specs/2026-12-08-virtual-console-design.md`, `docs/plans/2026-12-08-virtual-console-phase-1.md`. Why: see and trust what an AI does to a console before letting it touch one; try the server with no hardware.

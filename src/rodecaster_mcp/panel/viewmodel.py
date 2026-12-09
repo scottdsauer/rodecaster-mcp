@@ -88,7 +88,11 @@ def build_view(tree: StateTree, *, simulated: bool) -> ConsoleView:
                 number=c.number,
                 master=c.master,
                 muted=chans.is_muted(tree, c.path),
-                source_hint=chans.source_hint(chans.input_source(tree, c.path)),
+                # The simulator's source codes are a numbering convention (one per
+                # strip), so a prior-art label would mislead: show none there.
+                source_hint=None
+                if simulated
+                else chans.source_hint(chans.input_source(tree, c.path)),
                 processing=chans.processing_state(tree, c.path),
                 hpf_hz=_hz(tree, c.path, verified),
             )

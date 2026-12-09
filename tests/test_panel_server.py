@@ -82,6 +82,7 @@ async def test_snapshot_event_and_refusal(tmp_path: Path) -> None:
             sub, lambda e: e.get("phase") == "end" and e.get("tool") == "mute_channel", seen
         )
         assert end["outcome"] == "refused" and "99" in end["detail"]
+        assert not end["detail"].startswith("Error executing tool")
 
 
 async def test_dry_run_outcome(tmp_path: Path) -> None:
