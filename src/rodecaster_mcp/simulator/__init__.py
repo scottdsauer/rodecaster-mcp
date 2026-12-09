@@ -7,5 +7,6 @@ constructs the USB transport and never imports ``hid``.
 
 from rodecaster_mcp.simulator.console import SimModel
 from rodecaster_mcp.simulator.device import SimulatedDevice
+from rodecaster_mcp.simulator.factory import simulated_device, simulator_factory
 
-__all__ = ["SimModel", "SimulatedDevice"]
+__all__ = ["SimModel", "SimulatedDevice", "simulated_device", "simulator_factory"]

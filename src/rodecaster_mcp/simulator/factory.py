@@ -1,0 +1,40 @@
+"""The transport factory the server uses under ``RCD_SIMULATOR`` (#117)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from rodecaster_mcp.simulator.console import SimModel, base_root, mute_cascade
+from rodecaster_mcp.simulator.device import SimulatedDevice
+from rodecaster_mcp.simulator.show import apply_show, builtin_show
+
+if TYPE_CHECKING:
+    from rodecaster_mcp.transport.mock import MockTransport
+
+
+def simulated_device(model: SimModel) -> SimulatedDevice:
+    """A fresh simulated console of ``model``, started from its built-in show."""
+    root = base_root(model)
+    show = builtin_show(model)
+    if show is not None:
+        apply_show(root, show)
+    device = SimulatedDevice(root, side_effect=mute_cascade)
+    # Like the Duo on fw 1.7.7 (#107): a strip mute's cascade arrives as
+    # notifications just after the next full sync, not inside it.
+    device.late_side_effects = model is SimModel.DUO
+    return device
+
+
+def simulator_factory(model: SimModel) -> Callable[[], MockTransport]:
+    """Each call returns a new transport over **one** shared simulated console, so
+    a reconnect (or release and reopen) keeps the console's state, like hardware."""
+    # Imported here: transport.mock imports this package's device module.
+    from rodecaster_mcp.transport.mock import MockTransport
+
+    device = simulated_device(model)
+
+    def factory() -> MockTransport:
+        return MockTransport(device)
+
+    return factory
