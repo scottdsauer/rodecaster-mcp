@@ -41,6 +41,26 @@ prompts and every tool call are in the example, so you can run it yourself.
 
 More in [docs/examples](docs/examples/).
 
+## Try it without a console
+
+No RØDECaster? Run the server against a built-in **virtual console**:
+
+```sh
+claude mcp add rodecaster -e RCD_SIMULATOR=duo -- uvx rodecaster-mcp
+```
+
+`RCD_SIMULATOR=duo` starts a simulated RØDECaster Duo (firmware 1.7.7) set up for
+business calls by a hand-written demo show: a mic with processing on Channel 1,
+computer audio on Channel 2, a muted phone on Channel 3. `pro2` starts a Pro II
+(firmware 1.8.0) with neutral settings. Every tool works against it, with the
+same safety checks as real hardware: writes really change the virtual console
+(dry-run is off by default here), the Pro II still refuses real writes, and
+`get_status` says `simulated: true`. The USB transport is never opened, and
+snapshots go in their own `simulated/` folder, so they can never be restored
+onto a real console (or the reverse). The voice check isn't available in the
+simulator yet. Built from the public structure fixtures: nothing in it came
+from anyone's console.
+
 ## Setup
 
 Requirements: macOS (Linux should work), [uv](https://docs.astral.sh/uv/), and
@@ -104,7 +124,8 @@ reports why it is not connected, and the next call retries.
 
 | Flag | Default | Effect |
 |---|---|---|
-| `RCD_DRY_RUN` | `1` | Encode and report writes; send nothing |
+| `RCD_DRY_RUN` | `1` (`0` with `RCD_SIMULATOR`) | Encode and report writes; send nothing |
+| `RCD_SIMULATOR` | unset | `duo` or `pro2`: drive a virtual console instead of USB hardware (see [Try it without a console](#try-it-without-a-console)) |
 | `RCD_READ_ONLY` | `0` | `1` registers no mutating tools at all |
 | `RCD_WRITE_TIER` | `1` | Highest allowlist tier the write gate accepts (1-3). Tier 1 = strip mute, HPF on/off |
 | `RCD_SNAPSHOT_DIR` | `~/.local/state/rodecaster-mcp/snapshots` | Where `take_snapshot` saves files (or `$XDG_STATE_HOME/rodecaster-mcp/snapshots`). Snapshot tools stay available with `RCD_READ_ONLY=1`: they never change the console. Real writes save an automatic snapshot (label "auto: before <tool>") once per burst; the newest 20 are kept. User labels can't start with "auto: " |

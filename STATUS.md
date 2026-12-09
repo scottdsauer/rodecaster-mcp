@@ -2,6 +2,17 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-08: virtual console phase 1: shipped simulator (#117)
+
+- **Spec and plan:** `docs/specs/2026-12-08-virtual-console-design.md`, `docs/plans/2026-12-08-virtual-console-phase-1.md`. Why: see and trust what an AI does to a console before letting it touch one; try the server with no hardware.
+- **New `simulator/` package**, shipped in the wheel: `SimulatedDevice` (moved from `transport/mock.py`, re-exported), the two public structure fixtures as package data (a test checks they match `fixtures/`), the first MIX run linked and the strip-mute cascade derived from the layout, one input source per strip (a simulator convention; H7 is unverified).
+- **Demo show:** `simulator/shows/duo-meeting.toml`, hand-written (mic with processing on Channel 1, computer audio on Channel 2, phone muted on Channel 3). Mute polarity and Hz go through the domain layer; errors name the setting. The Pro II starts from neutral values.
+- **`RCD_SIMULATOR=duo|pro2`:** the server uses the simulator's transport factory and never builds the USB transport (a fresh-process test checks `hid` is never imported); no fallback to the simulator without it. Dry-run defaults off in simulator mode. `simulated` on `get_status`, `server_info` and every write outcome; the instructions tell Claude to say so; approval prompts start with `[SIMULATOR]`. The RØDECaster App guard is skipped for a virtual console. The voice check says "not available in the simulator yet".
+- **Snapshots stay on their side:** `simulated: true` tag, `<snapshot dir>/simulated/` folder, and `plan_restore` refuses a mismatch both ways (the simulator reports the same model and firmware, so the same-device check alone can't tell). Untagged snapshots count as real.
+- **Pins:** `verified_on` is pinned to today's two Duo 1.7.7 entries, and the simulator package never mentions it.
+- **CI:** a new step runs `scripts/sim_smoke.py`: the real server over stdio with `RCD_SIMULATOR=duo`, `get_status` and `list_channels` through an MCP client.
+- No CLAUDE.md safety rule changes and no edits under `safety/`.
+
 ## 2026-12-07: release 0.3.0
 
 - Version 0.3.0 in `__init__.py` and both `server.json` fields; README pin example updated. A minor bump: new tools since 0.2.1.

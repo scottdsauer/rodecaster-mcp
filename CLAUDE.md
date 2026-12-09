@@ -130,6 +130,7 @@ src/rodecaster_mcp/
   checkup/       read-only checkup: rules, engine, RØDE best-practices knowledge base
   snapshot/      configuration snapshots (#102): capture, local store, diff, restore planning, auto snapshots
   audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
+  simulator/     virtual console (#117): SimulatedDevice, shipped structure fixtures, demo shows, RCD_SIMULATOR factory
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```
@@ -149,8 +150,10 @@ uv run rodecaster-mcp     # run the server over stdio
 npx @modelcontextprotocol/inspector uv run rodecaster-mcp   # manual testing
 ```
 
-Env flags: `RCD_DRY_RUN` (default on), `RCD_READ_ONLY` (default off),
-`RCD_SNAPSHOT_DIR` (default `~/.local/state/rodecaster-mcp/snapshots`).
+Env flags: `RCD_DRY_RUN` (default on; off with `RCD_SIMULATOR`), `RCD_READ_ONLY` (default off),
+`RCD_SNAPSHOT_DIR` (default `~/.local/state/rodecaster-mcp/snapshots`),
+`RCD_SIMULATOR` (`duo`/`pro2`: a virtual console; the USB transport is never built).
+`uv run python scripts/sim_smoke.py` drives the real server over stdio against the simulator.
 
 ## Working together (two people, two Claude sessions)
 

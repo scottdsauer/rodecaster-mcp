@@ -238,7 +238,11 @@ class DeviceManager:
             self._snap = self._diff_into_pending(session, tree)
             self._session, self._writer = session, writer
             self.last_error = None
-            log.info("connected to the console; dry_run=%s", self.dry_run)
+            log.info(
+                "connected to the %s; dry_run=%s",
+                "simulated console" if self.simulated else "console",
+                self.dry_run,
+            )
             return session, writer
 
     def read[T](self, fn: Callable[[StateTree], T]) -> T:
