@@ -18,8 +18,8 @@ involved, and is built around hard safety guardrails (write allowlist,
 dry-run, read-only mode, and a mode-byte encoder that can never put the device
 into firmware-update mode).
 
-**Try it in your browser:** [scottdsauer.com/try/rodecaster](https://scottdsauer.com/try/rodecaster/)
-(coming soon): a scripted assistant driving a virtual Duo, no install,
+**Try it in your browser:** [scottdsauer.com/try/rodecaster](https://scottdsauer.com/try/rodecaster/).
+A scripted assistant driving a virtual Duo, no install,
 no hardware.
 
 **Status: pre-alpha.** The MCP server reads the console's state, and every
