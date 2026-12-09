@@ -113,3 +113,73 @@ async def test_reason_is_optional_and_bounded(tmp_path: Path) -> None:
             assert "reason" not in tools[name].input_schema.get("required", []), name
         r = await c.call_tool("mute_channel", {"channel": "Channel 1", "reason": "x" * 201})
         assert r.is_error
+
+
+def test_restore_outcomes() -> None:
+    from types import SimpleNamespace
+
+    from rodecaster_mcp.server import _outcome
+
+    def r(**data: Any) -> Any:
+        base = {
+            "plan_id": "p",
+            "dry_run": False,
+            "done": [],
+            "failed": None,
+            "awaiting_approval": None,
+            "not_attempted": [],
+            "message": "m",
+        }
+        return SimpleNamespace(is_error=False, structured_content={**base, **data})
+
+    sent = {"sent": True}
+    assert _outcome(r(done=[sent]))[0] == "sent"
+    assert _outcome(r(done=[sent], failed={"sent": False}, not_attempted=["x"]))[0] == "partial"
+    assert _outcome(r(failed={"sent": False}))[0] == "refused"
+    assert _outcome(r(done=[sent], awaiting_approval={"x": 1}))[0] == "approval_needed"
+    assert _outcome(r(dry_run=True))[0] == "dry_run"
+    assert _outcome(r())[0] == "noop"
+
+
+async def test_change_at_the_console_after_a_resync(tmp_path: Path) -> None:
+    """A full sync builds a new tree whose generation restarts; the panel must still see it."""
+    from rodecaster_mcp.device import DeviceManager
+    from rodecaster_mcp.protocol import juce_var as jv
+    from rodecaster_mcp.simulator import SimModel, simulated_device
+    from rodecaster_mcp.transport import MockTransport
+
+    dev = simulated_device(SimModel.DUO)
+    mgr = DeviceManager(dry_run=False, simulated=True, transport_factory=lambda: MockTransport(dev))
+    hub = EventHub()
+    srv = build_server(
+        Settings(simulator="duo", dry_run=False),
+        manager=mgr,
+        snapshot_store=SnapshotStore(tmp_path),
+        hub=hub,
+    )
+    sub = hub.subscribe()
+    seen: list[dict[str, Any]] = []
+    async with Client(srv) as c:
+        await c.call_tool("get_status", {})
+        await _until(sub, lambda e: e["type"] == "state", seen)
+        dev.root.children[26 + 4].properties["channelOutputMute"] = jv.VBool(True)  # by hand
+        await anyio.sleep(0.3)  # let the get_status window close
+        await c.call_tool("resync", {})
+        change = await _until(
+            sub, lambda e: e["type"] == "change" and e["channel"] == "Channel 5", seen
+        )
+        assert change["to"] is True and change["cause"] is None
+
+
+async def test_late_joiner_gets_current_state_not_a_burst(tmp_path: Path) -> None:
+    hub = EventHub()
+    async with Client(_server(tmp_path, hub)) as c:
+        await c.call_tool("get_status", {})
+        await c.call_tool("mute_channel", {"channel": "Channel 1"})
+        await anyio.sleep(0.4)  # nobody is watching
+        sub = hub.subscribe()
+        await anyio.sleep(0.3)
+        events = _drain(sub)
+    assert [e["type"] for e in events][:2] == ["hello", "state"]
+    assert events[1]["channels"][0]["muted"] is True
+    assert not [e for e in events if e["type"] == "change"]

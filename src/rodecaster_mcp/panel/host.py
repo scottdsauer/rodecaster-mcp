@@ -84,6 +84,7 @@ class PanelHost:
     def start(self) -> None:
         if self._server is not None:
             return
+        self._stopping.clear()
         server = _QuietServer(("127.0.0.1", 0), _handler(self))
         self._server = server
         self._thread = threading.Thread(
@@ -136,7 +137,7 @@ def _handler(host: PanelHost) -> type[BaseHTTPRequestHandler]:
             parts = urlsplit(self.path)
             if parts.path == "/events":
                 token = parse_qs(parts.query).get("token", [""])[0]
-                if not secrets.compare_digest(token, host.token):
+                if not secrets.compare_digest(token.encode(), host.token.encode()):
                     self.close_connection = True
                     self._send(HTTPStatus.FORBIDDEN, b"bad token\n")
                     return

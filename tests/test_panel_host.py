@@ -132,3 +132,25 @@ async def test_open_panel_tool(tmp_path: Path) -> None:
         again = dict((await c.call_tool("open_panel", {})).structured_content or {})
         assert again["url"] == out["url"]  # one host per server
         await anyio.sleep(0)
+
+
+def test_non_ascii_token_is_a_403(host: PanelHost) -> None:
+    assert _req(host, "/events?token=%C3%A9").status == 403
+
+
+def test_restart_streams_again() -> None:
+    hub = EventHub()
+    ch = ChannelView("Channel 1", 1, False, False, None, {"hpf": True}, None)
+    hub.update_view(ConsoleView("RØDECaster Duo", "1.7.7", True, (ch,)))
+    h = PanelHost(hub)
+    h.start()
+    h.stop()
+    h.start()
+    try:
+        r = _req(h, f"/events?token={h.token}")
+        line = ""
+        while not line.startswith("data: "):
+            line = r.readline().decode()
+        assert json.loads(line[6:])["type"] == "hello"
+    finally:
+        h.stop()

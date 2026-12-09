@@ -45,7 +45,7 @@ def test_recorder_refuses_a_real_console(tmp_path: Path) -> None:
     hub.activity_start("get_status", {}, None)
     hub.update_view(_view(simulated=False))
     rec.stop()
-    assert rec.refused and not (tmp_path / "s.jsonl").exists()
+    assert rec.refused and rec.written_to is None and not (tmp_path / "s.jsonl").exists()
 
 
 def test_recorder_writes_after_a_simulated_hello(tmp_path: Path) -> None:
@@ -80,3 +80,27 @@ async def test_server_records_a_session(tmp_path: Path) -> None:
     types = [e["type"] for e in events]
     assert "hello" in types and "state" in types and "change" in types
     assert all(e["v"] == 1 for e in events)
+
+
+def test_recorder_never_overwrites(tmp_path: Path) -> None:
+    old = tmp_path / "s.jsonl"
+    old.write_text("previous session\n")
+    hub = EventHub()
+    rec = Recorder(hub, old)
+    rec.start()
+    hub.update_view(_view(simulated=True))
+    rec.stop()
+    assert old.read_text() == "previous session\n"
+    assert rec.written_to == tmp_path / "s-2.jsonl" and rec.written_to.exists()
+
+
+def test_refused_recording_leaves_old_file_alone(tmp_path: Path) -> None:
+    old = tmp_path / "s.jsonl"
+    old.write_text("previous session\n")
+    hub = EventHub()
+    rec = Recorder(hub, old)
+    rec.start()
+    hub.update_view(_view(simulated=False))
+    rec.stop()
+    assert rec.refused and old.read_text() == "previous session\n"
+    assert not (tmp_path / "s-2.jsonl").exists()

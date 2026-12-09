@@ -51,6 +51,7 @@ STEPS: list[tuple[str, dict[str, Any]]] = [
 
 async def main(out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)  # the recorder never overwrites; this script replaces its own
     with tempfile.TemporaryDirectory() as snapshots:
         settings = Settings(simulator="duo", dry_run=False, record=str(out))
         server = build_server(settings, snapshot_store=SnapshotStore(Path(snapshots)))
@@ -59,7 +60,7 @@ async def main(out: Path) -> None:
                 result = await client.call_tool(name, args)
                 print(f"{name:16} {'refused' if result.is_error else 'ok'}")
                 await anyio.sleep(PAUSE_S)
-    print(f"wrote {out}")
+    print(f"wrote {out}")  # (the recorder logs the exact path it used)
 
 
 if __name__ == "__main__":

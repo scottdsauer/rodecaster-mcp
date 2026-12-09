@@ -41,7 +41,9 @@ disconnected banner, not stale values.
 **`change`**: one field of one channel changed. `channel`, `field` (`muted`,
 `hpf_hz` or `processing.<name>`), `from`, `to`, and `cause`: the `id` of the
 activity that caused it, or null, meaning it changed at the console (by hand)
-rather than by Claude.
+rather than by Claude. Only tool calls that could write to the console are
+ever blamed: real (non-dry-run) writes that ended `sent` or `partial`. A read,
+a dry run or a refusal running at the same moment never is.
 
 **`activity`**: a tool call, in two events with the same `id`.
 `phase: "start"` has `tool`, `args` (small values only), and `reason` when
@@ -50,7 +52,8 @@ Claude gave one. `phase: "end"` has `tool`, `outcome` and an optional `detail`.
 
 | outcome | meaning |
 |---|---|
-| `sent` | a real write reached the console and was verified |
+| `sent` | a real write reached the console and was verified (a restore: every step) |
+| `partial` | a restore stopped partway: some settings were written, then one failed |
 | `dry_run` | dry-run: encoded, nothing sent |
 | `noop` | already in that state |
 | `refused` | the safety layer (or bad input) refused it; `detail` says why |
@@ -58,7 +61,8 @@ Claude gave one. `phase: "end"` has `tool`, `outcome` and an optional `detail`.
 | `error` | something unexpected failed |
 | `ok` | a read, or a local action such as a snapshot |
 
-**`snapshot`**: `action` `taken` (`id`, `label`) or `restored` (`id` = plan id).
+**`snapshot`**: `action` `taken` (`id`, `label`) or `restored` (`id` = plan id;
+only when every step was written).
 
 **`approval`**: `state` `pending`, with `tool`.
 

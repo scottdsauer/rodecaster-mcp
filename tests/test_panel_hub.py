@@ -56,7 +56,7 @@ def test_view_state_then_changes_with_cause() -> None:
     sub = hub.subscribe()
     hub.update_view(_view())
     assert [e["type"] for e in _drain(sub)] == ["hello", "state"]
-    aid = hub.activity_start("mute_channel", {"channel": "Channel 1"}, "cut the mic")
+    aid = hub.activity_start("mute_channel", {"channel": "Channel 1"}, "cut the mic", causal=True)
     clock.now += 0.2
     hub.activity_end(aid, "mute_channel", "sent")
     clock.now += 0.5  # inside the window
@@ -117,3 +117,20 @@ def test_threads() -> None:
     events = _drain(sub)
     assert len(events) == 2000
     assert [e["t"] for e in events] == sorted(e["t"] for e in events)
+
+
+def test_only_real_writes_are_blamed() -> None:
+    clock = Clock()
+    hub = EventHub(clock=clock)
+    sub = hub.subscribe()
+    hub.update_view(_view())
+    _drain(sub)
+    hub.activity_start("get_status", {}, None)  # a read, still running
+    clock.now += 0.1
+    hub.update_view(_view(muted=True))
+    assert next(e for e in _drain(sub) if e["type"] == "change")["cause"] is None
+    aid = hub.activity_start("mute_channel", {}, None, causal=True)
+    hub.activity_end(aid, "mute_channel", "refused")
+    clock.now += 0.2
+    hub.update_view(_view(muted=False))
+    assert next(e for e in _drain(sub) if e["type"] == "change")["cause"] is None

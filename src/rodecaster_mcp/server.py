@@ -982,6 +982,15 @@ def _outcome(result: Any) -> tuple[str, str | None]:
         return "refused", _first_text(result)
     data = getattr(result, "structured_content", None) or {}
     detail = data.get("message") if isinstance(data.get("message"), str) else None
+    if "not_attempted" in data:  # restore_snapshot: it can stop partway
+        sent_any = any(step.get("sent") for step in data.get("done") or [])
+        if data.get("awaiting_approval"):
+            return "approval_needed", detail
+        if data.get("failed"):
+            return ("partial" if sent_any else "refused"), detail
+        if data.get("dry_run"):
+            return "dry_run", detail
+        return ("sent" if sent_any else "noop"), detail
     if data.get("noop") is True:
         return "noop", detail
     if data.get("sent") is True:
@@ -1002,17 +1011,28 @@ def _first_text(result: Any) -> str | None:
     return None
 
 
+_CONSOLE_WRITERS = frozenset(
+    {"mute_channel", "unmute_channel", "set_processing", "set_property", "restore_snapshot"}
+)
+"""Tools whose real (non-dry-run) calls can change the console: the only ones a
+change is ever attributed to."""
+
+
 class _PanelServer(MCPServer):
     """MCPServer that tells the panel's hub about every tool call (#117 phase 2)."""
 
     hub: EventHub
+    dry_run: bool = True
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Any = None
     ) -> CallToolResult | InputRequiredResult:
         reason = arguments.get("reason")
         aid = self.hub.activity_start(
-            name, _panel_args(arguments), reason if isinstance(reason, str) else None
+            name,
+            _panel_args(arguments),
+            reason if isinstance(reason, str) else None,
+            causal=name in _CONSOLE_WRITERS and not self.dry_run,
         )
         try:
             result = await super().call_tool(name, arguments, context)
@@ -1029,7 +1049,7 @@ class _PanelServer(MCPServer):
             self.hub.publish("approval", state="pending", tool=name)
         elif name == "take_snapshot" and outcome == "ok":
             self.hub.publish("snapshot", action="taken", id=data.get("id"), label=data.get("label"))
-        elif name == "restore_snapshot" and outcome == "ok" and not data.get("dry_run"):
+        elif name == "restore_snapshot" and outcome == "sent":
             self.hub.publish("snapshot", action="restored", id=data.get("plan_id"))
         return result
 
@@ -1149,6 +1169,7 @@ def build_server(
         subscriptions=bus,
     )
     mcp.hub = events
+    mcp.dry_run = mgr.dry_run
     _register_read_tools(mcp, settings, mgr)
     _register_panel_tool(mcp, mgr, panel_host)
     store = snapshot_store or SnapshotStore(snapshot_dir(simulated=mgr.simulated))
@@ -1166,29 +1187,35 @@ def build_server(
     return mcp
 
 
+_Seen = tuple[StateTree, int] | None
+"""The tree object and content generation the panel last saw. The object matters:
+a full sync builds a new tree whose generation starts again at 1."""
+
+
 async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus, hub: EventHub) -> None:
-    seen: int | None = None
+    seen: _Seen = None
     while True:
         await anyio.sleep(POLL_INTERVAL_S)
         try:
             uris = await anyio.to_thread.run_sync(mgr.poll_changes)
         except Exception:  # keep polling: a crash here would stop subscriptions
             log.exception("polling the device failed")
-            continue
+            uris = []
         for uri in uris:
             await bus.publish(ResourceUpdated(uri=uri))
-        if hub.active:
-            seen = await _feed_panel(mgr, hub, seen)
+        # Always, not only while a panel watches: a late joiner then gets the current
+        # state instead of a burst of stale "changes" (cheap: only on new content).
+        seen = await _feed_panel(mgr, hub, seen)
 
 
-async def _feed_panel(mgr: DeviceManager, hub: EventHub, seen: int | None) -> int | None:
+async def _feed_panel(mgr: DeviceManager, hub: EventHub, seen: _Seen) -> _Seen:
     """Give the panel's hub a fresh view when the tree's content changed (#117)."""
 
-    def look(tree: StateTree) -> tuple[int, ConsoleView | None]:
-        gen = tree.content_generation
-        if gen == seen and hub.view is not None:
-            return gen, None
-        return gen, build_view(tree, simulated=mgr.simulated)
+    def look(tree: StateTree) -> tuple[_Seen, ConsoleView | None]:
+        now = (tree, tree.content_generation)
+        if seen is not None and seen[0] is tree and seen[1] == now[1] and hub.view is not None:
+            return now, None
+        return now, build_view(tree, simulated=mgr.simulated)
 
     try:
         got = await anyio.to_thread.run_sync(mgr.peek, look)

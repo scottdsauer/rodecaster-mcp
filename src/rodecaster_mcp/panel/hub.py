@@ -28,6 +28,9 @@ CAUSE_WINDOW_S: Final = 1.0
 """A change within this long after a tool call ends is attributed to it
 (write verification and the late mute cascade land just after the call)."""
 
+CAUSAL_OUTCOMES: Final = frozenset({"sent", "partial"})
+"""Outcomes after which a tool call may have changed the console."""
+
 Event = dict[str, Any]
 
 
@@ -60,10 +63,10 @@ class EventHub:
         self._subs: list[Subscription] = []
         self._ids = itertools.count(1)
         self._activities: list[tuple[str, float, float | None]] = []
+        """Activities that may change the console: (id, start, end or None)."""
         self._view: ConsoleView | None = None
         self._connected = False
         self._hello: Event | None = None
-        self._state: Event | None = None
         self.show: str | None = None
         self.server_version: str | None = None
 
@@ -78,11 +81,24 @@ class EventHub:
         """A new subscriber; it first gets the latest ``hello`` and ``state``."""
         sub = Subscription(self._queue_size)
         with self._lock:
-            for event in (self._hello, self._state):
-                if event is not None:
-                    sub.queue.put_nowait(event)
+            if self._hello is not None:
+                sub.queue.put_nowait(self._hello)
+                state = self._state_event()
+                if state is not None:
+                    sub.queue.put_nowait(state)
             self._subs.append(sub)
         return sub
+
+    def _state_event(self) -> Event | None:
+        """The current picture, built when needed (not on every change)."""
+        if not self._connected:
+            if self._hello is None:
+                return None
+            return self._stamp("state", {"connected": False, "channels": []})
+        assert self._view is not None
+        return self._stamp(
+            "state", {"connected": True, "channels": [c.to_json() for c in self._view.channels]}
+        )
 
     def unsubscribe(self, sub: Subscription) -> None:
         with self._lock:
@@ -113,11 +129,16 @@ class EventHub:
 
     # --- activity -----------------------------------------------------------------
 
-    def activity_start(self, tool: str, args: dict[str, Any], reason: str | None) -> str:
+    def activity_start(
+        self, tool: str, args: dict[str, Any], reason: str | None, *, causal: bool = False
+    ) -> str:
+        """``causal``: the call can change the console (a real write). Only causal
+        activities are ever blamed for a change; reads, dry runs and refusals never are."""
         with self._lock:
             aid = f"a{next(self._ids)}"
-            self._activities.append((aid, self._clock(), None))
-            del self._activities[:-50]
+            if causal:
+                self._activities.append((aid, self._clock(), None))
+                del self._activities[:-50]
             fields: dict[str, Any] = {"id": aid, "phase": "start", "tool": tool, "args": args}
             if reason:
                 fields["reason"] = reason
@@ -127,7 +148,10 @@ class EventHub:
     def activity_end(self, aid: str, tool: str, outcome: str, detail: str | None = None) -> None:
         with self._lock:
             now = self._clock()
-            self._activities = [(i, s, now if i == aid else e) for i, s, e in self._activities]
+            if outcome in CAUSAL_OUTCOMES:
+                self._activities = [(i, s, now if i == aid else e) for i, s, e in self._activities]
+            else:  # nothing reached the console: never blame this call for a change
+                self._activities = [a for a in self._activities if a[0] != aid]
             fields: dict[str, Any] = {"id": aid, "phase": "end", "tool": tool, "outcome": outcome}
             if detail:
                 fields["detail"] = detail
@@ -147,8 +171,7 @@ class EventHub:
             if view is None:
                 if self._connected:
                     self._connected = False
-                    self._state = self._stamp("state", {"connected": False, "channels": []})
-                    self._fan_out(self._state)
+                    self._fan_out(self._stamp("state", {"connected": False, "channels": []}))
                 return
             prev = self._view
             same_shape = (
@@ -170,11 +193,9 @@ class EventHub:
                     },
                 )
                 self._fan_out(self._hello)
-                self._state = self._stamp(
-                    "state",
-                    {"connected": True, "channels": [c.to_json() for c in view.channels]},
-                )
-                self._fan_out(self._state)
+                state = self._state_event()
+                assert state is not None
+                self._fan_out(state)
                 return
             assert prev is not None
             changes = diff_views(prev, view)
@@ -194,10 +215,6 @@ class EventHub:
                         },
                     )
                 )
-            # Late joiners get the current picture, not the first one.
-            self._state = self._stamp(
-                "state", {"connected": True, "channels": [c.to_json() for c in view.channels]}
-            )
 
     @property
     def view(self) -> ConsoleView | None:
