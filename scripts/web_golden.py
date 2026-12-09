@@ -6,7 +6,9 @@ event stream, and writes:
 * ``web/data/demo.json``: the console values, refusal texts and checkup rules
   the browser engine copies (never hand-typed; they come from the real server);
 * ``web/test/golden.jsonl``: a normalized event stream the JS engine must
-  reproduce exactly.
+  reproduce exactly;
+* ``web/test/scenario.json``: SCENARIO as ``[[tool, args], ...]`` (the checkup
+  profile as ``"@profile"``) so the JS fidelity test runs the same steps.
 
     uv run python scripts/web_golden.py           # regenerate
     uv run python scripts/web_golden.py --check   # exit 1 with a diff if stale
@@ -40,6 +42,7 @@ from rodecaster_mcp.snapshot.store import SnapshotStore
 ROOT = Path(__file__).resolve().parent.parent
 DEMO = Path("web/data/demo.json")
 GOLDEN = Path("web/test/golden.jsonl")
+SCENARIO_JSON = Path("web/test/scenario.json")
 
 CHECKUP_PROFILE: dict[str, Any] = {
     "show_type": "call_in",
@@ -295,6 +298,14 @@ def _settle_restore(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return lines[: start + 1] + rest + changes + tail[nxt:]
 
 
+def render_scenario() -> str:
+    steps = [
+        [tool, {k: ("@profile" if v is CHECKUP_PROFILE else v) for k, v in args.items()}]
+        for tool, args in SCENARIO
+    ]
+    return json.dumps(steps, ensure_ascii=False, sort_keys=True, indent=1) + "\n"
+
+
 def render(demo: dict[str, Any], golden: list[dict[str, Any]]) -> tuple[str, str]:
     d = json.dumps(demo, ensure_ascii=False, sort_keys=True, indent=1) + "\n"
     g = "".join(json.dumps(x, ensure_ascii=False, sort_keys=True) + "\n" for x in golden)
@@ -308,7 +319,11 @@ def main(argv: list[str]) -> int:
         (tmpdir / "snaps").mkdir()
         demo, golden = build(tmpdir / "session.jsonl", tmpdir / "snaps")
     demo_text, golden_text = render(demo, golden)
-    targets = [(ROOT / DEMO, demo_text), (ROOT / GOLDEN, golden_text)]
+    targets = [
+        (ROOT / DEMO, demo_text),
+        (ROOT / GOLDEN, golden_text),
+        (ROOT / SCENARIO_JSON, render_scenario()),
+    ]
     if check:
         bad = False
         for path, text in targets:

@@ -1,0 +1,93 @@
+[
+ [
+  "get_status",
+  {}
+ ],
+ [
+  "take_snapshot",
+  {
+   "label": "before"
+  }
+ ],
+ [
+  "mute_channel",
+  {
+   "channel": "Channel 1"
+  }
+ ],
+ [
+  "mute_channel",
+  {
+   "channel": "Channel 1"
+  }
+ ],
+ [
+  "@desk",
+  {
+   "action": "mute",
+   "fader": 2
+  }
+ ],
+ [
+  "@desk",
+  {
+   "action": "fader",
+   "fader": 4,
+   "level": 0.85
+  }
+ ],
+ [
+  "set_processing",
+  {
+   "channel": "Channel 1",
+   "enabled": false,
+   "processor": "hpf"
+  }
+ ],
+ [
+  "mute_channel",
+  {
+   "channel": "Channel 9"
+  }
+ ],
+ [
+  "mute_channel",
+  {
+   "channel": "Channel 2"
+  }
+ ],
+ [
+  "set_processing",
+  {
+   "channel": "Channel 1",
+   "enabled": true,
+   "processor": "eq"
+  }
+ ],
+ [
+  "run_checkup",
+  {
+   "profile": "@profile"
+  }
+ ],
+ [
+  "diff_snapshot",
+  {}
+ ],
+ [
+  "plan_restore",
+  {}
+ ],
+ [
+  "restore_snapshot",
+  {
+   "plan_id": "@last_plan"
+  }
+ ],
+ [
+  "run_checkup",
+  {
+   "profile": "@profile"
+  }
+ ]
+]
