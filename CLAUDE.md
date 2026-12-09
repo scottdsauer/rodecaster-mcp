@@ -148,6 +148,7 @@ uv run pytest                 # tests (add --cov=rodecaster_mcp for coverage)
 uv run ruff check             # lint
 uv run ruff format --check    # format check (uv run ruff format to fix)
 uv run mypy src               # strict type check
+node --test web/test/*.test.mjs   # website preview tests (no npm deps)
 uv run rodecaster-mcp     # run the server over stdio
 npx @modelcontextprotocol/inspector uv run rodecaster-mcp   # manual testing
 ```

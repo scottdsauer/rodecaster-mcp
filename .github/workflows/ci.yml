@@ -38,7 +38,7 @@ jobs:
           node-version: "22"
 
       - name: Website preview tests (node, no dependencies)
-        run: node --test web/test/
+        run: node --test web/test/*.test.mjs
 
       - name: Lint
         run: uv run ruff check
