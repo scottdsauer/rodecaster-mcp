@@ -42,7 +42,7 @@ def test_duo_factory_starts_from_the_show() -> None:
         assert detect_model(tree.root).model is DeviceModel.DUO
         ch1 = chans.resolve_channel(tree, "Channel 1")
         assert chans.processing_state(tree, ch1.path)["hpf"] is True
-        ch3 = chans.resolve_channel(tree, "Channel 3")
+        ch3 = chans.resolve_channel(tree, "Channel 2")  # Wireless, muted in the show
         assert chans.is_muted(tree, ch3.path) is True
     finally:
         s.close()

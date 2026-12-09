@@ -63,7 +63,7 @@ from rodecaster_mcp.device import (
 )
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
 from rodecaster_mcp.model.tree import StateTree
-from rodecaster_mcp.panel.host import PanelHost
+from rodecaster_mcp.panel.host import DeskHandler, PanelHost
 from rodecaster_mcp.panel.hub import EventHub
 from rodecaster_mcp.panel.recorder import Recorder
 from rodecaster_mcp.panel.viewmodel import ConsoleView, build_view
@@ -1114,12 +1114,18 @@ def build_server(
     if settings.record is not None and not simulated:
         # Safety E (#117): recordings are for publishing; a real console's session isn't.
         raise ValueError("RCD_RECORD is only allowed with RCD_SIMULATOR")
+    desk: DeskHandler | None = None
     if settings.simulator is not None and transport_factory is None and manager is None:
         # Safety A (#117): the simulator's own factory; the USB transport is never built.
         # Imported here so a real-hardware start never loads the simulator.
         from rodecaster_mcp.simulator import SimModel, simulator_factory
+        from rodecaster_mcp.simulator.desk import Desk
 
-        transport_factory = simulator_factory(SimModel(settings.simulator))
+        factory = simulator_factory(SimModel(settings.simulator))
+        transport_factory = factory
+        # The desk is mapped for the Duo (H7, H12). Read-only means no hands either.
+        if factory.model is SimModel.DUO and not settings.read_only:
+            desk = Desk(factory.device).act
     mgr = manager or DeviceManager(
         dry_run=settings.dry_run,
         write_tier=settings.write_tier,
@@ -1139,7 +1145,7 @@ def build_server(
     voice = VoiceCheckState(audio_io)
 
     recorder = Recorder(events, Path(settings.record)) if settings.record else None
-    panel_host = PanelHost(events)
+    panel_host = PanelHost(events, desk=desk)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
@@ -1147,7 +1153,7 @@ def build_server(
             recorder.start()
         try:
             async with anyio.create_task_group() as tg:
-                tg.start_soon(_poll_loop, mgr, bus, events)
+                tg.start_soon(_poll_loop, mgr, bus, events, desk is not None)
                 try:
                     yield None
                 finally:
@@ -1192,7 +1198,9 @@ _Seen = tuple[StateTree, int] | None
 a full sync builds a new tree whose generation starts again at 1."""
 
 
-async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus, hub: EventHub) -> None:
+async def _poll_loop(
+    mgr: DeviceManager, bus: InMemorySubscriptionBus, hub: EventHub, hands: bool = False
+) -> None:
     seen: _Seen = None
     while True:
         await anyio.sleep(POLL_INTERVAL_S)
@@ -1205,17 +1213,17 @@ async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus, hub: Even
             await bus.publish(ResourceUpdated(uri=uri))
         # Always, not only while a panel watches: a late joiner then gets the current
         # state instead of a burst of stale "changes" (cheap: only on new content).
-        seen = await _feed_panel(mgr, hub, seen)
+        seen = await _feed_panel(mgr, hub, seen, hands)
 
 
-async def _feed_panel(mgr: DeviceManager, hub: EventHub, seen: _Seen) -> _Seen:
+async def _feed_panel(mgr: DeviceManager, hub: EventHub, seen: _Seen, hands: bool = False) -> _Seen:
     """Give the panel's hub a fresh view when the tree's content changed (#117)."""
 
     def look(tree: StateTree) -> tuple[_Seen, ConsoleView | None]:
         now = (tree, tree.content_generation)
         if seen is not None and seen[0] is tree and seen[1] == now[1] and hub.view is not None:
             return now, None
-        return now, build_view(tree, simulated=mgr.simulated)
+        return now, build_view(tree, simulated=mgr.simulated, interactive=hands)
 
     try:
         got = await anyio.to_thread.run_sync(mgr.peek, look)

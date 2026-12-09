@@ -8,7 +8,7 @@ from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import change as ch
 from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.simulator import SimModel, SimulatedDevice
-from rodecaster_mcp.simulator.console import DATA_DIR, base_root, mute_cascade
+from rodecaster_mcp.simulator.console import DATA_DIR, DUO_SOURCES, base_root, mute_cascade
 from rodecaster_mcp.transport import SimulatedDevice as ReExported
 from tests import fixture_data as fx
 
@@ -74,7 +74,11 @@ def test_each_strip_has_its_own_source() -> None:
         lay = discover_layout(StateTree(root))
         strips = [i for start, n in lay.channel_runs for i in range(start, start + n)]
         codes = [root.children[i].properties["channelInputSource"] for i in strips]
-        assert codes == [jv.VInt(i) for i in range(len(strips))], model  # every run (review)
+        if model is SimModel.DUO:  # the real assignment (H7); 9 strips, 10 nodes in all runs
+            expected = [*DUO_SOURCES, *[-1] * (len(strips) - len(DUO_SOURCES))]
+        else:  # one per strip, every run (review)
+            expected = list(range(len(strips)))
+        assert codes == [jv.VInt(i) for i in expected], model
 
 
 def test_simulator_bounds_its_recordings() -> None:

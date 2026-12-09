@@ -30,7 +30,7 @@ def test_duo_meeting_show() -> None:
     ch1 = _ch(view, "Channel 1")
     assert ch1.muted is False and ch1.processing["compressor"] is True  # type: ignore[attr-defined]
     assert ch1.hpf_hz == pytest.approx(80.0)  # type: ignore[attr-defined]
-    assert _ch(view, "Channel 3").muted is True  # type: ignore[attr-defined]
+    assert _ch(view, "Channel 2").muted is True  # type: ignore[attr-defined]
 
 
 def test_pro2_has_no_hz() -> None:
@@ -41,14 +41,14 @@ def test_pro2_has_no_hz() -> None:
 def test_diff_views() -> None:
     tree = _tree()
     before = build_view(tree, simulated=True)
-    ch2 = _ch(before, "Channel 2")
+    ch2 = _ch(before, "Channel 3")
     node = tree.root.children[26 + ch2.number - 1]  # type: ignore[attr-defined]
     node.properties["channelOutputMute"] = jv.VBool(True)
     node.properties["eqOn"] = jv.VBool(True)
     changes = diff_views(before, build_view(tree, simulated=True))
     got = {(c.channel, c.field, c.before, c.after) for c in changes}
-    assert ("Channel 2", "muted", False, True) in got
-    assert ("Channel 2", "processing.eq", False, True) in got
+    assert ("Channel 3", "muted", False, True) in got
+    assert ("Channel 3", "processing.eq", False, True) in got
 
 
 def test_secrets_canary() -> None:
@@ -70,7 +70,13 @@ def test_secrets_canary() -> None:
     assert SECRET not in text and SERIAL not in text and "channelFooBar" not in text
 
 
-def test_simulator_hides_source_hints() -> None:
-    assert all(c.source_hint is None for c in build_view(_tree(), simulated=True).channels)
-    real = build_view(_tree(), simulated=False)
-    assert real.channels[0].source_hint == "Mic 1"
+def test_source_hints_and_desk() -> None:
+    pro2 = build_view(_tree(SimModel.PRO2), simulated=True)
+    assert all(c.source_hint is None for c in pro2.channels)  # convention codes: hidden
+    assert pro2.desk is None and all(c.fader is None for c in pro2.channels)
+    duo = build_view(_tree(), simulated=True)
+    assert duo.desk == "interactive"
+    assert [c.label for c in duo.channels[:4]] == ["Mic 1", "Wireless", "USB 1", "USB Chat"]
+    assert [c.fader for c in duo.channels] == [1, 2, 3, 4, None, None, None, None, None]
+    assert duo.channels[0].level == pytest.approx(0.75, abs=0.01)
+    assert build_view(_tree(), simulated=False).desk == "mirror"

@@ -97,12 +97,14 @@
     if (v === null || v === undefined) return "unknown";
     if (field === "muted") return v ? "muted" : "open";
     if (field === "hpf_hz") return `${Number(v) % 1 ? Number(v).toFixed(1) : Number(v)} Hz`;
+    if (field === "level") return `${Math.round(Number(v) * 100)}%`;
     return fmtValue(v);
   }
 
   function fieldLabel(field) {
     if (field === "muted") return "mute";
     if (field === "hpf_hz") return "HPF";
+    if (field === "level") return "fader";
     if (field && field.startsWith("processing.")) return PROC_LABEL[field.slice(11)] || field.slice(11);
     return field || "?";
   }
@@ -183,6 +185,12 @@
       this.versionBanner = el("div", { class: "banner", hidden: true, role: "status", "data-tone": "info" });
 
       this.stripsEl = el("div", { class: "strips" });
+      // The virtual desk (desk.js) takes the strips' place when the stream maps one.
+      this.deskWrap = el("div", { class: "desk-wrap", hidden: true });
+      this.desk = null;
+      this.deskMode = null;
+      this.replaying = false;
+      this.token = "";
       this.consoleEmpty = el("p", { class: "console-empty", text: "No console state yet." });
       this.tallyEls = {};
       const tally = el(
@@ -203,6 +211,7 @@
         "section",
         { class: "console", "aria-labelledby": "console-h" },
         el("div", { class: "section-head" }, el("h2", { id: "console-h", text: "Console" }), el("span", { class: "legend" }, el("span", { class: "l-claude", text: "changed by Claude" }), el("span", { class: "l-human", text: "changed at the console" }))),
+        this.deskWrap,
         this.stripsEl,
         this.consoleEmpty,
         tally
@@ -243,6 +252,7 @@
       this._updateTally();
       this.feedEl.replaceChildren();
       this.stripsEl.replaceChildren();
+      this._setDeskMode(null);
       this.feedEmpty.hidden = false;
       this.consoleEmpty.hidden = false;
       this.consoleEmpty.textContent = "No console state yet.";
@@ -293,6 +303,49 @@
       this.showEl.textContent = ev.show ? `show: ${ev.show}` : "";
       this.simEl.hidden = !ev.simulated;
       document.title = `${ev.simulated ? "[SIM] " : ""}${ev.model || "console"} · rodecaster-mcp panel`;
+      this._setDeskMode(ev.desk === "interactive" || ev.desk === "mirror" ? ev.desk : null);
+    }
+
+    /**
+     * Show the virtual desk (desk.js) for a mapped console, or fall back to the
+     * strip cards. A recording is never interactive, whatever its hello said.
+     */
+    _setDeskMode(mode) {
+      this.deskMode = mode;
+      const Desk = window.VirtualDesk;
+      if (mode && Desk) {
+        if (!this.desk) {
+          this.desk = new Desk({ send: (body) => this._postDesk(body) });
+          this.deskWrap.append(this.desk.root);
+        }
+        this.desk.setMode(this.replaying ? "replay" : mode);
+        if (this.channels.size) this.desk.setState([...this.channels.values()]);
+        this.deskWrap.hidden = false;
+        this.stripsEl.hidden = true;
+        this.classList.add("has-desk");
+      } else {
+        if (this.desk) this.desk.clear();
+        this.deskWrap.hidden = true;
+        this.stripsEl.hidden = false;
+        this.classList.remove("has-desk");
+      }
+    }
+
+    /** POST /desk (simulator only). Resolves to { ok, status, data }; rejects only when unreachable. */
+    async _postDesk(body) {
+      const res = await fetch("desk", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-Panel-Token": this.token },
+        body: JSON.stringify(body),
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (err) {
+        /* not JSON (a plain-text refusal): data stays null */
+      }
+      return { ok: res.ok, status: res.status, data };
     }
 
     /** state: the full picture (every channel), or "console gone". */
@@ -301,6 +354,7 @@
       if (ev.connected === false && channels.length === 0) {
         this.channels.clear();
         this.stripsEl.replaceChildren();
+        if (this.desk) this.desk.clear();
         this.consoleEmpty.textContent = "Console disconnected. Values are hidden until it is back.";
         this.consoleEmpty.hidden = false;
         this.deviceBanner.textContent = "The console is disconnected. Nothing shown here is current until it reconnects.";
@@ -317,6 +371,7 @@
         this.channels.set(ch.name, { ...ch, _last: old ? old._last : null });
       }
       this.stripsEl.replaceChildren(...[...this.channels.values()].map((ch) => this._renderStrip(ch)));
+      if (this.desk && this.deskMode) this.desk.setState([...this.channels.values()]);
       this.consoleEmpty.hidden = this.channels.size > 0;
       if (this.channels.size === 0) this.consoleEmpty.textContent = "Connected, but the console reported no channels.";
       void quiet;
@@ -331,6 +386,7 @@
       if (ch) {
         if (ev.field === "muted") ch.muted = ev.to;
         else if (ev.field === "hpf_hz") ch.hpf_hz = ev.to;
+        else if (ev.field === "level") ch.level = typeof ev.to === "number" ? ev.to : null;
         else if (typeof ev.field === "string" && ev.field.startsWith("processing.")) {
           ch.processing = { ...(ch.processing || {}), [ev.field.slice(11)]: ev.to };
         }
@@ -344,6 +400,7 @@
           const target = fresh.querySelector(`[data-field="${CSS.escape(ev.field)}"]`);
           if (target) flash(target, origin);
         }
+        if (this.desk && this.deskMode) this.desk.applyChange(ev, ch, quiet);
       }
 
       const line = this._effectLine(ev);
@@ -542,6 +599,7 @@
     // --- live mode -----------------------------------------------------------
 
     _startLive(token) {
+      this.token = token;
       this._setConn("connecting", "connecting…");
       const url = "events" + (token ? `?token=${encodeURIComponent(token)}` : "");
       let es;
@@ -585,6 +643,7 @@
     // --- replay mode ---------------------------------------------------------
 
     async _startReplay(url) {
+      this.replaying = true; // the desk never posts from a recording
       const name = url.split("/").pop() || url;
       this._setConn("replay", `replay · ${name}`);
       let text;

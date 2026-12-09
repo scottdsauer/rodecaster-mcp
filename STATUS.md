@@ -2,6 +2,16 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-08: virtual console phase 2b: the virtual desk (#117)
+
+- Scott: "when i said simulator i was thinking virtual 3d rodecaster that you can click on slide faders etc." Spec addendum in `docs/specs/2026-12-08-virtual-console-design.md`. Decisions: controls are the simulator's physical controls; a faithful Duo look (text label and "unofficial · virtual" tag, no logo artwork); 2.5D, no three.js.
+- `simulator/desk.py`: mute button, fader and touchscreen toggles, as a hand does them on a Duo (DUO-PROTOCOL §8: `mutePressed`, strip mute and linked cascade, release; `faderLevel` 0-127 and `mixLevelWithAnchor`). It acts on the `SimulatedDevice`, which notifies the server like firmware, never through Claude's tools.
+- `POST /desk` on the panel host: simulator (Duo) only, 404 for a real console; token header, Origin, Host and JSON required.
+- The simulated Duo uses the real strip-to-source wiring (H7). Claude can't mute the Wireless strip (source 19's row is unmapped, #45/H8), as on hardware; a hand on the desk can. Demo show rewritten for that layout.
+- Contract: `fader`, `level`, `label` per channel; `hello.desk` = `interactive` / `mirror` / null; change field `level`. Shows get `fader_level`.
+- Panel: `desk.js` + panel/CSS changes, designed and built by Fable: a tilted 2.5D Duo (touchscreen, 6 SMART pads, phones knobs, dial, 4 faders with lit mutes), draggable faders (pointer, touch, keyboard), lit state only from the stream, Claude/console flashes, mirror and replay modes, an enlarged touchscreen on phones.
+- Verified in real Chrome against a live simulator: a fader drag, a mute press and an EQ tap each came back as "by hand"; a Claude call landed in violet beside them.
+
 ## 2026-12-08: virtual console phase 2: event stream, recorder, live panel (#117)
 
 - **Plan:** `docs/plans/2026-12-08-virtual-console-phase-2.md`. Event contract: `docs/panel-events.md`.

@@ -17,8 +17,11 @@ Every event has:
 
 **`hello`**: which console this is. Sent first, and again whenever the console
 changes shape (a reconnect to a different model, firmware or strip count).
-`model`, `firmware`, `simulated` (bool), `show` (the simulator's demo show, or
-null), `server_version`.
+`model`, `firmware`, `simulated` (bool), `desk`, `show` (the simulator's demo
+show, or null), `server_version`. `desk` is `"interactive"` (the simulator's
+virtual desk: its controls act as a hand on the console, see below),
+`"mirror"` (a real Duo 1.7.7: the desk shows the hardware, read-only) or null
+(no mapped desk: show channel strips).
 
 **`state`**: the full picture. Follows every `hello`, and goes to every new
 subscriber first. `connected` (bool) and `channels`: a list of channel views:
@@ -28,8 +31,12 @@ subscriber first. `connected` (bool) and `channels`: a list of channel views:
  "source_hint": "Mic 1", "source_verified": false,
  "processing": {"hpf": true, "noise_gate": true, "compressor": true, "deesser": true,
                 "aphex": false, "eq": false, "bypass_processing": false},
- "hpf_hz": 80.0}
+ "hpf_hz": 80.0, "fader": 1, "level": 0.75, "label": "Mic 1"}
 ```
+
+`fader` is the physical fader driving the strip (Duo: the first four), `level`
+its position 0-1 (`faderLevel / 127`), `label` the hardware-verified source
+name (Duo 1.7.7, desk check H7); all three are null where not mapped.
 
 `muted` and the processing flags can be null (unknown). `hpf_hz` is null
 unless the Hz map is hardware-verified for this model and firmware (Duo 1.7.7
@@ -39,7 +46,7 @@ today). `source_hint` is an unverified label: show it as a hint, never as fact.
 disconnected banner, not stale values.
 
 **`change`**: one field of one channel changed. `channel`, `field` (`muted`,
-`hpf_hz` or `processing.<name>`), `from`, `to`, and `cause`: the `id` of the
+`level`, `hpf_hz` or `processing.<name>`), `from`, `to`, and `cause`: the `id` of the
 activity that caused it, or null, meaning it changed at the console (by hand)
 rather than by Claude. Only tool calls that could write to the console are
 ever blamed: real (non-dry-run) writes that ended `sent` or `partial`. A read,
@@ -65,6 +72,24 @@ Claude gave one. `phase: "end"` has `tool`, `outcome` and an optional `detail`.
 only when every step was written).
 
 **`approval`**: `state` `pending`, with `tool`.
+
+## The virtual desk (`POST /desk`, simulator only)
+
+When `hello.desk` is `"interactive"`, the panel may send desk actions to
+`POST /desk` with headers `Content-Type: application/json` and
+`X-Panel-Token: <the token from the page URL>` (same origin):
+
+```json
+{"action": "mute", "fader": 1}
+{"action": "fader", "fader": 3, "level": 0.5}
+{"action": "processing", "channel": "Channel 1", "processor": "eq", "enabled": true}
+```
+
+The reply is `200` with `{"muted": true}`, `{"position": 64}` or
+`{"enabled": true}`, or `400` with `{"error": "..."}`. Each action changes the
+simulated console the way a hand on a real Duo does (mute button, fader,
+touchscreen) and comes back through the stream as `change` events with
+`cause: null`. For a real console `/desk` is a 404: the desk is a mirror.
 
 ## Privacy
 

@@ -14,12 +14,23 @@ from typing import Any
 
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import units
+from rodecaster_mcp.domain.physical import (
+    MAPPED,
+    PHYSICAL_FADERS,
+    fader_level,
+    node_at,
+    physical_paths,
+)
 from rodecaster_mcp.model.capabilities import DeviceModel, detect_model
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.protocol import juce_var as jv
 
 _HZ_VERIFIED = {(DeviceModel.DUO, "1.7.7")}
 """Where ``hpfFrequency`` <-> Hz is hardware-verified (``domain.units``, H21)."""
+
+
+DUO_SOURCE_LABELS = {0: "Mic 1", 19: "Wireless", 7: "USB 1", 8: "USB Chat", 11: "SMART Pads"}
+"""Source names confirmed on a Duo by colour (H7, DUO-PROTOCOL §8.1)."""
 
 
 @dataclass(frozen=True)
@@ -32,6 +43,12 @@ class ChannelView:
     processing: dict[str, bool | None]
     hpf_hz: float | None
     source_verified: bool = chans.SOURCE_MAPPING_VERIFIED
+    fader: int | None = None
+    """Physical fader number driving this strip, or None."""
+    level: float | None = None
+    """Fader position 0-1 (``faderLevel / 127``), where mapped."""
+    label: str | None = None
+    """Hardware-verified source name (Duo 1.7.7, H7), or None."""
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -43,6 +60,9 @@ class ChannelView:
             "source_verified": self.source_verified,
             "processing": dict(self.processing),
             "hpf_hz": None if self.hpf_hz is None else round(self.hpf_hz, 1),
+            "fader": self.fader,
+            "level": None if self.level is None else round(self.level, 3),
+            "label": self.label,
         }
 
 
@@ -52,12 +72,15 @@ class ConsoleView:
     firmware: str | None
     simulated: bool
     channels: tuple[ChannelView, ...] = field(default_factory=tuple)
+    desk: str | None = None
+    """``"interactive"`` (simulator), ``"mirror"`` (a real, mapped console) or None."""
 
     def to_json(self) -> dict[str, Any]:
         return {
             "model": self.model,
             "firmware": self.firmware,
             "simulated": self.simulated,
+            "desk": self.desk,
             "channels": [c.to_json() for c in self.channels],
         }
 
@@ -77,27 +100,41 @@ def _hz(tree: StateTree, path: tuple[int, ...], verified: bool) -> float | None:
     return units.hpf_hz(value.value) if isinstance(value, jv.VDouble) else None
 
 
-def build_view(tree: StateTree, *, simulated: bool) -> ConsoleView:
+def _fader_levels(tree: StateTree) -> list[float | None]:
+    paths = physical_paths(tree.root, "FADER")[:PHYSICAL_FADERS]
+    return [fader_level(node_at(tree.root, p)) for p in paths]
+
+
+def build_view(tree: StateTree, *, simulated: bool, interactive: bool | None = None) -> ConsoleView:
+    """``interactive``: the desk takes hands (the simulator, not read-only). Defaults
+    to ``simulated``."""
     ident = detect_model(tree.root)
     verified = (ident.model, ident.firmware) in _HZ_VERIFIED
+    mapped = (ident.model, ident.firmware) in MAPPED
+    levels = _fader_levels(tree) if mapped else []
     views = []
     for c in chans.channels(tree):
+        code = chans.input_source(tree, c.path)
+        has_fader = mapped and c.index < len(levels)
         views.append(
             ChannelView(
                 name=c.name,
                 number=c.number,
                 master=c.master,
                 muted=chans.is_muted(tree, c.path),
-                # The simulator's source codes are a numbering convention (one per
-                # strip), so a prior-art label would mislead: show none there.
-                source_hint=None
-                if simulated
-                else chans.source_hint(chans.input_source(tree, c.path)),
+                # A simulated Pro II's source codes are a numbering convention, so a
+                # prior-art label would mislead: show none there.
+                source_hint=None if simulated and not mapped else chans.source_hint(code),
                 processing=chans.processing_state(tree, c.path),
                 hpf_hz=_hz(tree, c.path, verified),
+                fader=c.number if has_fader else None,
+                level=levels[c.index] if has_fader else None,
+                label=DUO_SOURCE_LABELS.get(code) if mapped and code is not None else None,
             )
         )
-    return ConsoleView(ident.model.value, ident.firmware, simulated, tuple(views))
+    hands = simulated if interactive is None else interactive
+    desk = ("interactive" if hands else "mirror") if mapped else None
+    return ConsoleView(ident.model.value, ident.firmware, simulated, tuple(views), desk)
 
 
 def diff_views(before: ConsoleView, after: ConsoleView) -> list[ViewChange]:
@@ -115,6 +152,10 @@ def diff_views(before: ConsoleView, after: ConsoleView) -> list[ViewChange]:
         hz = None if c.hpf_hz is None else round(c.hpf_hz, 1)
         if prev_hz != hz:
             out.append(ViewChange(c.name, "hpf_hz", prev_hz, hz))
+        prev_level = None if prev.level is None else round(prev.level, 3)
+        level = None if c.level is None else round(c.level, 3)
+        if prev_level != level:
+            out.append(ViewChange(c.name, "level", prev_level, level))
         for key, value in c.processing.items():
             if prev.processing.get(key) != value:
                 out.append(ViewChange(c.name, f"processing.{key}", prev.processing.get(key), value))

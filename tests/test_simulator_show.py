@@ -35,8 +35,8 @@ def test_builtin_duo_show_applies() -> None:
     hz = tree.get(ch1.path, "hpfFrequency")
     assert isinstance(hz, jv.VDouble)
     assert units.hpf_hz(hz.value) == pytest.approx(80.0)
-    ch3 = chans.resolve_channel(tree, "Channel 3")
-    assert chans.is_muted(tree, ch3.path) is True
+    ch2 = chans.resolve_channel(tree, "Channel 2")
+    assert chans.is_muted(tree, ch2.path) is True  # the wireless mic, not in use
 
 
 def test_builtin_pro2_show_is_none() -> None:
@@ -44,8 +44,8 @@ def test_builtin_pro2_show_is_none() -> None:
 
 
 def test_muted_uses_domain_polarity_and_cascades() -> None:
-    tree = _applied(HEAD + '[[channel]]\nchannel = "Channel 2"\nmuted = true\n')
-    ch2 = chans.resolve_channel(tree, "Channel 2")
+    tree = _applied(HEAD + '[[channel]]\nchannel = "Channel 3"\nmuted = true\n')
+    ch2 = chans.resolve_channel(tree, "Channel 3")  # USB 1, source 7 (H7)
     assert tree.get(ch2.path, "channelOutputMute") == mute.mute_to_wire(True)
     lay = discover_layout(tree)
     src = tree.get(ch2.path, "channelInputSource")
@@ -93,3 +93,18 @@ def test_hpf_hz_only_where_the_map_is_verified() -> None:
     )
     with pytest.raises(ShowError, match=r"channel\[0\]\.hpf_hz: the Hz map is not"):
         apply_show(root, show)
+
+
+def test_fader_level_only_where_faders_are_mapped() -> None:
+    show = load_show(
+        '[show]\nname = "t"\nmodel = "pro2"\nfirmware = "1.8.0"\n'
+        '[[channel]]\nchannel = "Channel 1"\nfader_level = 0.5\n'
+    )
+    with pytest.raises(ShowError, match=r"fader_level: the faders are not mapped"):
+        apply_show(base_root(SimModel.PRO2), show)
+
+
+def test_fader_level_moves_the_mix_row_too() -> None:
+    tree = _applied(HEAD + '[[channel]]\nchannel = "Channel 3"\nfader_level = 0.5\n')
+    cell = discover_layout(tree).mix_cell(7, 0)  # USB 1's row (H7)
+    assert tree.get(cell, "mixLevelWithAnchor") == jv.VString("0.503937|0.503937")

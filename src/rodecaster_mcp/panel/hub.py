@@ -188,6 +188,7 @@ class EventHub:
                         "model": view.model,
                         "firmware": view.firmware,
                         "simulated": view.simulated,
+                        "desk": view.desk,
                         "show": self.show,
                         "server_version": self.server_version,
                     },

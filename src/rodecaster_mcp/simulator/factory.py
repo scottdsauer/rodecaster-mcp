@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Final
 
 from rodecaster_mcp.simulator.console import SimModel, base_root, mute_cascade
@@ -29,15 +28,21 @@ def simulated_device(model: SimModel) -> SimulatedDevice:
     return device
 
 
-def simulator_factory(model: SimModel) -> Callable[[], MockTransport]:
+class SimulatorFactory:
     """Each call returns a new transport over **one** shared simulated console, so
-    a reconnect (or release and reopen) keeps the console's state, like hardware."""
-    # Imported here: transport.mock imports this package's device module.
-    from rodecaster_mcp.transport.mock import MockTransport
+    a reconnect (or release and reopen) keeps the console's state, like hardware.
+    ``device`` is that console, for the virtual desk (#117 phase 2b)."""
 
-    device = simulated_device(model)
+    def __init__(self, model: SimModel) -> None:
+        self.model = model
+        self.device = simulated_device(model)
 
-    def factory() -> MockTransport:
-        return MockTransport(device, keep=KEEP)
+    def __call__(self) -> MockTransport:
+        # Imported here: transport.mock imports this package's device module.
+        from rodecaster_mcp.transport.mock import MockTransport
 
-    return factory
+        return MockTransport(self.device, keep=KEEP)
+
+
+def simulator_factory(model: SimModel) -> SimulatorFactory:
+    return SimulatorFactory(model)
