@@ -69,7 +69,35 @@ test("every tool call carries a reason", async () => {
   const { engine, a } = mk();
   engine.subscribe((e) => evs.push(e));
   await a.reply("mute my mic");
-  assert.equal(evs.find((e) => e.type === "activity" && e.phase === "start").reason, "mute my mic");
+  assert.equal(evs.find((e) => e.type === "activity" && e.phase === "start").reason, 'You asked: "mute my mic"');
+  evs.length = 0;
+  await a.reply("please unmute my mic " + "now ".repeat(30));
+  const r = evs.find((e) => e.type === "activity" && e.phase === "start").reason;
+  assert.match(r, /^You asked: "please unmute my mic now .*…"$/);
+  assert.equal(r.length, 'You asked: ""'.length + 60);
+});
+
+test("unassigned strip: honest refusal; unknown channel is not a safety refusal", async () => {
+  const { a } = mk();
+  const r = await a.reply("mute channel 5");
+  assert.equal(r.cards[0].outcome, "refused");
+  assert.equal(r.text, "The safety layer refused that: Channel 5 has no input assigned, so the server won't change its mute.");
+  const u = await a.reply("mute channel 12");
+  assert.equal(u.cards[0].outcome, "refused");
+  assert.equal(u.text, "There's no Channel 12 on this console. It has Channel 1 to Channel 9.");
+});
+
+test("what changed? with only the automatic snapshot", async () => {
+  const { a } = mk();
+  assert.match((await a.reply("what changed?")).text, /no snapshot yet/);
+  await a.reply("mute my mic");
+  const d = await a.reply("what changed?");
+  assert.equal(d.cards[0].result.snapshot_label, "auto: before mute_channel");
+  assert.match(d.text, /^Since the automatic snapshot taken before the first change:\n- Channel 1: live -> muted/);
+  const u = await a.reply("undo");
+  assert.match(u.text, /^Going back to the automatic snapshot/);
+  assert.match(u.text, /- Channel 1: muted -> live/);
+  assert.match((await a.reply("yes")).text, /^Restored\. 1 setting put back\./);
 });
 
 test("status and channels", async () => {
@@ -144,33 +172,24 @@ test("fader and unknown make no tool calls", async () => {
   assert.match(u.text, /^I'm a scripted preview/);
 });
 
-test("checkup findings become chips that round-trip through parse", async () => {
+test("checkup: chips only for fixes the server would apply; they round-trip through parse", async () => {
   const { engine, a } = mk();
-  const clean = await a.reply("check my setup for a call");
-  assert.equal(clean.cards[0].tool, "run_checkup");
-  assert.match(clean.text, /^I checked it as a call setup/);
-    assert.ok(clean.chips.length > 0);
-  for (const chip of clean.chips) {
-    const p = parse(chip);
-    assert.ok(["mute", "unmute", "processing"].includes(p.intent), chip);
-    assert.ok(p.channel, chip);
-  }
-  const chip = clean.chips.find((c) => /Channel 5/.test(c));
-  assert.equal(chip, "Mute Channel 5");
-  assert.deepEqual(parse(chip), { intent: "mute", channel: "Channel 5" });
-  const fixed = await a.reply(chip);
-  assert.equal(fixed.cards[0].outcome, "sent");
-  await a.reply("Mute Channel 6"); await a.reply("Mute Channel 7");
-  // bypass fix chip
-  engine.desk({ action: "processing", channel: "Channel 1", processor: "bypass_processing", enabled: true });
+  const first = await a.reply("check my setup for a call");
+  assert.equal(first.cards[0].tool, "run_checkup");
+  assert.match(first.text, /^I checked it as a call setup/);
+  // Channels 5-7: the checkup suggests muting them, but the safety layer refuses that
+  assert.match(first.text, /Channel 5 has no input assigned.*I can't fix this from here: the server won't change the mute/);
+  assert.deepEqual(first.chips, []); // the chat falls back to its default chips
+  engine.desk({ action: "mute", fader: 1 }); // the host's mic muted by hand
+  engine.desk({ action: "mute", fader: 2 }); // Wireless live: its mute fix is refused (unmapped)
+  engine.desk({ action: "processing", channel: "Channel 1", processor: "bypass_processing", enabled: true }); // tier 2
   const again = await a.reply("check my setup for a call");
-  const bp = again.chips.find((c) => /bypass/i.test(c));
-  assert.ok(bp, again.chips.join("|"));
-  assert.deepEqual(parse(bp), { intent: "processing", channel: "Channel 1", processor: "bypass_processing", enabled: false });
-  assert.equal((await a.reply(bp)).cards[0].outcome, "refused"); // tier 2: the real server refuses it too
-  engine.desk({ action: "processing", channel: "Channel 1", processor: "bypass_processing", enabled: false });
-  await a.reply("Mute Channel 5");
-  assert.match((await a.reply("check my setup for a call")).text, /No problems found\./);
+  assert.deepEqual(again.chips, ["Unmute Channel 1"]);
+  assert.match(again.text, /mix sends aren't mapped yet/);
+  assert.match(again.text, /only the high-pass filter is verified/);
+  assert.deepEqual(parse(again.chips[0]), { intent: "unmute", channel: "Channel 1" });
+  assert.equal((await a.reply(again.chips[0])).cards[0].outcome, "sent");
+  assert.ok(!/in use but muted/.test((await a.reply("check my setup for a call")).text));
 });
 
 test("intents.js has no network APIs", () => {

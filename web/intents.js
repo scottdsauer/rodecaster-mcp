@@ -122,6 +122,12 @@
     const generic = (card) => out(REFUSAL_PREFIX + (card.detail || "that didn't work."), [card]);
     const refusedReply = (card, channel) => {
       const d = String(card.detail || "");
+      // input validation, not the safety layer
+      if (/\[unknown_channel\]/.test(d)) {
+        const all = engine.channels();
+        return out(`There's no ${channel} on this console. It has ${all[0].name} to ${all[all.length - 1].name}.`, [card]);
+      }
+      if (/no input source assigned/.test(d)) return out(`${REFUSAL_PREFIX}${channel} has no input assigned, so the server won't change its mute.`, [card]);
       if (/master/.test(d)) return out("I can't mute the master strip: the server only mutes individual channels.", [card]);
       if (/not mapped/.test(d)) {
         const l = labelOf(channel);
@@ -130,6 +136,13 @@
       }
       if (/\[tier\]/.test(d)) return out(`${REFUSAL_PREFIX}only the high-pass filter is verified on a real Duo so far. The rest stays off-limits until it's been tested at the desk. You can tap it on the desk's screen yourself.`, [card]);
       return generic(card);
+    };
+
+    const cantFix = (why) => {
+      if (/no input source assigned/.test(why)) return "I can't fix this from here: the server won't change the mute of a strip with no input assigned";
+      if (/\[tier\]/.test(why)) return "I can't fix this from here: only the high-pass filter is verified for writes so far, so do it on the desk's screen";
+      if (/not mapped/.test(why)) return "I can't fix this from here: its mix sends aren't mapped yet, so press its mute button on the desk";
+      return "I can't fix this from here: the server would refuse it";
     };
 
     const handlers = {
@@ -169,16 +182,19 @@
         const c = await run("diff_snapshot", {}, text);
         if (c.outcome === "refused") return out("There's no snapshot yet. Want me to take one?", [c], ["Take a snapshot"]);
         const changes = c.result.changes;
-        if (!changes.length) return out("Nothing has changed since the snapshot.", [c]);
+        const since = c.result.auto ? "the automatic snapshot taken before the first change" : "the snapshot";
+        if (!changes.length) return out(`Nothing has changed since ${since}.`, [c]);
         const lines = changes.map((ch) => `- ${ch.summary}${hand.has(`${ch.where}|${ch.field}`) ? " (by hand)" : ""}`);
-        return out(`Since the snapshot:\n${lines.join("\n")}`, [c]);
+        const tip = c.result.auto ? "\nYou haven't taken a snapshot yet, so I compared with the one the server saved automatically." : "";
+        return out(`Since ${since}:\n${lines.join("\n")}${tip}`, [c]);
       },
       async undo(p, text) {
         const c = await run("plan_restore", {}, text);
         if (c.outcome === "refused") return out("There's no snapshot yet. Want me to take one?", [c], ["Take a snapshot"]);
         const r = c.result;
-        if (!r.writes.length && !r.by_hand.length) return out("Nothing to restore: the console already matches the snapshot.", [c]);
-        const lines = [];
+        const which = r.auto ? "the automatic snapshot taken before the first change" : "the snapshot";
+        if (!r.writes.length && !r.by_hand.length) return out(`Nothing to restore: the console already matches ${which}.`, [c]);
+        const lines = r.auto ? [`Going back to ${which}.`] : [];
         if (r.writes.length) { lines.push("I can put these back:"); r.writes.forEach((w) => lines.push(`- ${w.summary}`)); }
         if (r.by_hand.length) { lines.push("You'd need to do these by hand:"); r.by_hand.forEach((b) => lines.push(`- ${b.step}`)); }
         if (!r.writes.length) return out(lines.join("\n") + "\nI can't write any of that, so it's yours to do at the desk.", [c]);
@@ -190,7 +206,9 @@
         const c = await run("restore_snapshot", { plan_id: plan }, text);
         if (c.outcome === "refused") return generic(c);
         const n = c.result.applied.filter((a) => a.outcome === "sent").length;
-        let t = `Restored. ${n} setting${n === 1 ? "" : "s"} put back.`;
+        let t = c.outcome === "noop"
+          ? "Nothing needed putting back: the console already had those settings."
+          : `Restored. ${n} setting${n === 1 ? "" : "s"} put back.`;
         if (c.result.by_hand.length) t += "\nStill to do by hand:\n" + c.result.by_hand.map((b) => `- ${b.step}`).join("\n");
         return out(t, [c]);
       },
@@ -199,8 +217,13 @@
         const c = await run("run_checkup", { profile: data.checkup.profile }, text);
         const findings = c.result.findings;
         if (!findings.length) return out(`${CALL_PROFILE_SUMMARY}\nNo problems found.`, [c]);
-        const lines = findings.map((f) => `- ${f.title} (${f.citation})`);
-        const chips = findings.map((f) => chipFor(f.fix)).filter(Boolean);
+        // no chip for a fix the server would refuse (e.g. muting a strip with no
+        // input: the real checkup suggests it, but the safety layer refuses it)
+        const lines = findings.map((f) => {
+          const why = f.fix && engine.refusal(f.fix.tool, f.fix.args);
+          return `- ${f.title} (${f.citation})${why ? `. ${cantFix(why)}` : ""}`;
+        });
+        const chips = findings.filter((f) => f.fix && !engine.refusal(f.fix.tool, f.fix.args)).map((f) => chipFor(f.fix)).filter(Boolean);
         return out(`${CALL_PROFILE_SUMMARY}\n${lines.join("\n")}`, [c], chips);
       },
       async fader(p, text) {
@@ -229,7 +252,8 @@
         const p = parse(text);
         const plan = pendingPlan;
         pendingPlan = null;
-        const reason = String(text).trim().replace(/\s+/g, " ").slice(0, 60);
+        const asked = String(text).trim().replace(/\s+/g, " ");
+        const reason = `You asked: "${asked.length > 60 ? asked.slice(0, 59) + "…" : asked}"`;
         return handlers[p.intent](p, reason, plan);
       },
       reset() { pendingPlan = null; hand = new Set(); },
