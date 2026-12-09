@@ -69,9 +69,27 @@ def test_muted_uses_domain_polarity_and_cascades() -> None:
         ('[show]\nname = "t"\nmodel = "pro2"\nfirmware = "1.8.0"\n', "show.model"),
         ('[show]\nname = "t"\nmodel = "duo"\nfirmware = "9.9.9"\n', "show.firmware"),
         ("[[channel]]\n", "show"),
+        (
+            '[show]\nname = "t"\nmodel = "duo"\nfirmware = "1.7.7"\ndescription = 42\n',
+            "show.description",
+        ),
+        (
+            HEAD + '[[channel]]\nchannel = "Channel 1"\n[[channel]]\nchannel = "1"\n',
+            "channel[1].channel",
+        ),
         ("not toml [", "toml"),
     ],
 )
 def test_errors_name_the_setting(text: str, where: str) -> None:
     with pytest.raises(ShowError, match=where.replace("[", r"\[").replace(".", r"\.")):
         _applied(text)
+
+
+def test_hpf_hz_only_where_the_map_is_verified() -> None:
+    root = base_root(SimModel.PRO2)
+    show = load_show(
+        '[show]\nname = "t"\nmodel = "pro2"\nfirmware = "1.8.0"\n'
+        '[[channel]]\nchannel = "Channel 1"\nhpf_hz = 80\n'
+    )
+    with pytest.raises(ShowError, match=r"channel\[0\]\.hpf_hz: the Hz map is not"):
+        apply_show(root, show)

@@ -72,6 +72,19 @@ def test_each_strip_has_its_own_source() -> None:
     for model in SimModel:
         root = base_root(model)
         lay = discover_layout(StateTree(root))
-        start, count = lay.channel_runs[0]
-        codes = [root.children[start + i].properties["channelInputSource"] for i in range(count)]
-        assert codes == [jv.VInt(i) for i in range(count)], model
+        strips = [i for start, n in lay.channel_runs for i in range(start, start + n)]
+        codes = [root.children[i].properties["channelInputSource"] for i in strips]
+        assert codes == [jv.VInt(i) for i in range(len(strips))], model  # every run (review)
+
+
+def test_simulator_bounds_its_recordings() -> None:
+    from rodecaster_mcp.simulator import SimModel as M
+    from rodecaster_mcp.simulator import simulator_factory
+    from rodecaster_mcp.simulator.factory import KEEP
+
+    t = simulator_factory(M.DUO)()
+    assert t.device is not None
+    for _ in range(KEEP + 10):
+        t.writes.append(b"x")
+        t.device.received.append(ch.PropertyChanged((0,), "x", jv.VBool(True)))
+    assert len(t.writes) == KEEP and len(t.device.received) == KEEP

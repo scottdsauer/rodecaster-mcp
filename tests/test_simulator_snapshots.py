@@ -76,6 +76,8 @@ async def test_simulator_snapshots_are_tagged_and_hidden_from_real(
     monkeypatch.setenv("RCD_SNAPSHOT_DIR", str(tmp_path))
     async with Client(build_server(Settings(simulator="duo", dry_run=False))) as c:
         await _call(c, "take_snapshot", {"label": "sim"})
+        listed = await _call(c, "list_snapshots")
+        assert all(x["simulated"] is True for x in listed["snapshots"]), listed
     files = list((tmp_path / "simulated").glob("*.json"))
     assert len(files) == 1
     assert json.loads(files[0].read_text())["simulated"] is True
@@ -91,4 +93,5 @@ async def test_server_refuses_a_real_snapshot_on_the_simulator(
     async with Client(build_server(Settings(simulator="duo", dry_run=False))) as c:
         out = await _call(c, "plan_restore", {"snapshot_id": real.id})
         assert out["refused"] is not None and "simulat" in out["refused"]
+        assert out["simulated"] is True
     shutil.rmtree(tmp_path / "simulated")

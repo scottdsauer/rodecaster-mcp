@@ -55,6 +55,7 @@ def info(s: Snapshot) -> SnapshotInfo:
         firmware=s.firmware,
         nodes=len(s.nodes),
         properties=s.property_count,
+        simulated=s.simulated,
     )
 
 
@@ -247,6 +248,7 @@ def plan_restore(
         snapshot=info(snap),
         plan_id=plan_id,
         refused=plan.refused,
+        simulated=mgr.simulated,
         dry_run=mgr.dry_run,
         resynced=resynced,
         write_count=len(plan.writes),

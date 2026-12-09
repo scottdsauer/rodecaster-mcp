@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from rodecaster_mcp.simulator.console import SimModel, base_root, mute_cascade
 from rodecaster_mcp.simulator.device import SimulatedDevice
 from rodecaster_mcp.simulator.show import apply_show, builtin_show
+
+KEEP: Final = 256
+"""Recent frames and reports a simulator keeps for debugging; it runs for hours."""
 
 if TYPE_CHECKING:
     from rodecaster_mcp.transport.mock import MockTransport
@@ -19,7 +22,7 @@ def simulated_device(model: SimModel) -> SimulatedDevice:
     show = builtin_show(model)
     if show is not None:
         apply_show(root, show)
-    device = SimulatedDevice(root, side_effect=mute_cascade)
+    device = SimulatedDevice(root, side_effect=mute_cascade, keep=KEEP)
     # Like the Duo on fw 1.7.7 (#107): a strip mute's cascade arrives as
     # notifications just after the next full sync, not inside it.
     device.late_side_effects = model is SimModel.DUO
@@ -35,6 +38,6 @@ def simulator_factory(model: SimModel) -> Callable[[], MockTransport]:
     device = simulated_device(model)
 
     def factory() -> MockTransport:
-        return MockTransport(device)
+        return MockTransport(device, keep=KEEP)
 
     return factory

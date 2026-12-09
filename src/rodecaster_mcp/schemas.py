@@ -376,6 +376,7 @@ class SnapshotInfo(BaseModel):
     """One stored snapshot (secrets and volatile properties were never stored)."""
 
     id: str
+    simulated: bool = Field(default=False, description="Taken from a virtual console (#117)")
     label: str | None
     taken_at: str = Field(description="ISO 8601, with time zone")
     model: str
@@ -429,6 +430,7 @@ class RestorePlanOut(BaseModel):
         description="Pass to restore_snapshot after the user says yes; null if nothing to write"
     )
     refused: str | None = Field(description="Why this snapshot can't be restored at all")
+    simulated: bool = Field(default=False, description="Planned against a virtual console")
     dry_run: bool
     resynced: bool
     write_count: int
@@ -465,6 +467,7 @@ class RestoreStepOut(BaseModel):
 class RestoreOutcomeOut(BaseModel):
     plan_id: str
     dry_run: bool
+    simulated: bool = Field(default=False, description="Restored onto a virtual console")
     auto_snapshot: str | None = Field(
         description="Id of the snapshot taken before restoring (the same on every call for a plan)"
     )

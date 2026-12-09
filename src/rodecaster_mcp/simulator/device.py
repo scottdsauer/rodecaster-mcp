@@ -9,7 +9,8 @@ write to a missing property creates it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, MutableSequence
 
 from rodecaster_mcp.model.diff import DiffKind, diff_trees
 from rodecaster_mcp.protocol import change as ch
@@ -24,7 +25,9 @@ SideEffect = Callable[[ch.PropertyChanged, Node], None]
 class SimulatedDevice:
     """A fake console that holds a tree and answers like the firmware is reported to."""
 
-    def __init__(self, root: Node, *, side_effect: SideEffect | None = None) -> None:
+    def __init__(
+        self, root: Node, *, side_effect: SideEffect | None = None, keep: int | None = None
+    ) -> None:
         self.root = root
         self.side_effect = side_effect
         self.ignore_writes = False
@@ -33,7 +36,9 @@ class SimulatedDevice:
         mixMute cascade) are not in the next full sync; they arrive as
         notifications just after it."""
         self._pending: list[ch.PropertyChanged] = []
-        self.received: list[ch.ChangeFrame] = []
+        self.received: MutableSequence[ch.ChangeFrame] = [] if keep is None else deque(maxlen=keep)
+        """Frames the device received. ``keep`` bounds it for a long-running simulator
+        server; tests leave it unbounded."""
         self.session_opens = 0
         self._reassembler = hf.Reassembler(accept_ids=frozenset({REPORT_PROPERTY_OUT}))
 

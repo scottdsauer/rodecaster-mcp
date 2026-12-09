@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, MutableSequence
 
 from rodecaster_mcp.protocol import hid_framing as hf
 from rodecaster_mcp.simulator.device import SideEffect, SimulatedDevice
@@ -29,10 +29,12 @@ class MockTransport(Transport):
         *,
         inbound: Iterable[bytes] = (),
         clock: Callable[[], float] = time.monotonic,
+        keep: int | None = None,
     ) -> None:
         super().__init__(clock=clock)
         self.device = device
-        self.writes: list[bytes] = []
+        self.writes: MutableSequence[bytes] = [] if keep is None else deque(maxlen=keep)
+        """Every outbound report. ``keep`` bounds it for a long-running simulator."""
         self._inbound: deque[tuple[bytes, float]] = deque((r, clock()) for r in inbound)
         self._open = False
 

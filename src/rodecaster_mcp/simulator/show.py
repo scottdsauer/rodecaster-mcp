@@ -29,6 +29,9 @@ _MODELS: Final = {SimModel.DUO: DeviceModel.DUO, SimModel.PRO2: DeviceModel.PRO2
 _BUILTIN: Final = {SimModel.DUO: "duo-meeting.toml"}
 _SHOW_KEYS: Final = {"name", "model", "firmware", "description"}
 _CHANNEL_KEYS: Final = {"channel", "muted", "hpf_hz", "processing"}
+_HPF_VERIFIED: Final = {(SimModel.DUO, "1.7.7")}
+"""Where the Hz <-> stored map is hardware-verified (``domain.units``, H21). A show
+for any other model or firmware may not use ``hpf_hz``."""
 
 
 class ShowError(ValueError):
@@ -120,9 +123,16 @@ def load_show(text: str) -> Show:
         name=_str(head, "name", "show"),
         model=model,
         firmware=_str(head, "firmware", "show"),
-        description=str(head.get("description", "")),
+        description=_description(head),
         channels=tuple(_channel(c, i) for i, c in enumerate(raw_channels)),
     )
+
+
+def _description(head: dict[str, Any]) -> str:
+    value = head.get("description", "")
+    if not isinstance(value, str):
+        raise ShowError("show.description: must be a string")
+    return value
 
 
 def builtin_show(model: SimModel) -> Show | None:
@@ -144,11 +154,22 @@ def apply_show(root: Node, show: Show) -> None:
         raise ShowError(
             f"show.firmware: the show is for {show.firmware}, the console is {ident.firmware}"
         )
+    seen: dict[str, int] = {}
     for i, settings in enumerate(show.channels):
         try:
             strip = chans.resolve_channel(tree, settings.channel)
         except chans.UnknownChannelError as exc:
             raise ShowError(f"channel[{i}].channel: {exc}") from exc
+        if strip.name in seen:
+            raise ShowError(
+                f"channel[{i}].channel: {strip.name} is already set by channel[{seen[strip.name]}]"
+            )
+        seen[strip.name] = i
+        if settings.hpf_hz is not None and (show.model, show.firmware) not in _HPF_VERIFIED:
+            raise ShowError(
+                f"channel[{i}].hpf_hz: the Hz map is not hardware-verified on "
+                f"{show.model} {show.firmware}; use processing.hpf on/off only"
+            )
         node = root.children[strip.path[0]]
         for key, on in settings.processing.items():
             node.properties[chans.PROCESSORS[key]] = jv.VBool(on)

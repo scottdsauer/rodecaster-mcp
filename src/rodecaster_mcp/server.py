@@ -82,7 +82,6 @@ from rodecaster_mcp.schemas import (
     VoiceCheckOut,
     WriteOutcome,
 )
-from rodecaster_mcp.simulator import SimModel, simulator_factory
 from rodecaster_mcp.snapshot import handlers as snap_handlers
 from rodecaster_mcp.snapshot.auto import AutoSnapshotError, AutoSnapshots
 from rodecaster_mcp.snapshot.store import SnapshotStore, default_dir
@@ -446,7 +445,9 @@ def _register_mutating_tools(
             settings,
             mgr,
             pending,
-            lambda: snap_handlers.restore_snapshot(mgr, plans, auto, plan_id),
+            lambda: snap_handlers.restore_snapshot(mgr, plans, auto, plan_id).model_copy(
+                update={"simulated": mgr.simulated}
+            ),
         )
 
     @mcp.tool(annotations=_TOGGLE)
@@ -957,6 +958,9 @@ def build_server(
     simulated = settings.simulator is not None
     if settings.simulator is not None and transport_factory is None and manager is None:
         # Safety A (#117): the simulator's own factory; the USB transport is never built.
+        # Imported here so a real-hardware start never loads the simulator.
+        from rodecaster_mcp.simulator import SimModel, simulator_factory
+
         transport_factory = simulator_factory(SimModel(settings.simulator))
     mgr = manager or DeviceManager(
         dry_run=settings.dry_run,
@@ -966,6 +970,9 @@ def build_server(
     )
     if mgr.dry_run != settings.dry_run:
         raise ValueError("the manager's dry_run must match the settings")
+    if mgr.simulated != simulated:
+        # Safety A (#117): one source of truth for "is this a virtual console".
+        raise ValueError("the manager's simulated flag must match settings.simulator")
     bus = InMemorySubscriptionBus()
     voice = VoiceCheckState(audio_io)
 

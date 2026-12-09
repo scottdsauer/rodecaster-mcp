@@ -53,10 +53,12 @@ def base_root(model: SimModel) -> Node:
         start, length = lay.mix_runs[0]
         for i in range(start, start + length):
             root.children[i].properties["mixLink"] = jv.VBool(True)
-    if lay.channel_runs:
-        start, count = lay.channel_runs[0]
-        for i in range(min(count, lay.sources)):
-            root.children[start + i].properties["channelInputSource"] = jv.VInt(i)
+    code = 0
+    for start, count in lay.channel_runs:  # every run, so no strip keeps Channel 1's 0
+        for i in range(start, start + count):
+            if code < lay.sources:
+                root.children[i].properties["channelInputSource"] = jv.VInt(code)
+                code += 1
     return root
 
 

@@ -131,3 +131,28 @@ def test_no_hid_import_in_a_fresh_process(tmp_path: Path) -> None:
     )
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["True", "True", "False"], json.dumps(out.stdout)
+
+
+def test_manager_must_agree_with_settings(tmp_path: Path) -> None:
+    mgr = device.DeviceManager(dry_run=False, transport_factory=MockTransport)
+    with pytest.raises(ValueError, match="simulated"):
+        build_server(Settings(simulator="duo", dry_run=False), manager=mgr)
+    sim = device.DeviceManager(dry_run=True, simulated=True, transport_factory=MockTransport)
+    with pytest.raises(ValueError, match="simulated"):
+        build_server(Settings(), manager=sim)
+
+
+def test_real_start_does_not_load_the_simulator(tmp_path: Path) -> None:
+    code = (
+        "import sys\n"
+        "from rodecaster_mcp.server import build_server\n"
+        "build_server()\n"
+        "print('rodecaster_mcp.simulator.show' in sys.modules)\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "RCD_SIMULATOR"}
+    env["RCD_SNAPSHOT_DIR"] = str(tmp_path)
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["False"], out.stdout
