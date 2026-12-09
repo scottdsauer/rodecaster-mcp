@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-08: virtual desk laid out like a real Duo (#117)
+
+- Scott sent a photo of his Duo: the desk now follows its top panel. Touchscreen top left (the mixer page: vertical meters per strip, mute badge, and the selected channel's processing chips); phones knobs with LED rings and the dial top right; four outlined strips bottom left (coloured channel button, fader, listen + mute at the bottom); six SMART pads in a 3x2 box with bank buttons bottom right. Built by Fable.
+- The coloured channel button picks which channel the screen shows, as on the Duo (page-local, never sent). Listen and bank buttons are display only.
+- Fix found in real Chrome: a `:active` translate on the channel button moved its hit box inside the tilted 3D desk, so real clicks landed on the strip (scripted clicks worked). Press feedback is brightness now.
+- Verified with real clicks against a live simulator: channel select, EQ tap, mute press, fader drag, meter tap.
+
 ## 2026-12-08: virtual console phase 2b: the virtual desk (#117)
 
 - Scott: "when i said simulator i was thinking virtual 3d rodecaster that you can click on slide faders etc." Spec addendum in `docs/specs/2026-12-08-virtual-console-design.md`. Decisions: controls are the simulator's physical controls; a faithful Duo look (text label and "unofficial · virtual" tag, no logo artwork); 2.5D, no three.js.

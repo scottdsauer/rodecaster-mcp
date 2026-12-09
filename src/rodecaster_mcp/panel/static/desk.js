@@ -3,7 +3,7 @@
  *
  * The desk replaces the channel-strip cards when the stream's `hello.desk` is
  * "interactive" (the simulator) or "mirror" (a real Duo). It is drawn with
- * plain HTML + CSS at a fixed 680x460 design size, then scaled and tilted with
+ * plain HTML + CSS at a fixed 660x620 design size (the Duo is nearly square), then scaled and tilted with
  * a CSS 3D transform (no canvas, no three.js, no dependencies).
  *
  * Modes (set by panel.js):
@@ -32,21 +32,22 @@
     ["bypass_processing", "Bypass"],
   ];
 
-  /** The drawing, in design pixels (see .desk-body in panel.css). */
+  /** The drawing, in design pixels (see .desk-body in panel.css). The Duo is nearly square. */
   const DESIGN = {
-    w: 680,
-    h: 460,
+    w: 660,
+    h: 620,
     depth: 40, // chassis thickness (the front face)
     tilt: 30, // degrees, wide screens
     tiltNarrow: 12, // degrees, phones
-    trackH: 230, // fader slot
-    capH: 58, // fader cap
+    trackH: 190, // fader slot
+    capH: 50, // fader cap
   };
   DESIGN.travel = DESIGN.trackH - DESIGN.capH;
 
   const FADERS = 4; // the Duo's physical faders
-  const PADS = 6; // SMART pads, display only
-  const PAD_COLORS = ["#ff5a52", "#3ddc84", "#4d8bff", "#ffc83d", "#b86bff", "#2fd4e0"];
+  const PADS = 6; // SMART pads, display only (3 rows x 2 columns)
+  const PAD_COLORS = ["#ff5a52", "#ffa63d", "#7ee84a", "#3dc7ff", "#e04ff0", "#3d6bff"];
+  const STRIP_COLORS = ["#ff4fd8", "#3ddc84", "#4d8bff", "#ff5a52"]; // the channel buttons, strips 1-4
   const SEND_EVERY_MS = 100; // fader drag throttle
   const KEY_STEP = 2 / 127; // one arrow press, in fader units
   const KEY_PAGE = 0.1;
@@ -65,6 +66,26 @@
     }
     return node;
   }
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  /** A small inline icon: a 24x24 stroke drawing from path data (no external requests). */
+  function icon(paths, cls) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    if (cls) svg.setAttribute("class", cls);
+    for (const d of paths) {
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  const ICON_HEADPHONES = ["M4 14v-2a8 8 0 0 1 16 0v2", "M4 14h2.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z", "M20 14h-2.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1H19a1 1 0 0 0 1-1z"];
+  const ICON_SPEAKER_OFF = ["M11 5 6 9H3v6h3l5 4z", "M16 9l6 6", "M22 9l-6 6"];
 
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const pct = (x) => `${Math.round(x * 100)}%`;
@@ -93,7 +114,8 @@
       this.mode = "mirror";
       this.channels = [];
       this.byFader = new Map(); // fader number -> channel view
-      this.faders = []; // 1-based: { ch, root, mute, fader, track, cap, num, level, shown, dragging, q, sent }
+      this.faders = []; // 1-based: { ch, root, chbtn, mute, fader, track, cap, num, level, shown, dragging, q, sent }
+      this.selected = 1; // the strip whose processing the touchscreen shows (the channel button picks it)
       this.drag = null;
       this.lastSend = 0;
       this._noteTimer = null;
@@ -103,39 +125,48 @@
     // --- DOM --------------------------------------------------------------
 
     _build() {
-      // Touchscreen (bezel + glass + UI).
-      this.screenUi = el("div", { class: "scr-ui", role: "group", "aria-label": "Touchscreen: channel processing" });
+      // Touchscreen (bezel + glass + UI): the mixer page, meters left, the selected channel's processing right.
+      this.screenUi = el("div", { class: "scr-ui", role: "group", "aria-label": "Touchscreen: channel meters and processing" });
       this.screenMode = el("span", { class: "scr-mode" });
       const screen = el(
         "div",
         { class: "scr" },
-        el("div", { class: "scr-glass" }, el("div", { class: "scr-bar" }, el("span", { text: "CHANNELS" }), this.screenMode), this.screenUi)
+        el("div", { class: "scr-glass" }, el("div", { class: "scr-bar" }, el("span", { text: "MIXER" }), this.screenMode), this.screenUi)
       );
 
-      // SMART pads: display only.
-      const pads = el(
+      // SMART pads: display only, 3 rows x 2 columns with the bank buttons under them.
+      const padGrid = el(
         "div",
-        { class: "pads", "aria-label": "SMART pads (display only)" },
+        { class: "pad-grid" },
         ...Array.from({ length: PADS }, (_, i) =>
           el("div", { class: "pad", title: `SMART pad ${i + 1} · display only`, "data-pad": String(i + 1) }, el("span", { class: "pad-n", text: String(i + 1) }))
         )
       );
-      for (let i = 0; i < PADS; i++) pads.children[i].style.setProperty("--pc", PAD_COLORS[i % PAD_COLORS.length]);
+      for (let i = 0; i < PADS; i++) padGrid.children[i].style.setProperty("--pc", PAD_COLORS[i % PAD_COLORS.length]);
+      const padNav = el(
+        "div",
+        { class: "pad-nav", "aria-hidden": "true" },
+        el("span", { class: "pad-bank", title: "Previous pad bank · display only", text: "‹" }),
+        el("span", { class: "pad-bank", title: "Next pad bank · display only", text: "›" })
+      );
+      const pads = el("div", { class: "pads", "aria-label": "SMART pads (display only)" }, padGrid, padNav);
 
       // Encoder and headphone knobs: display only.
       const enc = el("div", { class: "enc", title: "Encoder · display only", "aria-label": "Rotary encoder (display only)" }, el("i", { "aria-hidden": "true" }));
       const hp = el(
         "div",
         { class: "hp" },
-        ...[1, 2].map((n) =>
-          el("div", { class: "hp-knob", title: `Headphones ${n} · display only`, "aria-label": `Headphone level ${n} (display only)` }, el("i", { "aria-hidden": "true" }), el("span", { class: "hp-n", text: String(n) }))
-        )
+        ...[1, 2].map((n) => el("div", { class: `hp-knob hp-${n}`, title: `Headphones ${n} · display only`, "aria-label": `Headphone level ${n} (display only)` }, el("i", { "aria-hidden": "true" }))),
+        el("div", { class: "hp-legend", "aria-hidden": "true" }, el("span", { text: "1" }), icon(ICON_HEADPHONES), el("span", { text: "2" }))
       );
 
-      // The fader bank: 4 strips, each a mute button above a fader.
+      // The fader bank: 4 outlined strips, each a channel button over a fader over LISTEN + MUTE.
       const bank = el("div", { class: "bank" });
       for (let n = 1; n <= FADERS; n++) {
-        const mute = el("button", { class: "mute", type: "button", "data-fader": String(n), "aria-pressed": "false", text: "MUTE" });
+        const chbtn = el("button", { class: "chbtn", type: "button", "data-fader": String(n), "aria-pressed": "false", title: `Channel ${n}: show on the touchscreen` });
+        chbtn.style.setProperty("--cc", STRIP_COLORS[n - 1]);
+        const listen = el("div", { class: "listen", title: "Listen · display only", "aria-label": `Listen, fader ${n} (display only)` }, icon(ICON_HEADPHONES));
+        const mute = el("button", { class: "mute", type: "button", "data-fader": String(n), "aria-pressed": "false" }, icon(ICON_SPEAKER_OFF));
         const track = el("div", { class: "track", "aria-hidden": "true" });
         const cap = el("div", {
           class: "cap",
@@ -148,9 +179,9 @@
         });
         const fader = el("div", { class: "fader", "data-fader": String(n) }, el("div", { class: "ticks ticks-l", "aria-hidden": "true" }), track, el("div", { class: "ticks ticks-r", "aria-hidden": "true" }), cap);
         const num = el("span", { class: "fnum", text: String(n) });
-        const root = el("div", { class: "fstrip", "data-fader": String(n) }, mute, fader, num);
+        const root = el("div", { class: "fstrip", "data-fader": String(n) }, chbtn, fader, el("div", { class: "fbtns" }, listen, mute), num);
         bank.append(root);
-        this.faders[n] = { ch: null, root, mute, fader, track, cap, num, level: null, shown: 0, dragging: false, q: { timer: null, pending: null }, sent: null };
+        this.faders[n] = { ch: null, root, chbtn, mute, fader, track, cap, num, level: null, shown: 0, dragging: false, q: { timer: null, pending: null }, sent: null };
 
         fader.addEventListener("pointerdown", (e) => this._onPointerDown(e, n));
         fader.addEventListener("pointermove", (e) => this._onPointerMove(e));
@@ -160,11 +191,13 @@
         cap.addEventListener("keydown", (e) => this._onKey(e, n));
         cap.addEventListener("keyup", () => this._onKeyUp(n));
         mute.addEventListener("click", () => this._pressMute(n));
+        chbtn.addEventListener("click", () => this._select(n));
       }
 
+      // The name plate (plain text, under the encoder where the wordmark sits; not RØDE's artwork).
       const plate = el("div", { class: "plate" }, el("b", { text: "RØDECaster Duo" }), el("span", { text: "unofficial · virtual" }));
 
-      this.top = el("div", { class: "desk-top" }, screen, pads, hp, enc, bank, plate);
+      this.top = el("div", { class: "desk-top" }, screen, hp, enc, plate, bank, pads);
       this.front = el("div", { class: "desk-front", "aria-hidden": "true" });
       this.body = el("div", { class: "desk-body" }, this.top, this.front);
       this.stage = el("div", { class: "desk-stage" }, this.body);
@@ -177,10 +210,15 @@
 
       this.root = el("div", { class: "desk", "data-mode": this.mode }, this.stage, this.note, this.hint, this.zoom);
 
-      // Touchscreen taps (both copies) by delegation.
+      // Touchscreen taps (both copies) by delegation: a processor chip, or a meter column to select its channel.
       this.root.addEventListener("click", (e) => {
         const blk = e.target.closest(".blk");
-        if (blk && !blk.disabled) this._tapProcessing(blk.dataset.ch, blk.dataset.proc);
+        if (blk) {
+          if (!blk.disabled) this._tapProcessing(blk.dataset.ch, blk.dataset.proc);
+          return;
+        }
+        const vm = e.target.closest(".vm");
+        if (vm && !vm.disabled) this._select(Number(vm.dataset.fader));
       });
 
       // Scale to the column and give the stage the projected height.
@@ -282,12 +320,19 @@
           if (!quiet && !f.dragging) flash(f.cap, origin);
         }
       } else if (typeof ev.field === "string" && ev.field.startsWith("processing.")) {
-        this._updateColumn(ch);
-        if (!quiet) for (const blk of this._blocks(ch.name, ev.field.slice(11))) flash(blk, origin);
+        this._updateProc(ch);
+        if (!quiet) this._flashProc(ch, ev.field.slice(11), origin);
       } else if (ev.field === "hpf_hz") {
-        this._updateColumn(ch);
-        if (!quiet) for (const blk of this._blocks(ch.name, "hpf")) flash(blk, origin);
+        this._updateProc(ch);
+        if (!quiet) this._flashProc(ch, "hpf", origin);
       }
+    }
+
+    /** Flash a processor chip; when its channel isn't the one on screen, flash that channel's meter instead. */
+    _flashProc(ch, key, origin) {
+      const blocks = this._blocks(ch.name, key);
+      if (blocks.length) for (const blk of blocks) flash(blk, origin);
+      else for (const vm of this._meters(ch.name)) flash(vm, origin);
     }
 
     /** Forget the console (replay scrub, disconnect). */
@@ -316,6 +361,7 @@
       f.mute.setAttribute("aria-pressed", muted === true ? "true" : "false");
       f.mute.classList.toggle("is-unknown", muted !== true && muted !== false);
       f.root.classList.toggle("is-muted", muted === true);
+      for (const vm of this.root.querySelectorAll(`.vm[data-fader="${n}"]`)) vm.classList.toggle("is-muted", muted === true);
     }
 
     /** A level from the stream. Never moves a cap someone is holding. */
@@ -334,7 +380,10 @@
       f.cap.style.transform = `translateY(${((1 - level) * DESIGN.travel).toFixed(2)}px)`;
       f.cap.setAttribute("aria-valuenow", String(Math.round(level * 100)));
       f.cap.setAttribute("aria-valuetext", pct(level));
-      if (f.ch) for (const m of this.root.querySelectorAll(`.col[data-col="${CSS.escape(f.ch.name)}"] .meter i`)) m.style.width = pct(level);
+      for (const vm of this.root.querySelectorAll(`.vm[data-fader="${n}"]`)) {
+        vm.querySelector(".vm-bar i").style.height = pct(level);
+        vm.querySelector(".vm-bar").setAttribute("aria-label", `Fader level ${pct(level)}`);
+      }
     }
 
     _onPointerDown(e, n) {
@@ -492,60 +541,112 @@
 
     // --- touchscreen ----------------------------------------------------------
 
+    /**
+     * The mixer page, drawn twice (on the desk and in the phone zoom): one
+     * vertical meter per strip on the left, the selected strip's processing on
+     * the right. Selection is local to the page (nothing is posted), so it works
+     * in every mode.
+     */
     _renderScreen() {
       for (const ui of [this.screenUi, this.zoomUi]) {
-        const cols = [];
-        for (let n = 1; n <= FADERS; n++) cols.push(this._renderColumn(this.byFader.get(n) || null, n));
-        ui.replaceChildren(...cols);
+        const meters = el("div", { class: "vms", role: "group", "aria-label": "Channel meters: tap one to show its processing" });
+        for (let n = 1; n <= FADERS; n++) meters.append(this._renderMeter(this.byFader.get(n) || null, n));
+        ui.replaceChildren(meters, this._renderProc(this.byFader.get(this.selected) || null, this.selected));
       }
+      this._syncSelection();
     }
 
-    _renderColumn(ch, n) {
-      const live = this.mode === "interactive" && !!ch;
+    _renderMeter(ch, n) {
+      const f = this.faders[n];
+      const label = ch ? ch.label || ch.source_hint || ch.name : "—";
+      const bar = el("span", { class: "vm-bar", role: "img", "aria-label": ch ? `Fader level ${pct(f.shown)}` : "No channel" }, el("i"), el("b", { class: "vm-m", text: "M", "aria-hidden": "true" }));
+      bar.firstChild.style.height = pct(ch ? f.shown : 0);
+      const vm = el(
+        "button",
+        {
+          class: `vm${ch ? "" : " is-empty"}${ch && ch.muted === true ? " is-muted" : ""}`,
+          type: "button",
+          "data-fader": String(n),
+          "data-col": ch ? ch.name : null,
+          "aria-pressed": "false",
+          "aria-label": ch ? `${label} (${ch.name}, fader ${n})${ch.muted === true ? ", muted" : ""}: show processing` : `Fader ${n}: no channel`,
+        },
+        bar,
+        el("span", { class: "vm-name", title: ch ? ch.name : null, text: label })
+      );
+      vm.disabled = !ch;
+      return vm;
+    }
+
+    _renderProc(ch, n) {
       if (!ch) {
-        return el("div", { class: "col is-empty", "data-fader": String(n) }, el("div", { class: "col-name", text: "—" }), el("div", { class: "meter", "aria-hidden": "true" }, el("i")));
+        return el("div", { class: "scr-proc is-empty", "data-fader": String(n) }, el("div", { class: "scr-proc-head" }, el("b", { text: "—" }), el("small", { text: `fader ${n}: no channel` })));
       }
+      const live = this.mode === "interactive";
       const label = ch.label || ch.source_hint || ch.name;
       const procs = ch.processing && typeof ch.processing === "object" ? ch.processing : {};
-      const meter = el("div", { class: "meter", role: "img", "aria-label": `Fader level ${typeof ch.level === "number" ? pct(ch.level) : "unknown"}` }, el("i"));
-      meter.firstChild.style.width = pct(typeof ch.level === "number" ? clamp01(ch.level) : 0);
-      const col = el(
+      return el(
         "div",
-        { class: "col", "data-col": ch.name, "data-fader": String(n) },
-        el("div", { class: "col-name", title: ch.name, text: label }),
-        meter,
-        ...PROCESSORS.map(([key, name]) => {
-          const on = procs[key];
-          const hz = key === "hpf" ? hzText(ch.hpf_hz) : null;
-          const blk = el(
-            "button",
-            {
-              class: "blk",
-              type: "button",
-              "data-ch": ch.name,
-              "data-proc": key,
-              "data-field": `processing.${key}`,
-              "aria-pressed": on === true ? "true" : "false",
-              "data-state": on === true ? "on" : on === false ? "off" : "unknown",
-              "aria-label": `${name} ${on === true ? "on" : on === false ? "off" : "unknown"}, ${label}${hz ? `, ${hz}` : ""}`,
-            },
-            el("span", { text: name }),
-            hz ? el("small", { text: hz }) : null
-          );
-          blk.disabled = !live;
-          return blk;
-        })
+        { class: "scr-proc", "data-col": ch.name, "data-fader": String(n) },
+        el("div", { class: "scr-proc-head" }, el("b", { title: ch.name, text: label }), el("small", { text: `${ch.name} · fader ${n}` })),
+        el(
+          "div",
+          { class: "scr-proc-grid", role: "group", "aria-label": `${label} processing` },
+          ...PROCESSORS.map(([key, name]) => {
+            const on = procs[key];
+            const hz = key === "hpf" ? hzText(ch.hpf_hz) : null;
+            const blk = el(
+              "button",
+              {
+                class: "blk",
+                type: "button",
+                "data-ch": ch.name,
+                "data-proc": key,
+                "data-field": `processing.${key}`,
+                "aria-pressed": on === true ? "true" : "false",
+                "data-state": on === true ? "on" : on === false ? "off" : "unknown",
+                "aria-label": `${name} ${on === true ? "on" : on === false ? "off" : "unknown"}, ${label}${hz ? `, ${hz}` : ""}`,
+              },
+              el("span", { text: name }),
+              hz ? el("small", { text: hz }) : null
+            );
+            blk.disabled = !live;
+            return blk;
+          })
+        )
       );
-      return col;
     }
 
-    /** Patch both copies of a channel's column in place (keeps the meter's glide). */
-    _updateColumn(ch) {
-      const cols = this.root.querySelectorAll(`.col[data-col="${CSS.escape(ch.name)}"]`);
-      if (!cols.length) return this._renderScreen();
+    /** Show strip n's channel on the screen (the channel button, or a tap on its meter). */
+    _select(n) {
+      if (!(n >= 1 && n <= FADERS)) return;
+      this.selected = n;
+      const ch = this.byFader.get(n) || null;
+      for (const ui of [this.screenUi, this.zoomUi]) {
+        const old = ui.querySelector(".scr-proc");
+        const fresh = this._renderProc(ch, n);
+        if (old) old.replaceWith(fresh);
+        else ui.append(fresh);
+      }
+      this._syncSelection();
+    }
+
+    _syncSelection() {
+      for (let n = 1; n <= FADERS; n++) {
+        const on = n === this.selected;
+        this.faders[n].chbtn.setAttribute("aria-pressed", on ? "true" : "false");
+        this.faders[n].root.classList.toggle("is-selected", on);
+      }
+      for (const vm of this.root.querySelectorAll(".vm")) vm.setAttribute("aria-pressed", Number(vm.dataset.fader) === this.selected ? "true" : "false");
+    }
+
+    /** Patch the on-screen processing chips in place when they show this channel (keeps the meter's glide). */
+    _updateProc(ch) {
+      const panels = this.root.querySelectorAll(`.scr-proc[data-col="${CSS.escape(ch.name)}"]`);
+      if (!panels.length) return; // not the selected channel: its chips are drawn from `channels` when selected
       const procs = ch.processing && typeof ch.processing === "object" ? ch.processing : {};
-      for (const col of cols) {
-        for (const blk of col.querySelectorAll(".blk")) {
+      for (const panel of panels) {
+        for (const blk of panel.querySelectorAll(".blk")) {
           const key = blk.dataset.proc;
           const on = procs[key];
           blk.setAttribute("aria-pressed", on === true ? "true" : "false");
@@ -565,6 +666,10 @@
 
     _blocks(name, key) {
       return this.root.querySelectorAll(`.blk[data-ch="${CSS.escape(name)}"][data-proc="${CSS.escape(key)}"]`);
+    }
+
+    _meters(name) {
+      return this.root.querySelectorAll(`.vm[data-col="${CSS.escape(name)}"]`);
     }
 
     _tapProcessing(name, key) {
