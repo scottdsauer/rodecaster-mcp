@@ -103,6 +103,8 @@ def real_check(monkeypatch: pytest.MonkeyPatch) -> Any:
     import importlib
 
     module = importlib.reload(app_guard)
+    # The pgrep path, whatever platform the tests run on.
+    monkeypatch.setattr(module, "_is_windows", lambda: False)
     return module
 
 
@@ -133,3 +135,77 @@ def test_no_pgrep_is_reported_not_crashed(monkeypatch: pytest.MonkeyPatch, real_
 
     monkeypatch.setattr(subprocess, "run", missing)
     assert real_check.running_conflicting_apps() == []
+
+
+# --- the real check on Windows (tasklist), with subprocess faked ----------------------
+
+TASKLIST = ["tasklist", "/FI", "IMAGENAME eq RODECaster App.exe", "/FO", "CSV", "/NH"]
+
+
+@pytest.fixture
+def windows_check(monkeypatch: pytest.MonkeyPatch, real_check: Any) -> Any:
+    monkeypatch.setattr(real_check, "_is_windows", lambda: True)
+    return real_check
+
+
+def _tasklist(monkeypatch: pytest.MonkeyPatch, stdout: bytes, returncode: int = 0) -> list[Any]:
+    seen: list[Any] = []
+
+    def fake_run(args: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        seen.append(args)
+        return subprocess.CompletedProcess(args, returncode, stdout, b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return seen
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        b'"RODECaster App.exe","12345","Console","1","235.028 K"\r\n',
+        b'"rodecaster app.EXE","12345","Console","1","98,412 K"\r\n',  # case-insensitive
+    ],
+)
+def test_tasklist_row_means_running(
+    monkeypatch: pytest.MonkeyPatch, windows_check: Any, stdout: bytes
+) -> None:
+    seen = _tasklist(monkeypatch, stdout)
+    assert windows_check.running_conflicting_apps() == ["RODECaster App"]
+    assert seen == [TASKLIST]
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        # tasklist exits 0 with a localized message when nothing matches.
+        b"INFO: No tasks are running which match the specified criteria.\r\n",
+        "INFORMATION: Es werden keine Aufgaben ausgeführt.\r\n".encode("cp850"),
+        b"",
+        # Only a row that starts with the quoted image name counts.
+        b'"Other.exe","1","Console","1","1 K"\r\n',
+        b'"Not RODECaster App.exe","1","Console","1","1 K"\r\n',
+    ],
+)
+def test_tasklist_no_row_means_not_running(
+    monkeypatch: pytest.MonkeyPatch, windows_check: Any, stdout: bytes
+) -> None:
+    _tasklist(monkeypatch, stdout)
+    assert windows_check.running_conflicting_apps() == []
+
+
+def test_tasklist_failure_is_reported_not_crashed(
+    monkeypatch: pytest.MonkeyPatch, windows_check: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    _tasklist(monkeypatch, b"", returncode=1)
+    assert windows_check.running_conflicting_apps() == []
+    assert "rule 7 is unguarded" in caplog.text
+
+
+def test_no_tasklist_is_reported_not_crashed(
+    monkeypatch: pytest.MonkeyPatch, windows_check: Any
+) -> None:
+    def missing(*_a: object, **_k: object) -> None:
+        raise FileNotFoundError("tasklist")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    assert windows_check.running_conflicting_apps() == []
