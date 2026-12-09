@@ -6,9 +6,10 @@
  * Claude gave, its outcome (including refusals by the safety layer), and every
  * change, tagged "by Claude" or "at the console".
  *
- * Event contract: docs/panel-events.md (schema v1). Two modes, from the URL:
+ * Event contract: docs/panel-events.md (schema v1). Modes, from the URL:
  *   live    (default)      ?token=...      Server-Sent Events from "events"
  *   replay  ?replay=<url>  a .jsonl recording, played back on its own clock
+ *   demo    ?demo          events from an in-page engine (window.rodecasterDemo)
  *
  * Plain JS, no build step, no dependencies. Served under a strict CSP
  * (default-src 'self'), so nothing inline and nothing external.
@@ -152,6 +153,10 @@
       const theme = q.get("theme");
       if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
 
+      if (q.has("demo")) {
+        this._startDemo();
+        return;
+      }
       const replay = q.get("replay");
       if (replay) this._startReplay(replay);
       else this._startLive(q.get("token") || "");
@@ -190,6 +195,7 @@
       this.desk = null;
       this.deskMode = null;
       this.replaying = false;
+      this.demo = null;
       this.token = "";
       this.consoleEmpty = el("p", { class: "console-empty", text: "No console state yet." });
       this.tallyEls = {};
@@ -247,10 +253,7 @@
     /** Forget everything we rendered (replay scrub, or a fresh start). */
     reset() {
       this.channels = new Map(); // name -> channel view (+ _last: who changed it)
-      this.activities = new Map(); // id -> { start, end, card }
-      this.counts = { claude: 0, human: 0, snapshots: 0 };
-      this._updateTally();
-      this.feedEl.replaceChildren();
+      this.clearFeed();
       this.stripsEl.replaceChildren();
       this._setDeskMode(null);
       this.feedEmpty.hidden = false;
@@ -262,6 +265,15 @@
       this.modelEl.textContent = "Waiting for console…";
       this.fwEl.textContent = "";
       this.showEl.textContent = "";
+    }
+
+    /** Clear the activity feed and tally only (demo Reset calls this before engine.reset()). */
+    clearFeed() {
+      this.activities = new Map(); // id -> { start, end, card }
+      this.counts = { claude: 0, human: 0, snapshots: 0 };
+      this._updateTally();
+      this.feedEl.replaceChildren();
+      this.feedEmpty.hidden = false;
     }
 
     // --- event handling ---------------------------------------------------
@@ -333,6 +345,7 @@
 
     /** POST /desk (simulator only). Resolves to { ok, status, data }; rejects only when unreachable. */
     async _postDesk(body) {
+      if (this.demo) return Promise.resolve(this.demo.desk(body));
       const res = await fetch("desk", {
         method: "POST",
         credentials: "same-origin",
@@ -638,6 +651,18 @@
       this.streamBanner.textContent = text;
       this.streamBanner.setAttribute("data-tone", tone);
       this.streamBanner.hidden = false;
+    }
+
+    // --- demo mode -----------------------------------------------------------
+
+    _startDemo() {
+      this.demo = window.rodecasterDemo;
+      if (!this.demo) {
+        this._showStream("error", "The demo engine did not load.");
+        return;
+      }
+      this._setConn("live", "preview");
+      this.demo.subscribe((ev) => this.apply(ev, false));
     }
 
     // --- replay mode ---------------------------------------------------------

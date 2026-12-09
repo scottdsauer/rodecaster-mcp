@@ -91,6 +91,15 @@ simulated console the way a hand on a real Duo does (mute button, fader,
 touchscreen) and comes back through the stream as `change` events with
 `cause: null`. For a real console `/desk` is a 404: the desk is a mirror.
 
+## Demo mode
+
+`?demo` runs the panel with no server. The events come from an in-page engine
+(`window.rodecasterDemo`, created by the host page before the panel starts):
+the panel subscribes to it, receives the same `hello`/`state`/activity events
+(same schema) and sends desk actions to it instead of `POST /desk`. The desk is
+interactive, not a replay. The page's Reset calls `panel.clearFeed()` and then
+`engine.reset()`, which re-sends `hello` and `state`.
+
 ## Privacy
 
 Only the fields above exist. The view is built from explicitly mapped fields,
