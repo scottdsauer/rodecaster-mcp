@@ -4,7 +4,10 @@ The tree comes from the public, sanitized structure fixtures shipped in
 ``data/`` (every value zeroed except model and firmware). Two things the
 sanitizer flattened are put back as a real console has them: the first MIX
 run's cells are linked (``mixLink``), and a strip mute cascades to its linked
-``mixMute`` cells (CLAUDE.md rule 4).
+``mixMute`` cells (CLAUDE.md rule 4). The sanitizer also set every strip's
+``channelInputSource`` to 0; each strip gets its own source (its index) so a
+mute cascades to that strip's cells only. Which code a real strip carries is
+unverified (H7), so this is a simulator convention, not a protocol claim.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ def _body(model: SimModel) -> bytes:
 
 
 def base_root(model: SimModel) -> Node:
-    """A fresh copy of the model's structure tree, first MIX run linked."""
+    """A fresh copy of the model's structure tree: first MIX run linked, one source per strip."""
     frame = ch.decode_change(_body(model))
     if not isinstance(frame, ch.FullSync):  # pragma: no cover - shipped data
         raise ValueError(f"{_FRAMES[model]}: not a full sync")
@@ -50,6 +53,10 @@ def base_root(model: SimModel) -> Node:
         start, length = lay.mix_runs[0]
         for i in range(start, start + length):
             root.children[i].properties["mixLink"] = jv.VBool(True)
+    if lay.channel_runs:
+        start, count = lay.channel_runs[0]
+        for i in range(min(count, lay.sources)):
+            root.children[start + i].properties["channelInputSource"] = jv.VInt(i)
     return root
 
 

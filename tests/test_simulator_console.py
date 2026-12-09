@@ -66,3 +66,12 @@ def test_mute_cascade_ignores_other_properties() -> None:
     before = root.copy()
     mute_cascade(ch.PropertyChanged((0,), "hpfOn", jv.VBool(True)), root)
     assert root == before
+
+
+def test_each_strip_has_its_own_source() -> None:
+    for model in SimModel:
+        root = base_root(model)
+        lay = discover_layout(StateTree(root))
+        start, count = lay.channel_runs[0]
+        codes = [root.children[start + i].properties["channelInputSource"] for i in range(count)]
+        assert codes == [jv.VInt(i) for i in range(count)], model

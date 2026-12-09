@@ -1,0 +1,37 @@
+# Demo show for the simulated RØDECaster Duo (#117).
+#
+# Hand-written. Every value here was typed by a person; nothing came from a
+# real console. It describes a sensible setup for business calls: a podcast
+# mic on Channel 1 with call-friendly processing, computer audio on Channel 2
+# left clean, and a phone channel muted until it's needed. Channels this file
+# doesn't name keep the simulator's neutral values.
+
+[show]
+name = "meeting"
+model = "duo"
+firmware = "1.7.7"
+description = "Business calls: mic with processing on Channel 1, computer audio on Channel 2, phone muted on Channel 3"
+
+[[channel]]
+channel = "Channel 1"
+muted = false
+hpf_hz = 80
+
+[channel.processing]
+hpf = true
+noise_gate = true
+compressor = true
+deesser = true
+
+[[channel]]
+channel = "Channel 2"
+muted = false
+
+[channel.processing]
+hpf = false
+noise_gate = false
+compressor = false
+
+[[channel]]
+channel = "Channel 3"
+muted = true
