@@ -76,7 +76,9 @@ def take_snapshot(
         check_label(label, user=True)  # before any device I/O
     except ValueError as exc:
         raise ToolError(f"refused [bad_label]: {exc}") from exc
-    snap, _ = _fresh(mgr, lambda tree: capture(tree, label=label, now=clock()))
+    snap, _ = _fresh(
+        mgr, lambda tree: capture(tree, label=label, now=clock(), simulated=mgr.simulated)
+    )
     path = store.save(snap)
     return info(store.load(path.stem))
 
@@ -205,7 +207,10 @@ def plan_restore(
 ) -> RestorePlanOut:
     snap = _load(store, snapshot_id)
     gate = WriteGate(max_tier=mgr.write_tier)
-    plan, resynced = _fresh(mgr, lambda tree: make_plan(snap, tree, gate, recovery=recovery))
+    plan, resynced = _fresh(
+        mgr,
+        lambda tree: make_plan(snap, tree, gate, recovery=recovery, live_simulated=mgr.simulated),
+    )
     plan_id = plan.plan_id if plan.refused is None and plan.writes else None
     if plan_id is not None:
         plans.issue(plan)

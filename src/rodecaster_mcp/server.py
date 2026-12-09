@@ -996,7 +996,7 @@ def build_server(
     plans = snap_handlers.PlanRegistry()
     _register_snapshot_tools(mcp, mgr, store, plans, read_only=settings.read_only)
     if not settings.read_only:
-        auto = AutoSnapshots(store)
+        auto = AutoSnapshots(store, simulated=mgr.simulated)
         mgr.before_write = auto_hook(auto)
         _register_mutating_tools(mcp, settings, mgr, plans, auto)
     voice_check = audio_io is not None or voicecheck_handlers.available()

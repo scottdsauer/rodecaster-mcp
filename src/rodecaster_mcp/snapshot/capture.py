@@ -48,6 +48,9 @@ class Snapshot:
     firmware: str | None
     server_version: str
     nodes: dict[Path, NodeRecord]
+    simulated: bool = False
+    """Taken from a virtual console (``RCD_SIMULATOR``, #117). Older files have no
+    tag and count as real."""
 
     @property
     def property_count(self) -> int:
@@ -62,6 +65,7 @@ class Snapshot:
             "model": self.model,
             "firmware": self.firmware,
             "server_version": self.server_version,
+            "simulated": self.simulated,
             "nodes": [
                 {"path": list(p), "type": n.node_type, "properties": n.properties}
                 for p, n in sorted(self.nodes.items())
@@ -83,6 +87,7 @@ class Snapshot:
                 tuple(n["path"]): NodeRecord(str(n["type"]), dict(n["properties"]))
                 for n in data["nodes"]
             },
+            simulated=data.get("simulated") is True,
         )
 
 
@@ -135,7 +140,9 @@ def check_label(label: str | None, *, user: bool = False) -> None:
         raise ValueError("snapshot label contains control characters")
 
 
-def capture(tree: StateTree, *, label: str | None = None, now: datetime) -> Snapshot:
+def capture(
+    tree: StateTree, *, label: str | None = None, now: datetime, simulated: bool = False
+) -> Snapshot:
     check_label(label)
     ident = detect_model(tree.root)
     return Snapshot(
@@ -146,4 +153,5 @@ def capture(tree: StateTree, *, label: str | None = None, now: datetime) -> Snap
         firmware=ident.firmware,
         server_version=__version__,
         nodes={p: record(n) for p, n in walk(tree.root).items()},
+        simulated=simulated,
     )

@@ -44,8 +44,10 @@ class AutoSnapshots:
         keep: int = KEEP,
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
+        simulated: bool = False,
     ) -> None:
         self.store = store
+        self.simulated = simulated
         self.idle_s = idle_s
         self.keep = keep
         self._monotonic = monotonic
@@ -60,7 +62,12 @@ class AutoSnapshots:
             self._last = t
             return None
         try:
-            snap = capture(tree, label=f"{AUTO_PREFIX}before {tool}", now=self._now())
+            snap = capture(
+                tree,
+                label=f"{AUTO_PREFIX}before {tool}",
+                now=self._now(),
+                simulated=self.simulated,
+            )
             self.store.save(snap)
         except (OSError, ValueError) as exc:
             raise AutoSnapshotError(f"could not save the automatic snapshot: {exc}") from exc
