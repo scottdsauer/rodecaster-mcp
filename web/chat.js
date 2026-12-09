@@ -34,10 +34,10 @@
       this._chips = el("div", { class: "chips" });
       this._form = el("form", { class: "chat-form" });
       this._input = el("input", { type: "text", maxlength: "200", "aria-label": "Message", placeholder: "Ask about the console", autocomplete: "off" });
-      this._send = el("button", { type: "submit" }, "Send");
+      this._send = el("button", { type: "submit", class: "chat-send" }, "Send");
       this._reset = el("button", { type: "button", class: "chat-reset" }, "Reset");
       this._form.append(this._input, this._send);
-      this.append(this._log, this._form, this._chips, this._reset);
+      this.append(this._log, this._chips, this._form, this._reset);
       this._form.addEventListener("submit", (e) => {
         e.preventDefault();
         const text = this._input.value.trim();
@@ -85,16 +85,16 @@
     }
 
     _addCard(card) {
-      const d = el("details", { class: "card" });
+      const d = el("details", { class: "tool-card", "data-outcome": String(card.outcome) });
       const s = el("summary");
       s.append(
-        el("span", { class: "tool" }, String(card.tool)),
+        el("span", { class: "tool-name" }, String(card.tool)),
         el("span", { class: "pill", "data-outcome": String(card.outcome) }, String(card.outcome)),
-        el("span", { class: "tag" }, "simulated"),
+        el("span", { class: "sim-tag" }, "simulated"),
       );
-      const body = el("div", { class: "card-body" });
-      body.append(el("pre", { class: "args" }, JSON.stringify(card.args ?? {})));
-      if (card.detail) body.append(el("div", { class: "detail" }, String(card.detail)));
+      const body = el("div", { class: "tool-body" });
+      body.append(el("pre", { class: "tool-args" }, JSON.stringify(card.args ?? {})));
+      if (card.detail) body.append(el("div", { class: "tool-detail" }, String(card.detail)));
       d.append(s, body);
       return d;
     }

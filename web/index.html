@@ -10,10 +10,22 @@
   <link rel="stylesheet" href="chat.css">
 </head>
 <body class="try">
-  <p class="try-banner" role="note">Scripted preview: no AI, no console. The real thing runs on your machine with Claude.</p>
+  <p class="try-banner" role="note">
+    <strong>Scripted preview: no AI, no console.</strong>
+    <span class="try-banner-more">The real thing runs on your machine with Claude.</span>
+    <a class="try-banner-link" href="https://github.com/scottdsauer/rodecaster-mcp" rel="noopener">Source on GitHub</a>
+  </p>
   <main class="try-layout">
-    <rodecaster-chat></rodecaster-chat>
-    <rodecaster-panel></rodecaster-panel>
+    <aside class="try-chat" aria-label="Preview chat">
+      <header class="try-chat-head">
+        <h1 class="try-chat-title">Preview assistant <span class="try-chat-kind">scripted</span></h1>
+        <p class="try-chat-sub">Ask it what you would ask Claude with the real MCP. It only knows what the server can really do, and every tool call here is simulated.</p>
+      </header>
+      <rodecaster-chat></rodecaster-chat>
+    </aside>
+    <div class="try-panel">
+      <rodecaster-panel></rodecaster-panel>
+    </div>
   </main>
   <noscript><p class="noscript">This preview needs JavaScript. Install the real thing: <code>uvx rodecaster-mcp</code> (see github.com/scottdsauer/rodecaster-mcp).</p></noscript>
   <script src="demo-data.js"></script>
