@@ -47,6 +47,7 @@ from rodecaster_mcp.config import (
     ENV_READ_ONLY,
     approval_from_env,
     env_flag,
+    record_path_from_env,
     simulator_from_env,
     write_tier_from_env,
 )
@@ -61,6 +62,7 @@ from rodecaster_mcp.device import (
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
 from rodecaster_mcp.model.tree import StateTree
 from rodecaster_mcp.panel.hub import EventHub
+from rodecaster_mcp.panel.recorder import Recorder
 from rodecaster_mcp.panel.viewmodel import ConsoleView, build_view
 from rodecaster_mcp.safety import approval as appr
 from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
@@ -191,6 +193,8 @@ class Settings:
     """``off`` or ``elicit`` (``RCD_APPROVAL``); see :mod:`.safety.approval`."""
     simulator: str | None = None
     """``duo``/``pro2`` (``RCD_SIMULATOR``): drive a virtual console, never hardware (#117)."""
+    record: str | None = None
+    """``RCD_RECORD``: record panel events to this ``.jsonl`` file (simulator only, #117)."""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -203,6 +207,7 @@ class Settings:
             write_tier=write_tier_from_env(env),
             approval=approval_from_env(env),
             simulator=simulator,
+            record=record_path_from_env(env),
         )
 
 
@@ -1049,6 +1054,9 @@ def build_server(
     """
     settings = Settings.from_env() if settings is None else settings
     simulated = settings.simulator is not None
+    if settings.record is not None and not simulated:
+        # Safety E (#117): recordings are for publishing; a real console's session isn't.
+        raise ValueError("RCD_RECORD is only allowed with RCD_SIMULATOR")
     if settings.simulator is not None and transport_factory is None and manager is None:
         # Safety A (#117): the simulator's own factory; the USB transport is never built.
         # Imported here so a real-hardware start never loads the simulator.
@@ -1073,8 +1081,12 @@ def build_server(
         events.show = "meeting"
     voice = VoiceCheckState(audio_io)
 
+    recorder = Recorder(events, Path(settings.record)) if settings.record else None
+
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
+        if recorder is not None:
+            recorder.start()
         try:
             async with anyio.create_task_group() as tg:
                 tg.start_soon(_poll_loop, mgr, bus, events)
@@ -1085,6 +1097,8 @@ def build_server(
         finally:
             # Release the exclusive handle even when the host cancels us (review M3.3).
             voice.close()  # drop any recorded clips (privacy, #95)
+            if recorder is not None:
+                recorder.stop()
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(mgr.close)
 

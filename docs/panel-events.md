@@ -1,0 +1,69 @@
+# Panel events (schema v1)
+
+The contract between the server and the live panel (#117 phase 2). The same
+stream feeds the panel live (Server-Sent Events from `open_panel`'s URL) and
+is saved as JSON lines by the recorder (`RCD_RECORD`, simulator only) for the
+website replay. Sample: [`examples/simulator-session/session.jsonl`](examples/simulator-session/session.jsonl).
+
+Every event has:
+
+| field | meaning |
+|---|---|
+| `v` | schema version, `1`. A panel that sees a higher `v` says so plainly instead of guessing. |
+| `t` | seconds since the server's hub started (3 decimals). Replays use it for timing. |
+| `type` | one of the types below. Unknown types are ignored, so older panels survive newer streams. |
+
+## Types
+
+**`hello`**: which console this is. Sent first, and again whenever the console
+changes shape (a reconnect to a different model, firmware or strip count).
+`model`, `firmware`, `simulated` (bool), `show` (the simulator's demo show, or
+null), `server_version`.
+
+**`state`**: the full picture. Follows every `hello`, and goes to every new
+subscriber first. `connected` (bool) and `channels`: a list of channel views:
+
+```json
+{"name": "Channel 1", "number": 1, "master": false, "muted": false,
+ "source_hint": "Mic 1", "source_verified": false,
+ "processing": {"hpf": true, "noise_gate": true, "compressor": true, "deesser": true,
+                "aphex": false, "eq": false, "bypass_processing": false},
+ "hpf_hz": 80.0}
+```
+
+`muted` and the processing flags can be null (unknown). `hpf_hz` is null
+unless the Hz map is hardware-verified for this model and firmware (Duo 1.7.7
+today). `source_hint` is an unverified label: show it as a hint, never as fact.
+`master` is the master strip (its mute is refused). A `state` with
+`connected: false` and no channels means the console is gone: show a
+disconnected banner, not stale values.
+
+**`change`**: one field of one channel changed. `channel`, `field` (`muted`,
+`hpf_hz` or `processing.<name>`), `from`, `to`, and `cause`: the `id` of the
+activity that caused it, or null, meaning it changed at the console (by hand)
+rather than by Claude.
+
+**`activity`**: a tool call, in two events with the same `id`.
+`phase: "start"` has `tool`, `args` (small values only), and `reason` when
+Claude gave one. `phase: "end"` has `tool`, `outcome` and an optional `detail`.
+`outcome` is one of:
+
+| outcome | meaning |
+|---|---|
+| `sent` | a real write reached the console and was verified |
+| `dry_run` | dry-run: encoded, nothing sent |
+| `noop` | already in that state |
+| `refused` | the safety layer (or bad input) refused it; `detail` says why |
+| `approval_needed` | waiting for the console owner's confirmation code |
+| `error` | something unexpected failed |
+| `ok` | a read, or a local action such as a snapshot |
+
+**`snapshot`**: `action` `taken` (`id`, `label`) or `restored` (`id` = plan id).
+
+**`approval`**: `state` `pending`, with `tool`.
+
+## Privacy
+
+Only the fields above exist. The view is built from explicitly mapped fields,
+so a real console's Wi-Fi password, serials, network addresses and raw
+property values have no path into the stream (tested with a planted canary).
