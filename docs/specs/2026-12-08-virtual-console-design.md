@@ -200,3 +200,42 @@ Each phase gets its own plan and PRs.
 - A hosted live simulator or remote MCP endpoint.
 - Copying values from a real console into a show.
 - A clone of RØDE's UI or branding.
+
+## Addendum (2026-12-08): phase 2b, the virtual desk
+
+Scott: "when i said simulator i was thinking virtual 3d rodecaster that you
+can click on slide faders etc." Approved: controls act as the simulator's
+**physical** controls (option A); a faithful Duo look ("free advertising for
+them"), with a text label instead of RØDE's logo artwork and an "unofficial"
+tag; **2.5D** (tilted SVG/CSS, no three.js).
+
+- **Desk view.** The panel shows a 2.5D Duo in place of the strip cards: the
+  4 physical faders (draggable caps) with their mute buttons, the touchscreen
+  area with each strip's processing (tap to toggle), SMART pads, headphone
+  knobs and dial (display only). Against a real console it is a read-only
+  mirror of the hardware.
+- **How a click becomes a hand on the console.** `POST /desk` on the panel
+  host exists only in simulator mode (404 otherwise; not wired for a real
+  console). It needs the token (`X-Panel-Token` header), the Host check, an
+  `Origin` of the panel itself and a JSON body (so other sites can't even
+  send it without a refused preflight). A desk action goes to the
+  **simulated device**, never through Claude's tools or the SafeWriter: the
+  device changes its tree and sends notifications as the firmware does for a
+  person (DUO-PROTOCOL §8: `SOLOMUTEBUTTON.mutePressed`, then
+  `channelOutputMute` and the linked `mixMute` cascade, then release;
+  `FADER.faderLevel` 0-127 and `mixLevelWithAnchor` on the source's linked
+  row cells). Claude sees it through its normal tools; the panel shows it
+  "at the console" (`cause: null`).
+- **Safety F changes** from "GET only" to "GET only, except `POST /desk` in
+  simulator mode". No CLAUDE.md rule changes: rule 6 governs what we write to
+  real hardware, and Claude still cannot move a fader.
+- **Simulated Duo sources** follow H7 (DUO-PROTOCOL §8.1): strips 1-4 carry
+  sources 0, 19, 7, 8 (Mic 1, Wireless, USB 1, USB Chat), strip 8 carries 11
+  (SMART pads), the rest are unassigned (-1). Source 19's mix row lives in a
+  later MIX run (H8 open), so its mute has no cascade in the simulator yet.
+- **Contract (v1, additive).** Channel views gain `fader` (physical fader
+  number or null), `level` (0-1, `faderLevel/127`, Duo 1.7.7 only, else
+  null) and `label` (the H7 source name on the Duo, else null). `change`
+  gains field `level`. `hello` gains `desk`: `"interactive"` (simulator),
+  `"mirror"` (real Duo 1.7.7) or null.
+- **Shows** gain `fader_level` (0-1) per channel.
