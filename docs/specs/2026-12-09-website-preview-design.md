@@ -111,7 +111,7 @@ Channels resolve by number ("channel 4", "4") or by name: "my mic"/"mic 1"
 | "take a snapshot", "save this as before call" | `take_snapshot(label)` | |
 | "what changed?" | `diff_snapshot` | includes changes made by hand on the desk |
 | "undo", "put it back" | `plan_restore` → show plan → "go ahead?" → `restore_snapshot` on yes | mirrors the real approval step; no snapshot → offer to take one |
-| "check my setup for a call" | `run_checkup(profile=meeting)` | a small canned subset of the real rules, with their citations |
+| "check my setup for a call" | `run_checkup(profile={show_type: "call_in", Ch1 host, Ch2 not in use, Ch3 computer audio, Ch4 the call})` | the four console rules ported from `checkup/console_rules.py`, with their real titles, reasons and citations (exported, not retyped) |
 | "turn up the call", "set my mic to 50%" | none | faders aren't motorised (rule 6): "drag fader 4 yourself" |
 | anything else | none | honest fallback + chips |
 
@@ -170,8 +170,8 @@ only in the tab, and a reload starts fresh.
 
 ## 5. Testing
 
-In the rodecaster-mcp repo, CI on ubuntu + macOS (adds `actions/setup-node`;
-no npm dependencies, `node --test` only):
+In the rodecaster-mcp repo. All but the browser smoke run in CI on ubuntu +
+macOS (adds `actions/setup-node`; no npm dependencies, `node --test` only):
 
 | Test | What it proves |
 |---|---|
@@ -179,7 +179,7 @@ no npm dependencies, `node --test` only):
 | engine unit | each tool, each refusal, noop mute, snapshot/diff (incl. hand changes)/plan/restore, desk actions, reset, all-or-nothing on a thrown error |
 | **fidelity** | `scripts/web_golden.py` drives the real Python simulator through a fixed scenario and writes `web/test/golden.jsonl`; the Node test runs the same scenario through `engine.js` and compares `state`/`change` events and activity outcomes (timestamps and ids normalized). A pytest fails if the golden is stale. |
 | no-network | grep guard (section 3) |
-| browser smoke | headless Chrome loads `?demo`, types "mute my mic", checks the desk mute is lit; clicks use real pointer events, not `.click()` (lesson from PR #121) |
+| browser smoke (local, not CI, like phase 2) | headless Chrome loads `?demo`, types "mute my mic", checks the desk mute is lit; clicks use real pointer events, not `.click()` (lesson from PR #121) |
 
 Fidelity scenario: get_status → take_snapshot → mute Ch1 → hand-press Ch2
 mute → HPF off Ch1 → mute master (refused) → EQ off Ch1 (refused) →
