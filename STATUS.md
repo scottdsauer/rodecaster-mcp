@@ -8,6 +8,12 @@ Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 - `select_device` now also accepts an entry whose product string doesn't name the console when its manufacturer folds to `rode` **and** the OS reports interface 9. VID, usage page `0xFF00`, the interface-9 rule and the tie-breakers are unchanged; the PID is still never looked at.
 - Tests: the Windows case, and that the fallback rejects any other manufacturer, a missing one, interface 3, an unreported interface number, another usage page or another VID.
 
+## 2026-12-09: release 0.4.0
+
+- Version 0.4.0 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated (they embed the version). A minor bump: new tool and env flags since 0.3.0.
+- **Ships:** the virtual console (#117): `RCD_SIMULATOR=duo|pro2` runs the real server against a simulated console with a demo show (phase 1, #118); the live panel (`open_panel`, `reason` arguments, `RCD_RECORD` recorder; phase 2, #119); the playable virtual desk laid out like a real Duo (#120, #121). The GitHub release also carries `try-rodecaster.zip`, the static website preview (phase 3, #123).
+- README: the website preview link says "coming soon" until the blog page is live.
+
 ## 2026-12-09: website preview with a scripted chat (#117 phase 3)
 
 - **Spec and plan:** `docs/specs/2026-12-09-website-preview-design.md`, `docs/plans/2026-12-09-website-preview.md`. A static page where a visitor chats with a scripted assistant that drives a virtual Duo through the real tool names; no AI, no console, no network after load.
