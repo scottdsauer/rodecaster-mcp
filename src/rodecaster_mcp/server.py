@@ -22,7 +22,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import anyio
 import anyio.to_thread
@@ -31,6 +31,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated
 from mcp.types import (
+    CallToolResult,
     ElicitRequest,
     ElicitRequestFormParams,
     ElicitResult,
@@ -59,6 +60,8 @@ from rodecaster_mcp.device import (
 )
 from rodecaster_mcp.model.capabilities import TESTED_FIRMWARE
 from rodecaster_mcp.model.tree import StateTree
+from rodecaster_mcp.panel.hub import EventHub
+from rodecaster_mcp.panel.viewmodel import ConsoleView, build_view
 from rodecaster_mcp.safety import approval as appr
 from rodecaster_mcp.safety.writer import REAL_WRITE_MODELS
 from rodecaster_mcp.schemas import (
@@ -139,6 +142,15 @@ real hardware.
 
 
 INSTRUCTIONS = _instructions()
+
+ReasonArg = Annotated[
+    str | None,
+    Field(
+        max_length=200,
+        description="Optional: why you are doing this, in a few words for the user "
+        '(shown on the live panel, e.g. "cut rumble before the 2pm call")',
+    ),
+]
 
 ChannelArg = Annotated[
     str,
@@ -335,6 +347,7 @@ def _register_snapshot_tools(
                 'starting with "auto: ")'
             ),
         ] = None,
+        reason: ReasonArg = None,
     ) -> SnapshotInfo:
         """Save a snapshot of the console's current settings on this machine.
 
@@ -430,6 +443,7 @@ def _register_mutating_tools(
     async def restore_snapshot(
         plan_id: Annotated[str, Field(description="From plan_restore, after the user said yes")],
         ctx: Context,
+        reason: ReasonArg = None,
     ) -> RestoreOutcomeOut | InputRequiredResult:
         """Write a plan_restore plan back to the console, one setting at a time.
 
@@ -451,7 +465,9 @@ def _register_mutating_tools(
         )
 
     @mcp.tool(annotations=_TOGGLE)
-    async def mute_channel(channel: ChannelArg, ctx: Context) -> WriteOutcome | InputRequiredResult:
+    async def mute_channel(
+        channel: ChannelArg, ctx: Context, reason: ReasonArg = None
+    ) -> WriteOutcome | InputRequiredResult:
         """Mute one channel strip (all of its output mixes follow).
 
         Dry-run by default: returns the frame that would be sent and sends nothing.
@@ -460,7 +476,7 @@ def _register_mutating_tools(
 
     @mcp.tool(annotations=_TOGGLE)
     async def unmute_channel(
-        channel: ChannelArg, ctx: Context
+        channel: ChannelArg, ctx: Context, reason: ReasonArg = None
     ) -> WriteOutcome | InputRequiredResult:
         """Unmute one channel strip. Dry-run by default."""
         return await run(ctx, lambda: handlers.set_mute(mgr, channel, muted=False))
@@ -471,6 +487,7 @@ def _register_mutating_tools(
         processor: Annotated[Processor, Field(description="Which processing block")],
         enabled: Annotated[bool, Field(description="true = on, false = off")],
         ctx: Context,
+        reason: ReasonArg = None,
     ) -> WriteOutcome | InputRequiredResult:
         """Turn a channel's processing block on or off (HPF, gate, compressor, ...).
 
@@ -489,6 +506,7 @@ def _register_mutating_tools(
             Field(description="New value; JSON bool, integer or number matching the property"),
         ],
         ctx: Context,
+        reason: ReasonArg = None,
     ) -> WriteOutcome | InputRequiredResult:
         """Raw escape hatch: write one allowlisted property at a path.
 
@@ -928,6 +946,80 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
         )
 
 
+_ARG_TEXT_MAX = 200
+
+
+def _panel_args(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A tool call's arguments as the panel shows them: small JSON values only."""
+    out: dict[str, Any] = {}
+    for key, value in arguments.items():
+        if key == "reason":
+            continue
+        if isinstance(value, str):
+            out[key] = value[:_ARG_TEXT_MAX]
+        elif value is None or isinstance(value, bool | int | float):
+            out[key] = value
+        elif isinstance(value, list) and all(isinstance(v, int) for v in value):
+            out[key] = value[:16]
+    return out
+
+
+def _outcome(result: Any) -> tuple[str, str | None]:
+    if isinstance(result, InputRequiredResult):
+        return "approval_needed", "waiting for the console owner's approval"
+    if getattr(result, "is_error", False):
+        return "refused", _first_text(result)
+    data = getattr(result, "structured_content", None) or {}
+    detail = data.get("message") if isinstance(data.get("message"), str) else None
+    if data.get("noop") is True:
+        return "noop", detail
+    if data.get("sent") is True:
+        return "sent", detail
+    if data.get("dry_run") is True and "sent" in data:
+        return "dry_run", detail
+    return "ok", detail
+
+
+def _first_text(result: Any) -> str | None:
+    for block in getattr(result, "content", None) or []:
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            return text[:300]
+    return None
+
+
+class _PanelServer(MCPServer):
+    """MCPServer that tells the panel's hub about every tool call (#117 phase 2)."""
+
+    hub: EventHub
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> CallToolResult | InputRequiredResult:
+        reason = arguments.get("reason")
+        aid = self.hub.activity_start(
+            name, _panel_args(arguments), reason if isinstance(reason, str) else None
+        )
+        try:
+            result = await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            self.hub.activity_end(aid, name, "refused", str(exc)[:300])
+            raise
+        except BaseException as exc:
+            self.hub.activity_end(aid, name, "error", type(exc).__name__)
+            raise
+        outcome, detail = _outcome(result)
+        self.hub.activity_end(aid, name, outcome, detail)
+        data = getattr(result, "structured_content", None) or {}
+        if outcome == "approval_needed":
+            self.hub.publish("approval", state="pending", tool=name)
+        elif name == "take_snapshot" and outcome == "ok":
+            self.hub.publish("snapshot", action="taken", id=data.get("id"), label=data.get("label"))
+        elif name == "restore_snapshot" and outcome == "ok" and not data.get("dry_run"):
+            self.hub.publish("snapshot", action="restored", id=data.get("plan_id"))
+        return result
+
+
 def simulator_prefix(*, simulated: bool, message: str) -> str:
     """Approval prompts for a simulated console say so (safety B, #117)."""
     return f"[SIMULATOR] {message}" if simulated else message
@@ -946,6 +1038,7 @@ def build_server(
     manager: DeviceManager | None = None,
     snapshot_store: SnapshotStore | None = None,
     audio_io: AudioIO | None = None,
+    hub: EventHub | None = None,
 ) -> MCPServer:
     """Construct the MCP server with tools registered according to ``settings``.
 
@@ -974,13 +1067,17 @@ def build_server(
         # Safety A (#117): one source of truth for "is this a virtual console".
         raise ValueError("the manager's simulated flag must match settings.simulator")
     bus = InMemorySubscriptionBus()
+    events = hub or EventHub()
+    events.server_version = __version__
+    if settings.simulator == "duo":
+        events.show = "meeting"
     voice = VoiceCheckState(audio_io)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
         try:
             async with anyio.create_task_group() as tg:
-                tg.start_soon(_poll_loop, mgr, bus)
+                tg.start_soon(_poll_loop, mgr, bus, events)
                 try:
                     yield None
                 finally:
@@ -991,13 +1088,14 @@ def build_server(
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(mgr.close)
 
-    mcp: MCPServer = MCPServer(
+    mcp = _PanelServer(
         SERVER_NAME,
         version=__version__,
         instructions=INSTRUCTIONS,
         lifespan=lifespan,
         subscriptions=bus,
     )
+    mcp.hub = events
     _register_read_tools(mcp, settings, mgr)
     store = snapshot_store or SnapshotStore(snapshot_dir(simulated=mgr.simulated))
     plans = snap_handlers.PlanRegistry()
@@ -1014,7 +1112,8 @@ def build_server(
     return mcp
 
 
-async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus) -> None:
+async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus, hub: EventHub) -> None:
+    seen: int | None = None
     while True:
         await anyio.sleep(POLL_INTERVAL_S)
         try:
@@ -1024,6 +1123,31 @@ async def _poll_loop(mgr: DeviceManager, bus: InMemorySubscriptionBus) -> None:
             continue
         for uri in uris:
             await bus.publish(ResourceUpdated(uri=uri))
+        if hub.active:
+            seen = await _feed_panel(mgr, hub, seen)
+
+
+async def _feed_panel(mgr: DeviceManager, hub: EventHub, seen: int | None) -> int | None:
+    """Give the panel's hub a fresh view when the tree's content changed (#117)."""
+
+    def look(tree: StateTree) -> tuple[int, ConsoleView | None]:
+        gen = tree.content_generation
+        if gen == seen and hub.view is not None:
+            return gen, None
+        return gen, build_view(tree, simulated=mgr.simulated)
+
+    try:
+        got = await anyio.to_thread.run_sync(mgr.peek, look)
+    except Exception:  # the panel must never stop the poller
+        log.exception("updating the panel failed")
+        return seen
+    if got is None:
+        hub.update_view(None)
+        return None
+    gen, view = got
+    if view is not None:
+        hub.update_view(view)
+    return gen
 
 
 def main() -> None:
