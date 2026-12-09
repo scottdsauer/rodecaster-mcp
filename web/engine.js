@@ -22,7 +22,9 @@
     const now = () => round3((Date.now() - started) / 1000);
     const emit = (ev) => {
       const full = Object.assign({ v: 1, t: now() }, ev);
-      for (const fn of [...subscribers]) fn(clone(full));
+      for (const fn of [...subscribers]) {
+        try { fn(clone(full)); } catch (err) { console.error("subscriber failed:", err); }
+      }
     };
     const helloEvent = () => Object.assign({}, clone(data.hello), { v: 1, t: now(), type: "hello" });
     const stateEvent = () => ({ type: "state", connected: true, channels: clone(channels) });
@@ -71,13 +73,13 @@
         const detail = muted ? data.messages.noop_mute : data.messages.noop_unmute;
         return {
           outcome: "noop", detail,
-          result: { tool, channel: c.name, property: "channelOutputMute", before, after: muted, sent: false, noop: true, simulated: true, message: detail },
+          result: { tool, channel: c.name, property: data.props.mute, before, after: muted, sent: false, noop: true, simulated: true, message: detail },
         };
       }
       c.muted = muted;
       return {
         outcome: "sent", detail: data.messages.sent,
-        result: { tool, channel: c.name, property: "channelOutputMute", before, after: muted, sent: true, noop: false, simulated: true, message: data.messages.sent },
+        result: { tool, channel: c.name, property: data.props.mute, before, after: muted, sent: true, noop: false, simulated: true, message: data.messages.sent },
       };
     }
 
@@ -85,8 +87,8 @@
       const c = findChannel(next, args.channel);
       if (!c) return refuse(`unknown channel: ${args.channel}`);
       const p = args.processor;
-      if (!Object.prototype.hasOwnProperty.call(data.props, p)) {
-        return refuse(`unknown processor ${JSON.stringify(p)}; one of ${Object.keys(data.props).sort().join(", ")}`);
+      if (!Object.prototype.hasOwnProperty.call(data.tiers, p)) {
+        return refuse(`unknown processor ${JSON.stringify(p)}; one of ${Object.keys(data.tiers).sort().join(", ")}`);
       }
       if (typeof args.enabled !== "boolean") return refuse("enabled must be true or false");
       if (data.tiers[p] > 1) return refuse(`write refused [tier]: CHANNEL.${data.props[p]} is tier 2`);
@@ -155,6 +157,7 @@
           if (!fn) throw new Error(`unknown tool: ${tool}`);
           next = clone(channels);
           res = fn(next, args || {});
+          // test-only hook: set by tests to force a throw after the tool ran
           if (engine._failNext) { engine._failNext = false; throw new Error("simulated failure"); }
         } catch (err) {
           engine._failNext = false;
@@ -223,8 +226,8 @@
         const { channel, processor, enabled } = body;
         if (typeof channel !== "string" || typeof processor !== "string") throw new DeskError("channel and processor must be strings");
         if (typeof enabled !== "boolean") throw new DeskError("enabled must be true or false");
-        if (!Object.prototype.hasOwnProperty.call(data.props, processor)) {
-          throw new DeskError(`unknown processor ${JSON.stringify(processor)}; one of ${Object.keys(data.props).sort().join(", ")}`);
+        if (!Object.prototype.hasOwnProperty.call(data.tiers, processor)) {
+          throw new DeskError(`unknown processor ${JSON.stringify(processor)}; one of ${Object.keys(data.tiers).sort().join(", ")}`);
         }
         const c = findChannel(next, channel);
         if (!c) throw new DeskError(`unknown channel: ${channel}`);

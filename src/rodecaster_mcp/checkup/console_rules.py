@@ -19,6 +19,7 @@ from rodecaster_mcp.checkup.rules import (
     ToolFix,
 )
 from rodecaster_mcp.domain import channels as chans
+from rodecaster_mcp.domain.mute import MUTE_PROPERTY
 from rodecaster_mcp.model.capabilities import (
     TESTED_FIRMWARE,
     DeviceModel,
@@ -28,7 +29,7 @@ from rodecaster_mcp.model.capabilities import (
 DUO_ONLY = frozenset({DeviceModel.DUO})
 ANY_CONSOLE = ALL_MODELS | {DeviceModel.UNKNOWN}
 
-_MUTE = "channelOutputMute"
+_MUTE = MUTE_PROPERTY
 
 
 def _strips(ctx: CheckContext) -> list[chans.Channel]:

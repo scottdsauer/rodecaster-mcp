@@ -649,7 +649,7 @@ def set_mute(mgr: DeviceManager, channel: str | int, muted: bool) -> WriteOutcom
         c = _resolve(tree, channel)
         return _Target(
             path=c.path,
-            name="channelOutputMute",
+            name=mute.MUTE_PROPERTY,
             value=mute.mute_to_wire(muted),
             semantic="muted",
             before=chans.is_muted(tree, c.path),
@@ -709,7 +709,7 @@ def _coerce(current: jv.Var, value: bool | int | float) -> jv.Var:
     )
 
 
-_STRIP_MUTE = ("CHANNEL", "channelOutputMute")
+_STRIP_MUTE = ("CHANNEL", mute.MUTE_PROPERTY)
 """The one raw mute that has a task tool (mute_channel / unmute_channel)."""
 
 

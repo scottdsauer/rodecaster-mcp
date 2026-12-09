@@ -106,14 +106,72 @@ test("desk: bad body is a 400", () => {
   assert.equal(e.desk({ action: "fader", fader: 1, level: 2 }).status, 400);
 });
 
-test("a thrown error leaves state untouched", async () => {
+test("a thrown error leaves state untouched, ends with error, emits no change, clears the flag", async () => {
   const e = createEngine(data);
   const before = JSON.stringify(e.channels());
+  const evs = rec(e); evs.length = 0;
   e._failNext = true; // test hook: the next tool throws after computing its copy
   const r = await e.call("mute_channel", { channel: "Channel 1" });
   assert.equal(r.outcome, "error");
   assert.match(r.detail, /^Something broke in the preview: /);
   assert.equal(JSON.stringify(e.channels()), before);
+  const end = evs.find((x) => x.type === "activity" && x.phase === "end");
+  assert.equal(end.outcome, "error");
+  assert.ok(!evs.some((x) => x.type === "change"));
+  const again = await e.call("mute_channel", { channel: "Channel 1" });
+  assert.equal(again.outcome, "sent");
+  assert.equal(ch(e, "Channel 1").muted, true);
+});
+
+test("a throwing subscriber does not abort the call", async () => {
+  const e = createEngine(data);
+  const origErr = console.error; console.error = () => {};
+  try {
+    let boom = false;
+    e.subscribe(() => { if (boom) throw new Error("bad subscriber"); });
+    const evs = rec(e); evs.length = 0; boom = true;
+    const r = await e.call("mute_channel", { channel: "Channel 1" });
+    assert.equal(r.outcome, "sent");
+    assert.equal(ch(e, "Channel 1").muted, true);
+    assert.deepEqual(evs.map((x) => x.type), ["activity", "activity", "change"]);
+  } finally { console.error = origErr; }
+});
+
+test("unmute succeeds; unmapped unmute is refused", async () => {
+  const e = createEngine(data); await e.call("mute_channel", { channel: "Channel 1" });
+  const r = await e.call("unmute_channel", { channel: "Channel 1" });
+  assert.equal(r.outcome, "sent");
+  assert.equal(r.result.property, data.props.mute);
+  assert.equal(ch(e, "Channel 1").muted, false);
+  const u = await e.call("unmute_channel", { channel: "Channel 2" });
+  assert.equal(u.outcome, "refused");
+  assert.equal(u.detail, data.refusals.unmapped_mute["Channel 2"]);
+});
+
+test("processing noop detail text; mute is not a processor", async () => {
+  const e = createEngine(data);
+  const r = await e.call("set_processing", { channel: "Channel 1", processor: "hpf", enabled: true });
+  assert.equal(r.outcome, "noop");
+  assert.equal(r.detail, "Already on: nothing was sent.");
+  const m = await e.call("set_processing", { channel: "Channel 1", processor: "mute", enabled: true });
+  assert.equal(m.outcome, "refused");
+  assert.match(m.detail, /^unknown processor "mute"; one of /);
+  assert.equal(e.desk({ action: "processing", channel: "Channel 1", processor: "mute", enabled: true }).status, 400);
+});
+
+test("unknown tool ends with an error outcome", async () => {
+  const r = await createEngine(data).call("no_such_tool", {});
+  assert.equal(r.outcome, "error");
+  assert.match(r.detail, /unknown tool: no_such_tool/);
+});
+
+test("desk fader emits an uncaused change", () => {
+  const e = createEngine(data); const evs = rec(e); evs.length = 0;
+  e.desk({ action: "fader", fader: 4, level: 0.85 });
+  const c = evs.filter((x) => x.type === "change");
+  assert.equal(c.length, 1);
+  assert.equal(c[0].field, "level");
+  assert.equal(c[0].cause, null);
 });
 
 test("reset restores the show and re-announces", async () => {

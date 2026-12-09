@@ -31,6 +31,7 @@ from mcp.client import Client
 from rodecaster_mcp import __version__
 from rodecaster_mcp.checkup import console_rules, engine, kb
 from rodecaster_mcp.domain.channels import PROCESSORS
+from rodecaster_mcp.domain.mute import MUTE_PROPERTY
 from rodecaster_mcp.model.capabilities import DeviceModel
 from rodecaster_mcp.safety.allowlist import find_entry
 from rodecaster_mcp.server import Settings, build_server
@@ -211,7 +212,7 @@ def build(record: Path, snapshots: Path) -> tuple[dict[str, Any], list[dict[str,
             c["name"] for c in channels if c["source_hint"] == "unassigned" and not c["master"]
         ],
         "tiers": _tiers(),
-        "props": dict(PROCESSORS),
+        "props": {**PROCESSORS, "mute": MUTE_PROPERTY},
         "refusals": {
             "master": _mute_call(results, "Channel 9", 0)["text"],
             "unmapped_mute": {"Channel 2": _mute_call(results, "Channel 2", 0)["text"]},

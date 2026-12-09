@@ -38,6 +38,9 @@ from rodecaster_mcp.model.capabilities import (
 )
 from rodecaster_mcp.protocol import juce_var as jv
 
+MUTE_PROPERTY: Final = "channelOutputMute"
+"""The CHANNEL property mute_channel / unmute_channel write."""
+
 
 class MutePolarity(Enum):
     TRUE_IS_MUTED = "true_is_muted"

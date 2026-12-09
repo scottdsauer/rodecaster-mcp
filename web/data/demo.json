@@ -285,6 +285,7 @@
   "deesser": "deesserOn",
   "eq": "eqOn",
   "hpf": "hpfOn",
+  "mute": "channelOutputMute",
   "noise_gate": "noiseGateOn"
  },
  "refusals": {
