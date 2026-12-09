@@ -142,10 +142,25 @@
 
   // --- the component ---------------------------------------------------------
 
+  // Visible actor wording (CSS classes and origin keys stay "claude").
+  const LABELS_CLAUDE = {
+    sub: "What Claude did to the console, why, and what the safety layer refused.",
+    tally: "changes by Claude", legend: "changed by Claude", feed: "Claude", head: "Claude",
+    reason: "Claude’s reason", notBy: "not by Claude", foot: "by Claude",
+  };
+  const LABELS_DEMO = {
+    sub: "What the preview assistant did to the console, why, and what the safety layer refused.",
+    tally: "changes by the assistant", legend: "changed by the assistant", feed: "Assistant", head: "Preview assistant",
+    reason: "Assistant’s reason", notBy: "not by the assistant", foot: "by the assistant",
+  };
+
   class RodecasterPanel extends HTMLElement {
     connectedCallback() {
       if (this._built) return;
       this._built = true;
+      // Demo events come from a scripted assistant, never Claude: relabel before building.
+      const demo = new URLSearchParams(location.search).has("demo");
+      this.labels = demo ? LABELS_DEMO : LABELS_CLAUDE;
       this._buildSkeleton();
       this.reset();
 
@@ -178,7 +193,7 @@
           "div",
           { class: "brand" },
           el("h1", { class: "brand-name", text: "rodecaster-mcp" }),
-          el("span", { class: "brand-sub", text: "What Claude did to the console, why, and what the safety layer refused." })
+          el("span", { class: "brand-sub", text: this.labels.sub })
         ),
         el("div", { class: "device" }, this.modelEl, this.fwEl, this.showEl),
         this.simEl,
@@ -204,7 +219,7 @@
         { class: "tally", "aria-label": "Session tally" },
         ...[
           ["calls", "tool calls"],
-          ["claude", "changes by Claude"],
+          ["claude", this.labels.tally],
           ["human", "changes at the console"],
           ["refused", "refused by the safety layer"],
           ["snapshots", "snapshots"],
@@ -216,7 +231,7 @@
       const consoleSec = el(
         "section",
         { class: "console", "aria-labelledby": "console-h" },
-        el("div", { class: "section-head" }, el("h2", { id: "console-h", text: "Console" }), el("span", { class: "legend" }, el("span", { class: "l-claude", text: "changed by Claude" }), el("span", { class: "l-human", text: "changed at the console" }))),
+        el("div", { class: "section-head" }, el("h2", { id: "console-h", text: "Console" }), el("span", { class: "legend" }, el("span", { class: "l-claude", text: this.labels.legend }), el("span", { class: "l-human", text: "changed at the console" }))),
         this.deskWrap,
         this.stripsEl,
         this.consoleEmpty,
@@ -228,7 +243,7 @@
       const feedSec = el(
         "section",
         { class: "feed-wrap", "aria-labelledby": "feed-h" },
-        el("div", { class: "section-head" }, el("h2", { id: "feed-h", text: "Activity" }), el("span", { class: "legend" }, el("span", { class: "l-claude", text: "Claude" }), el("span", { class: "l-human", text: "console" }), el("span", { class: "l-refused", text: "safety layer" }))),
+        el("div", { class: "section-head" }, el("h2", { id: "feed-h", text: "Activity" }), el("span", { class: "legend" }, el("span", { class: "l-claude", text: this.labels.feed }), el("span", { class: "l-human", text: "console" }), el("span", { class: "l-refused", text: "safety layer" }))),
         this.feedEl,
         this.feedEmpty
       );
@@ -433,9 +448,9 @@
       const card = el(
         "li",
         { class: `card card--${origin}` },
-        this._head(origin === "claude" ? "Claude" : "At the console", ev.t, origin === "human" ? pill("by hand", "human") : null),
+        this._head(origin === "claude" ? this.labels.head : "At the console", ev.t, origin === "human" ? pill("by hand", "human") : null),
         el("h3", { class: "card-title", text: `${ev.channel || "A channel"}: ${fieldLabel(ev.field)} ${fmtField(ev.field, ev.from)} → ${fmtField(ev.field, ev.to)}` }),
-        el("p", { class: "detail", text: origin === "human" ? "Changed on the console itself, not by Claude." : `Caused by activity ${ev.cause}.` })
+        el("p", { class: "detail", text: origin === "human" ? `Changed on the console itself, ${this.labels.notBy}.` : `Caused by activity ${ev.cause}.` })
       );
       this._addCard(card, quiet);
     }
@@ -462,7 +477,7 @@
         "li",
         { class: `card card--${tone}`, "data-activity-id": id, id: `act-${id}` },
         this._head(
-          tone === "refused" ? "Safety layer" : "Claude",
+          tone === "refused" ? "Safety layer" : this.labels.head,
           start.t ?? (end && end.t),
           end ? pill(outcome.label, outcome.tone) : pill("working…", "working")
         ),
@@ -470,7 +485,7 @@
       );
 
       if (start.reason) {
-        card.append(el("div", { class: "reason-wrap" }, el("p", { class: "reason-label", text: "Claude’s reason" }), el("blockquote", { class: "reason", text: start.reason })));
+        card.append(el("div", { class: "reason-wrap" }, el("p", { class: "reason-label", text: this.labels.reason }), el("blockquote", { class: "reason", text: start.reason })));
       }
       const args = start.args && typeof start.args === "object" ? Object.entries(start.args) : [];
       if (args.length) {
@@ -597,7 +612,7 @@
       if (!last) return foot;
       foot.append(el("span", { class: "strip-last-label", text: "last change" }));
       if (last.origin === "claude") {
-        foot.append(el("a", { href: `#act-${last.cause}`, "data-activity": last.cause, text: "by Claude" }));
+        foot.append(el("a", { href: `#act-${last.cause}`, "data-activity": last.cause, text: this.labels.foot }));
       } else {
         foot.append(el("span", { class: "by-human", text: "at the console" }));
       }
