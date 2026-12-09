@@ -1,0 +1,20 @@
+/* Functional layout only; the designer pass restyles this. */
+.try-layout { display: grid; grid-template-columns: 380px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .try-layout { grid-template-columns: 1fr; } }
+rodecaster-chat { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+rodecaster-chat .chat-log { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+rodecaster-chat .msg { max-width: 90%; overflow-wrap: anywhere; }
+rodecaster-chat .msg-user { align-self: flex-end; }
+rodecaster-chat .msg-assistant { align-self: flex-start; }
+rodecaster-chat .msg-label { font-size: 0.8em; }
+rodecaster-chat .msg-text { white-space: pre-wrap; }
+rodecaster-chat .card summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+rodecaster-chat .pill[data-outcome="sent"], rodecaster-chat .pill[data-outcome="ok"] { color: #7c5cff; }
+rodecaster-chat .pill[data-outcome="noop"] { color: #888; }
+rodecaster-chat .pill[data-outcome="refused"] { color: #d98a00; }
+rodecaster-chat .pill[data-outcome="error"] { color: #d33; }
+rodecaster-chat .card pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+rodecaster-chat .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+rodecaster-chat button { min-height: 44px; min-width: 44px; }
+rodecaster-chat form { display: flex; gap: 8px; }
+rodecaster-chat input { flex: 1; min-height: 44px; min-width: 0; }

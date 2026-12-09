@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Try rodecaster-mcp</title>
+  <link rel="stylesheet" href="panel.css">
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body class="try">
+  <p class="try-banner" role="note">Scripted preview: no AI, no console. The real thing runs on your machine with Claude.</p>
+  <main class="try-layout">
+    <rodecaster-chat></rodecaster-chat>
+    <rodecaster-panel></rodecaster-panel>
+  </main>
+  <noscript><p class="noscript">This preview needs JavaScript. Install the real thing: <code>uvx rodecaster-mcp</code> (see github.com/scottdsauer/rodecaster-mcp).</p></noscript>
+  <script src="demo-data.js"></script>
+  <script src="engine.js"></script>
+  <script src="intents.js"></script>
+  <script src="start.js"></script>
+  <script src="desk.js" defer></script>
+  <script src="panel.js" defer></script>
+  <script src="chat.js" defer></script>
+  <script defer src="boot.js"></script>
+</body>
+</html>
