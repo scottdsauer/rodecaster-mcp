@@ -860,10 +860,13 @@ rodecaster-panel {
 
 /* ---- the virtual desk (desk.js) ---------------------------------------
  *
- * A RØDECaster Duo drawn in HTML at a fixed 680x460 design size, scaled to
- * the column and tilted with a 3D transform. The console is always dark,
- * like the real one; the page around it follows the theme. Hardware colours
- * are literals on purpose: they are the object's, not the theme's.
+ * A RØDECaster Duo drawn in HTML at a fixed 660x620 design size (the Duo is
+ * nearly square), scaled to the column and tilted with a 3D transform. The
+ * layout follows the real top panel: touchscreen top-left, headphone knobs
+ * and encoder top-right, four outlined fader strips bottom-left, the six
+ * SMART pads bottom-right. The console is always dark, like the real one; the
+ * page around it follows the theme. Hardware colours are literals on purpose:
+ * they are the object's, not the theme's.
  */
 
 .desk-wrap[hidden], .strips[hidden] { display: none; }
@@ -885,9 +888,9 @@ rodecaster-panel {
   position: absolute;
   left: 50%;
   top: 0;
-  width: 680px;
-  height: 460px;
-  margin-left: -340px;
+  width: 660px;
+  height: 620px;
+  margin-left: -330px;
   transform-origin: 50% 0;
   transform: scale(var(--s)) rotateX(var(--tilt));
   transform-style: preserve-3d;
@@ -900,7 +903,7 @@ rodecaster-panel {
 .desk-top {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
+  border-radius: 22px;
   background:
     radial-gradient(120% 80% at 50% -10%, rgb(255 255 255 / 0.07), transparent 60%),
     linear-gradient(180deg, #2a2c31 0%, #202227 40%, #1a1b1f 100%);
@@ -922,7 +925,7 @@ rodecaster-panel {
   height: 40px;
   transform-origin: 50% 0;
   transform: rotateX(-90deg);
-  border-radius: 0 0 16px 16px;
+  border-radius: 0 0 22px 22px;
   background: linear-gradient(180deg, #1f2125 0%, #121316 55%, #0b0c0e 100%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(0 0 0 / 0.8);
 }
@@ -945,15 +948,15 @@ rodecaster-panel {
 
 .desk-body * { box-sizing: border-box; }
 
-/* -- touchscreen -- */
+/* -- touchscreen (top-left) -- */
 
 .scr {
   position: absolute;
   left: 26px;
   top: 26px;
-  width: 320px;
-  height: 200px;
-  border-radius: 9px;
+  width: 384px;
+  height: 236px;
+  border-radius: 10px;
   background: #07080a;
   box-shadow:
     inset 0 0 0 2px #0e0f12,
@@ -997,22 +1000,105 @@ rodecaster-panel {
 .desk[data-mode="mirror"] .scr-mode { color: #7d8794; }
 .desk[data-mode="replay"] .scr-mode { color: #ab9fff; }
 
+/* The mixer page: meters left, the selected channel's processing right. */
 .scr-ui {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6em;
+  display: flex;
+  align-items: stretch;
+  gap: 0.8em;
+  height: calc(100% - 1.4em);
   padding: 0.5em 0.8em 0.6em;
 }
 
-.col {
+.vms {
   display: flex;
-  flex-direction: column;
-  gap: 0.2em;
-  min-width: 0;
+  gap: 0.45em;
+  flex: 0 0 auto;
+  align-items: stretch;
 }
 
-.col-name {
-  font-size: 0.95em;
+.vm {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3em;
+  width: 3.7em;
+  padding: 0.3em 0.25em 0.25em;
+  border-radius: 0.4em;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #c9cdd4;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.vm:not(:disabled):hover { background: rgb(255 255 255 / 0.04); }
+.vm[aria-pressed="true"] { border-color: #2a3240; background: rgb(255 255 255 / 0.05); }
+.vm:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.vm:disabled { cursor: default; }
+.vm.is-empty { opacity: 0.35; }
+
+.vm-bar {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-radius: 0.2em;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 calc(10% - 1px), rgb(255 255 255 / 0.07) calc(10% - 1px) 10%),
+    #161b23;
+  box-shadow: inset 0 0 0 1px #1d232d;
+  overflow: hidden;
+}
+
+.vm-bar i {
+  position: absolute;
+  left: 0.4em;
+  right: 0.4em;
+  bottom: 0;
+  height: 0;
+  background: linear-gradient(0deg, #3ddc84 0%, #a6e34f 60%, #ffcf4a 85%, #ff7b5c 100%) bottom / 100% 16em no-repeat;
+  transition: height 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.vm-bar i::after {
+  /* the fader-position tick on top of the bar */
+  content: "";
+  position: absolute;
+  left: -0.4em;
+  right: -0.4em;
+  top: 0;
+  height: 2px;
+  background: #f4f6f8;
+  box-shadow: 0 0 4px rgb(255 255 255 / 0.6);
+}
+
+.vm.is-muted .vm-bar i { opacity: 0.3; filter: saturate(0.2); }
+
+.vm-m {
+  position: absolute;
+  left: 50%;
+  top: 0.3em;
+  display: none;
+  min-width: 1.3em;
+  padding: 0.15em 0.2em;
+  border-radius: 0.25em;
+  transform: translateX(-50%);
+  background: #e0362b;
+  color: #fff;
+  font: 800 0.75em/1 var(--sans);
+  letter-spacing: 0.04em;
+}
+
+.vm.is-muted .vm-m { display: block; }
+
+.vm-name {
+  display: block;
+  font-size: 0.78em;
   font-weight: 700;
   line-height: 1.15;
   white-space: nowrap;
@@ -1021,24 +1107,51 @@ rodecaster-panel {
   color: #eef1f5;
 }
 
-.col.is-empty { opacity: 0.35; }
-
-.meter {
-  height: 0.5em;
-  margin: 0.1em 0 0.25em;
-  border-radius: 0.25em;
-  background: #161b23;
-  box-shadow: inset 0 0 0 1px #1d232d;
-  overflow: hidden;
+.scr-proc {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.35em;
 }
 
-.meter i {
-  display: block;
-  height: 100%;
-  width: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #3ddc84 0%, #a6e34f 60%, #ffcf4a 85%, #ff7b5c 100%);
-  transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+.scr-proc.is-empty { opacity: 0.45; }
+
+.scr-proc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1em 0.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid #1b2029;
+}
+
+.scr-proc-head b {
+  min-width: 0;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #eef1f5;
+}
+
+.scr-proc-head small {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.68em;
+  letter-spacing: 0.04em;
+  color: #7d8794;
+  white-space: nowrap;
+}
+
+.scr-proc-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
 }
 
 .blk {
@@ -1088,108 +1201,33 @@ rodecaster-panel {
 .blk:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .blk:disabled { opacity: 1; }
 
-/* -- SMART pads (display only) -- */
-
-.pads {
-  position: absolute;
-  left: 26px;
-  top: 248px;
-  width: 320px;
-  height: 180px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 14px;
-}
-
-.pad {
-  --pc: #666;
-  position: relative;
-  border-radius: 9px;
-  background: linear-gradient(180deg, #2b2d32 0%, #1c1e22 100%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.09),
-    inset 0 -2px 0 rgb(0 0 0 / 0.55),
-    inset 0 0 26px -8px var(--pc),
-    0 0 14px -4px var(--pc),
-    0 3px 6px rgb(0 0 0 / 0.5);
-  cursor: default;
-}
-
-.pad::before {
-  /* the backlit face */
-  content: "";
-  position: absolute;
-  inset: 7px;
-  border-radius: 5px;
-  background: radial-gradient(80% 90% at 50% 100%, var(--pc) 0%, transparent 70%);
-  opacity: 0.55;
-}
-
-.pad-n {
-  position: absolute;
-  right: 8px;
-  bottom: 5px;
-  font: 600 9px/1 var(--mono);
-  color: rgb(255 255 255 / 0.55);
-}
-
-/* -- knobs (display only) -- */
-
-.enc {
-  position: absolute;
-  left: 566px;
-  top: 30px;
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  background: conic-gradient(from 20deg, #3a3c41, #1b1c20 22%, #40424a 48%, #1a1b1f 73%, #3a3c41);
-  box-shadow:
-    0 8px 14px -2px rgb(0 0 0 / 0.7),
-    0 0 0 1px rgb(0 0 0 / 0.8),
-    inset 0 1px 0 rgb(255 255 255 / 0.12);
-  cursor: default;
-}
-
-.enc::after {
-  content: "";
-  position: absolute;
-  inset: 11px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 32%, #34363b 0%, #1d1e22 55%, #121316 100%);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
-.enc i {
-  position: absolute;
-  left: 50%;
-  top: 16px;
-  z-index: 1;
-  width: 4px;
-  height: 11px;
-  margin-left: -2px;
-  border-radius: 2px;
-  background: #e2e6ec;
-  box-shadow: 0 0 6px rgb(255 255 255 / 0.4);
-}
+/* -- knobs (top-right, display only) -- */
 
 .hp {
   position: absolute;
-  left: 372px;
-  top: 38px;
+  left: 463px;
+  top: 44px;
+  width: 118px;
   display: flex;
-  gap: 22px;
+  justify-content: space-between;
 }
 
 .hp-knob {
+  --led: #ff4fd8;
   position: relative;
   width: 46px;
   height: 46px;
   border-radius: 50%;
   background: conic-gradient(from 200deg, #35373c, #191a1e 25%, #3b3d43 50%, #191a1e 75%, #35373c);
-  box-shadow: 0 6px 10px -2px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.1);
+  box-shadow:
+    0 0 0 3px var(--led),
+    0 0 12px 1px var(--led),
+    0 6px 10px -2px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.1);
   cursor: default;
 }
+
+.hp-2 { --led: #3ddc84; }
 
 .hp-knob::after {
   content: "";
@@ -1212,29 +1250,112 @@ rodecaster-panel {
   background: #d9dde3;
 }
 
-.hp-n {
+.hp-legend {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   top: 100%;
-  margin-top: 5px;
-  transform: translateX(-50%);
-  font: 600 8px/1 var(--mono);
-  letter-spacing: 0.1em;
-  color: #7a7f88;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 17px;
+  font: 700 9px/1 var(--sans);
+  color: #a9aeb7;
 }
 
-.hp-n::before { content: "PHONES "; }
+.hp-legend svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: #a9aeb7;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
-/* -- fader bank -- */
+.enc {
+  --led: #3ddc84;
+  position: absolute;
+  left: 478px;
+  top: 128px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: conic-gradient(from 20deg, #3a3c41, #1b1c20 22%, #40424a 48%, #1a1b1f 73%, #3a3c41);
+  box-shadow:
+    0 0 0 3px var(--led),
+    0 0 14px 2px var(--led),
+    0 8px 14px -2px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+  cursor: default;
+}
+
+.enc::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, #34363b 0%, #1d1e22 55%, #121316 100%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.enc i {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  z-index: 1;
+  width: 4px;
+  height: 12px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #e2e6ec;
+  box-shadow: 0 0 6px rgb(255 255 255 / 0.4);
+}
+
+/* -- the name plate (plain text under the encoder, not RØDE's artwork) -- */
+
+.plate {
+  position: absolute;
+  left: 422px;
+  top: 234px;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.plate b {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #d5d9e0;
+  white-space: nowrap;
+}
+
+.plate span {
+  padding: 1px 5px;
+  border: 1px solid #3a3e46;
+  border-radius: 3px;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6f747d;
+}
+
+/* -- fader bank (bottom-left): four outlined strips -- */
 
 .bank {
   position: absolute;
-  left: 366px;
-  top: 118px;
-  width: 290px;
-  height: 330px;
+  left: 26px;
+  top: 290px;
+  width: 384px;
+  height: 276px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
 }
 
 .fstrip {
@@ -1242,46 +1363,42 @@ rodecaster-panel {
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding: 9px 0;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 0 0 2px rgb(0 0 0 / 0.35);
 }
 
-.mute {
-  width: 46px;
-  height: 26px;
+/* The channel button: a coloured square that puts the channel on the touchscreen. */
+.chbtn {
+  --cc: #888;
+  width: 36px;
+  height: 28px;
   padding: 0;
   border-radius: 5px;
-  border: 1px solid #0a0b0d;
-  background: linear-gradient(180deg, #30323a 0%, #1e2025 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 3px 6px rgb(0 0 0 / 0.5), 0 0 10px -2px rgb(255 255 255 / 0.12);
-  color: #b7bdc7;
-  font: 800 7.5px/1 var(--sans);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  cursor: default;
+  border: 1px solid rgb(0 0 0 / 0.7);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 55%, #1a1b1f) 0%, color-mix(in srgb, var(--cc) 35%, #0e0f12) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 3px 6px rgb(0 0 0 / 0.5), 0 0 8px -3px var(--cc);
+  cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
-  transition: transform 0.08s, box-shadow 0.25s, background 0.25s;
+  transition: transform 0.08s, box-shadow 0.25s, background 0.25s, filter 0.15s;
 }
 
-.mute:not(:disabled) { cursor: pointer; }
-.mute:not(:disabled):hover { filter: brightness(1.18); }
-.mute.is-pressed { transform: translateY(1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5); }
-.mute:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.mute:disabled { opacity: 1; }
+.chbtn:hover { filter: brightness(1.15); }
+/* No transform on press: in the tilted 3D desk it moves the hit box mid-click, so the click lands on the strip instead. */
+.chbtn:active { filter: brightness(0.85); }
+.chbtn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-.mute[aria-pressed="true"] {
-  background: linear-gradient(180deg, #ff6a5e 0%, #d7352b 100%);
-  border-color: #7d1a14;
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 3px 6px rgb(0 0 0 / 0.5), 0 0 18px 2px rgb(255 70 55 / 0.55);
+.chbtn[aria-pressed="true"] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 100%, #fff 12%) 0%, var(--cc) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 3px 6px rgb(0 0 0 / 0.5), 0 0 16px 2px color-mix(in srgb, var(--cc) 60%, transparent);
 }
-
-.mute.is-unknown { border-style: dashed; color: #6a7079; }
 
 .fader {
   position: relative;
   width: 44px;
-  height: 230px;
-  margin-top: 14px;
+  height: 190px;
+  margin-top: 10px;
   touch-action: none;
 }
 
@@ -1299,10 +1416,10 @@ rodecaster-panel {
 
 .ticks {
   position: absolute;
-  top: 29px;
-  bottom: 29px;
+  top: 25px;
+  bottom: 25px;
   width: 5px;
-  background: repeating-linear-gradient(180deg, #4e525a 0 1px, transparent 1px 17.2px);
+  background: repeating-linear-gradient(180deg, #4e525a 0 1px, transparent 1px 14px);
   background-size: 100% calc(100% + 1px);
 }
 
@@ -1314,7 +1431,7 @@ rodecaster-panel {
   left: 50%;
   top: 0;
   width: 34px;
-  height: 58px;
+  height: 50px;
   margin-left: -17px;
   border-radius: 4px;
   background: linear-gradient(180deg, #4a4c52 0%, #2c2e33 46%, #e6e8ed 46%, #e6e8ed 54%, #2b2d32 54%, #1a1b1f 100%);
@@ -1322,7 +1439,7 @@ rodecaster-panel {
     0 8px 12px -3px rgb(0 0 0 / 0.75),
     inset 0 1px 0 rgb(255 255 255 / 0.16),
     inset 0 0 0 1px #0b0c0e;
-  transform: translateY(172px);
+  transform: translateY(140px);
   transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
   cursor: default;
   will-change: transform;
@@ -1335,13 +1452,13 @@ rodecaster-panel {
   position: absolute;
   left: 7px;
   right: 7px;
-  height: 16px;
+  height: 13px;
   background: repeating-linear-gradient(180deg, rgb(0 0 0 / 0.55) 0 1px, transparent 1px 4px);
   opacity: 0.8;
 }
 
-.cap::before { top: 6px; }
-.cap::after { bottom: 6px; }
+.cap::before { top: 5px; }
+.cap::after { bottom: 5px; }
 
 .fstrip.is-live .cap { cursor: grab; }
 .fstrip.is-live .cap:hover { filter: brightness(1.12); }
@@ -1349,40 +1466,175 @@ rodecaster-panel {
 .cap:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .fstrip.is-nolevel .cap { opacity: 0.55; }
 
+/* LISTEN (display only) and MUTE, side by side at the foot of the strip. */
+.fbtns {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.listen,
+.mute {
+  --bc: #3ddc84;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgb(0 0 0 / 0.7);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bc) 50%, #1a1b1f) 0%, color-mix(in srgb, var(--bc) 32%, #0e0f12) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 2px 4px rgb(0 0 0 / 0.5);
+  color: rgb(255 255 255 / 0.85);
+  cursor: default;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: transform 0.08s, box-shadow 0.25s, background 0.25s;
+}
+
+.listen svg,
+.mute svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mute { --bc: #ff5a52; }
+
+.mute:not(:disabled) { cursor: pointer; }
+.mute:not(:disabled):hover { filter: brightness(1.18); }
+.mute.is-pressed { transform: translateY(1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5); }
+.mute:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.mute:disabled { opacity: 1; }
+
+.mute[aria-pressed="true"] {
+  background: linear-gradient(180deg, #ff6a5e 0%, #d7352b 100%);
+  border-color: #7d1a14;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 3px 6px rgb(0 0 0 / 0.5), 0 0 18px 2px rgb(255 70 55 / 0.55);
+}
+
+.mute.is-unknown { border-style: dashed; color: rgb(255 255 255 / 0.45); }
+
 .fnum {
-  margin-top: 7px;
-  font: 600 10px/1 var(--mono);
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-top: 5px;
+  transform: translateX(-50%);
+  font: 600 9px/1 var(--mono);
   letter-spacing: 0.1em;
   color: #8b8f98;
 }
 
-/* -- the name plate (plain text, not RØDE's artwork) -- */
+/* -- SMART pads (bottom-right, display only) -- */
 
-.plate {
+.pads {
   position: absolute;
-  left: 28px;
-  bottom: 9px;
+  left: 434px;
+  top: 290px;
+  width: 200px;
+  height: 276px;
+  padding: 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 0 0 2px rgb(0 0 0 / 0.35);
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pad-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(3, 1fr);
   gap: 10px;
 }
 
-.plate b {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #c9cdd4;
+.pad {
+  --pc: #666;
+  position: relative;
+  border-radius: 8px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 88%, #fff) 0%, var(--pc) 55%, color-mix(in srgb, var(--pc) 80%, #000) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -2px 0 rgb(0 0 0 / 0.35),
+    0 0 14px -2px var(--pc),
+    0 3px 6px rgb(0 0 0 / 0.5);
+  cursor: default;
 }
 
-.plate span {
-  padding: 1px 5px;
-  border: 1px solid #3a3e46;
-  border-radius: 3px;
-  font-size: 7.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #6f747d;
+.pad::before {
+  /* the backlit face */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(70% 60% at 50% 40%, rgb(255 255 255 / 0.22) 0%, transparent 70%);
+}
+
+.pad-n {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  font: 600 8px/1 var(--mono);
+  color: rgb(0 0 0 / 0.5);
+}
+
+/* The two bank buttons, joined to the grid by a thin bracket line. */
+.pad-nav {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding-top: 8px;
+}
+
+.pad-nav::before {
+  /* the bracket: a line between the buttons with a stem up to the grid */
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 56px;
+  height: 12px;
+  margin-left: -28px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.pad-nav::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 1px;
+  height: 8px;
+  background: rgb(255 255 255 / 0.3);
+}
+
+.pad-bank {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid rgb(0 0 0 / 0.7);
+  background: linear-gradient(180deg, #f4f5f7 0%, #c9ccd2 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 4px rgb(0 0 0 / 0.5);
+  color: #1a1b1f;
+  font: 700 13px/1 var(--sans);
 }
 
 /* -- offline -- */
@@ -1435,12 +1687,16 @@ rodecaster-panel {
 }
 
 .scr-zoom .scr-ui {
-  font-size: 13px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 12px;
+  height: auto;
   gap: 12px;
   padding: 0;
 }
 
+.scr-zoom .vm { width: 3.6em; }
+.scr-zoom .vm-bar { height: 13em; }
+.scr-zoom .vm-bar i { background-size: 100% 13em; }
+.scr-zoom .scr-proc-grid { gap: 5px; }
 .scr-zoom .blk { height: 2.1em; }
 
 @media (max-width: 719px) {

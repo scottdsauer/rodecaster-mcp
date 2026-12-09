@@ -77,12 +77,12 @@ settings, so your Wi-Fi password and serial numbers have no way onto it.
 The event format is in [docs/panel-events.md](docs/panel-events.md).
 
 <p align="center">
-  <img src="docs/examples/simulator-session/virtual-desk.jpg" alt="The live panel with the virtual desk: Claude's tool call with its reason in violet above three changes made by hand at the console in teal, next to a tilted virtual RØDECaster Duo with faders, lit mute buttons, SMART pads and a touchscreen" width="100%">
+  <img src="docs/examples/simulator-session/virtual-desk.jpg" alt="The live panel with the virtual desk: Claude's tool call with its reason in violet above three changes made by hand at the console in teal, next to a tilted virtual RØDECaster Duo laid out like the real one: touchscreen with level meters top left, phones knobs and dial top right, four fader strips with channel, listen and mute buttons bottom left, six SMART pads bottom right" width="100%">
 </p>
 
 **With the simulator, the console in the panel is a virtual desk you can
-play:** drag its faders, press its mute buttons, tap processing on its
-touchscreen. Each acts as a hand on the simulated console, so Claude sees it
+play:** drag its faders, press its mute buttons, pick a channel with its
+coloured channel button and tap processing on its touchscreen. Each acts as a hand on the simulated console, so Claude sees it
 through its normal tools and the panel tags it "at the console", next to
 Claude's own changes. Claude still can't move a fader (they aren't
 motorised), and it can't mute the Wireless strip (that source's mix row isn't
