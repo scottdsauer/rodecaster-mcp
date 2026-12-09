@@ -18,6 +18,10 @@ involved, and is built around hard safety guardrails (write allowlist,
 dry-run, read-only mode, and a mode-byte encoder that can never put the device
 into firmware-update mode).
 
+**Try it in your browser:** [scottdsauer.com/try/rodecaster](https://scottdsauer.com/try/rodecaster/)
+(coming with 0.4.0): a scripted assistant driving a virtual Duo, no install,
+no hardware.
+
 **Status: pre-alpha.** The MCP server reads the console's state, and every
 write is **dry-run by default**: it shows the exact frame it would send and
 sends nothing. With dry-run off, the first real write of each property on each

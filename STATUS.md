@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-09: website preview: build, CI, release asset (#117 phase 3)
+
+- `scripts/build_web.py` assembles `dist/try-rodecaster/` (static files from `web/` plus the panel's `panel.js`, `panel.css`, `desk.js`, and `demo-data.js` generated from `web/data/demo.json`); `--zip` writes `dist/try-rodecaster.zip`. It refuses a stale export by running `web_golden.py --check` (`--skip-check` for quick local rebuilds).
+- CI runs `node --test web/test/` (Node 22, no npm dependencies); a `web` job in the release workflow attaches the zip to the GitHub release. PyPI and registry jobs unchanged.
+- README links the browser preview, marked as coming with 0.4.0.
+
 ## 2026-12-08: virtual desk laid out like a real Duo (#117)
 
 - Scott sent a photo of his Duo: the desk now follows its top panel. Touchscreen top left (the mixer page: vertical meters per strip, mute badge, and the selected channel's processing chips); phones knobs with LED rings and the dial top right; four outlined strips bottom left (coloured channel button, fader, listen + mute at the bottom); six SMART pads in a 3x2 box with bank buttons bottom right. Built by Fable.

@@ -132,6 +132,7 @@ src/rodecaster_mcp/
   audiocheck/    voice check (#95): analyze a voice clip, grade it per category (optional `audio` extra)
   simulator/     virtual console (#117): SimulatedDevice, shipped structure fixtures, demo shows, RCD_SIMULATOR factory
   panel/         live panel (#117): view model (mapped fields only), event hub, recorder, 127.0.0.1 SSE host, static UI
+web/             website preview (#117 phase 3): demo engine, scripted assistant, chat; built by scripts/build_web.py
 tests/           pytest; no hardware
 fixtures/        redacted device dumps
 ```
