@@ -183,6 +183,30 @@ def test_select_device_accepts_unicode_product_name() -> None:
     assert select_device([_info(product_string="RØDECaster Duo")]).product == "RØDECaster Duo"
 
 
+def test_select_device_accepts_windows_generic_product_from_rode_on_interface_9() -> None:
+    # Duo fw 1.7.7 on Windows 11: hidapi reports the interface string as the product.
+    info = select_device([_info(product_string="HID Interface", manufacturer_string="RØDE")])
+    assert info == HidDeviceInfo(b"/dev/a", "HID Interface", 0xFF00, 1, 9)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"manufacturer_string": "Someone Else"},
+        {"manufacturer_string": None},
+        {"interface_number": 3},
+        {"interface_number": -1},
+        {"usage_page": 0x000C},
+        {"vendor_id": 0x1234},
+    ],
+)
+def test_select_device_generic_product_needs_rode_on_interface_9(override: dict[str, Any]) -> None:
+    info = _info(product_string="HID Interface", manufacturer_string="RØDE")
+    info.update(override)
+    with pytest.raises(DeviceNotFoundError):
+        select_device([info])
+
+
 def test_select_device_disambiguates_by_usage_then_interface() -> None:
     # Prior art: the Pro II exposes a second 0xFF00 interface (interface 3).
     infos = [

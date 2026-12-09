@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-09: find the console on Windows when hidapi reports a generic product name
+
+- On Windows 11 (Duo, fw 1.7.7, hidapi via `hid`), the control interface enumerates with `product_string = 'HID Interface'` (the USB interface string) and `manufacturer_string = 'RØDE'`, so the "product name contains rodecaster" check rejected it and every tool reported "No RØDECaster HID control interface found".
+- `select_device` now also accepts an entry whose product string doesn't name the console when its manufacturer folds to `rode` **and** the OS reports interface 9. VID, usage page `0xFF00`, the interface-9 rule and the tie-breakers are unchanged; the PID is still never looked at.
+- Tests: the Windows case, and that the fallback rejects any other manufacturer, a missing one, interface 3, an unreported interface number, another usage page or another VID.
+
 ## 2026-12-09: website preview with a scripted chat (#117 phase 3)
 
 - **Spec and plan:** `docs/specs/2026-12-09-website-preview-design.md`, `docs/plans/2026-12-09-website-preview.md`. A static page where a visitor chats with a scripted assistant that drives a virtual Duo through the real tool names; no AI, no console, no network after load.
