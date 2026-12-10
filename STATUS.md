@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-10: check for the RODECaster App on Windows (rule 7)
+
+- `app_guard` looked for the app only with `pgrep -x`. Windows has no `pgrep`, so the check logged "rule 7 is unguarded" once and then always answered "not running": on Windows the server would open the console while the RODECaster App holds it.
+- On Windows the check now asks `tasklist /FI "IMAGENAME eq RODECaster App.exe" /FO CSV /NH` (RODECaster App 2.0.116, Windows 11). `tasklist` exits 0 with or without a match and prints a localized message when there is none, so a match is a CSV row that starts with the quoted image name. If `tasklist` is missing or fails, the check reports nothing and logs that it could not check, as before. The `pgrep` path is unchanged.
+- Whether Windows lets two programs open the control interface at once (the Windows counterpart of H15) is **not tested**; this only makes the rule 7 check work there as it does on macOS.
+- Tests (subprocess faked): a matching row in either case, the English and German "no tasks" messages, empty output, rows for other images, a non-zero exit and a missing `tasklist`.
+
 ## 2026-12-09: release 0.4.1
 
 - Version 0.4.1 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated (they embed the version).
