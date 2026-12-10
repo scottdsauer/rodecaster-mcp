@@ -2,6 +2,11 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-09: release 0.4.1
+
+- Version 0.4.1 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated (they embed the version).
+- A patch release for Windows: the console is now found when hidapi reports a generic product string (#125, contributed by parnic and checked on a Duo on Windows 11). Matching docs updated in #127.
+
 ## 2026-12-09: find the console on Windows when hidapi reports a generic product name
 
 - On Windows 11 (Duo, fw 1.7.7, hidapi via `hid`), the control interface enumerates with `product_string = 'HID Interface'` (the USB interface string) and `manufacturer_string = 'RØDE'`, so the "product name contains rodecaster" check rejected it and every tool reported "No RØDECaster HID control interface found".
