@@ -104,7 +104,8 @@ PyPI or the MCP Registry, posting upstream issues or PRs, or spending money.
 
 Practical consequences:
 - Match the device on VID + usage page + product name, never on PID (it
-  changes with firmware). The `DOC_*` PIDs in `constants.py` are documentation only.
+  changes with firmware). When Windows reports only a generic product string,
+  manufacturer "RØDE" on interface 9 stands in for the name (#125). The `DOC_*` PIDs in `constants.py` are documentation only.
 - Tests never touch hardware and never `import hid`. Use the mock transport and
   recorded fixtures. `tests/test_no_hardware.py` guards package imports.
 - Fixtures live in `fixtures/<model>-fw<version>/` (for example `duo-fw1.7.7/`,

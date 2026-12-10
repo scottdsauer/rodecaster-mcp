@@ -13,6 +13,8 @@ from typing import Final
 
 # --- Device matching ---------------------------------------------------------
 # Match on VID + usage page (+ usage / interface) + product name. Never on PID.
+# Windows can report a generic product string; then manufacturer "RØDE" on
+# interface 9 stands in for the name (#125, hid_transport.select_device).
 
 VENDOR_ID: Final[int] = 0x19F7
 """RØDE Microphones USB vendor ID."""
@@ -116,7 +118,7 @@ the device for a fresh full sync."""
 # --- Known Duo IDs (DOCUMENTATION ONLY) ---------------------------------------
 # Observed on Scott's unit, 2026-11-25. The PID changes with firmware, so these
 # must NEVER be used for device matching. Match on VID + usage page + product
-# name instead. They exist only to annotate fixtures and logs.
+# name (or RØDE on interface 9, #125) instead. They exist only to annotate fixtures and logs.
 
 DOC_DUO_COMPOSITE_PID: Final[int] = 0x83B5
 """Composite-device PID seen on FW ~1.7.7. Documentation only; do not match on it."""
