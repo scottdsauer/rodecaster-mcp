@@ -6,7 +6,8 @@
   loads it.
 - :class:`MockTransport` + :class:`SimulatedDevice`: in-memory, for tests.
 
-Rules (CLAUDE.md): match on VID + usage page + product name, never on PID;
+Rules (CLAUDE.md): match on VID + usage page + product name (or manufacturer RØDE on
+interface 9 when Windows reports a generic product string), never on PID;
 never stop draining input while open; one process holds the device; report a
 busy device clearly.
 """
