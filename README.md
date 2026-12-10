@@ -114,7 +114,7 @@ claude mcp add rodecaster -- uvx rodecaster-mcp
 ```
 
 For Claude Desktop, use `"command": "uvx", "args": ["rodecaster-mcp"]` in the
-config below. Pin a version with `uvx rodecaster-mcp@0.4.0`.
+config below. Pin a version with `uvx rodecaster-mcp@0.4.1`.
 
 For the voice check (record a channel and grade how it sounds), add the `audio`
 extra: `claude mcp add rodecaster -- uvx --from 'rodecaster-mcp[audio]' rodecaster-mcp`

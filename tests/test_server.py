@@ -85,4 +85,4 @@ def test_settings_rejects_bad_write_tier(raw: str) -> None:
 
 
 def test_version() -> None:
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.4.1"
