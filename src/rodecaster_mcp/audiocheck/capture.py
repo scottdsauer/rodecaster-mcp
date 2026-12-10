@@ -137,6 +137,31 @@ def permission_hint() -> str:
     return f"Check that {app} may use audio input devices."
 
 
+PA_INVALID_DEVICE: Final = -9996
+"""``paInvalidDevice``. On Windows WDM-KS it also means another program holds the
+input: WDM-KS needs the device to itself, and an idle capture session (NVIDIA
+Broadcast following the default input, Discord) is enough to block it (#132,
+SirColeslaw, Duo fw 1.7.7, Windows 11)."""
+
+
+def _is_invalid_device(exc: BaseException) -> bool:
+    return PA_INVALID_DEVICE in exc.args or str(PA_INVALID_DEVICE) in str(exc)
+
+
+def device_busy_hint() -> str:
+    """What to say when the console's input can't be opened (paInvalidDevice)."""
+    if _platform() == "win32":
+        return (
+            "Another program is probably using the console's input: Windows lets only "
+            "one program open it this way. Close apps that use the microphone (Discord, "
+            "NVIDIA Broadcast, OBS, Teams), even if they're idle, and try again. Apps "
+            "that follow the default input hold the console while it is the default: "
+            f"choose another default in {sound_settings('Input')}. If no other app is "
+            f"open: {permission_hint()}"
+        )
+    return f"Another program may be using the console's input. {permission_hint()}"
+
+
 class SoundDeviceIO:
     """:class:`AudioIO` on the real audio devices, through ``sounddevice``."""
 
@@ -196,22 +221,40 @@ class SoundDeviceIO:
             )
         return device
 
-    def record(self, device: InputDevice, seconds: float) -> Frames:
+    @staticmethod
+    def _rec(sd: Any, device: InputDevice, seconds: float) -> Frames:
         import numpy as np
 
+        data = sd.rec(
+            round(seconds * device.rate),
+            samplerate=device.rate,
+            channels=device.channels,
+            device=device.index,
+            dtype="float32",
+        )
+        sd.wait()
+        return np.asarray(data, dtype=np.float64)
+
+    def record(self, device: InputDevice, seconds: float) -> Frames:
         sd = self._sd()
         try:
-            data = sd.rec(
-                round(seconds * device.rate),
-                samplerate=device.rate,
-                channels=device.channels,
-                device=device.index,
-                dtype="float32",
-            )
-            sd.wait()
+            return self._rec(sd, device, seconds)
         except sd.PortAudioError as exc:
-            raise AudioDeviceError(f"recording failed: {exc}. {permission_hint()}") from exc
-        return np.asarray(data, dtype=np.float64)
+            if not _is_invalid_device(exc):
+                raise AudioDeviceError(f"recording failed: {exc}. {permission_hint()}") from exc
+            failure: BaseException = exc
+        # The list may be stale: the console re-enumerates when Multitrack USB is
+        # switched, and the old index no longer opens. Rescan once (no stream is open)
+        # and retry only on an entry of the same shape, so the caller's track column
+        # and rate still hold.
+        try:
+            self._rescan(sd)
+            fresh = pick_input(self._matches(sd, device.name))
+            if fresh is not None and (fresh.channels, fresh.rate) == (device.channels, device.rate):
+                return self._rec(sd, fresh, seconds)
+        except sd.PortAudioError as exc:
+            failure = exc
+        raise AudioDeviceError(f"recording failed: {failure}. {device_busy_hint()}") from failure
 
     def play(self, samples: Frames, rate: int) -> str:
         sd = self._sd()

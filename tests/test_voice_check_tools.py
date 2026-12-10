@@ -384,6 +384,93 @@ def test_missing_device_names_this_os_settings(
     assert sd.rescans == 1
 
 
+class RecordingSounddevice(FakeSounddevice):
+    """FakeSounddevice that can record: ``fail_on`` lists device indexes whose
+    stream won't open (paInvalidDevice), as with a stale index or a busy WDM-KS
+    input (#132)."""
+
+    def __init__(
+        self, before: list[dict[str, Any]], after: list[dict[str, Any]], fail_on: set[int]
+    ) -> None:
+        super().__init__(before, after)
+        self.fail_on = fail_on
+        self.opened: list[int] = []
+
+    def rec(self, frames: int, *, samplerate: int, channels: int, device: int, dtype: str) -> Any:
+        import numpy as np
+
+        self.opened.append(device)
+        if device in self.fail_on:
+            raise self.PortAudioError(
+                "Error opening InputStream: Invalid device [PaErrorCode -9996]", -9996
+            )
+        return np.zeros((frames, channels), dtype=np.float32)
+
+    def wait(self) -> None:
+        pass
+
+
+MULTI = "RODECaster Duo Main Multitrack"
+
+
+def test_stale_index_is_rescanned_and_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The console re-enumerated (Multitrack Off, then Post-fader): the old index
+    no longer opens, the same device now has another index."""
+    sd = RecordingSounddevice(
+        before=[_dev(MULTI, 20)], after=[_dev("Speakers", 0), _dev(MULTI, 20)], fail_on={0}
+    )
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    frames = io.record(device, 0.01)
+    assert frames.shape[1] == 20
+    assert sd.opened == [0, 1] and sd.rescans == 1
+
+
+def test_busy_input_on_windows_names_the_other_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#132: NVIDIA Broadcast held the WDM-KS input; the hint used to point at
+    microphone privacy instead."""
+    monkeypatch.setattr(capture, "_platform", lambda: "win32")
+    sd = RecordingSounddevice(before=[_dev(MULTI, 20)], after=[_dev(MULTI, 20)], fail_on={0})
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    with pytest.raises(AudioDeviceError) as err:
+        io.record(device, 0.01)
+    text = str(err.value)
+    assert "-9996" in text
+    assert "Another program is probably using the console's input" in text
+    assert "NVIDIA Broadcast" in text and "Settings > System > Sound > Input" in text
+    assert sd.opened == [0, 0] and sd.rescans == 1
+
+
+def test_no_retry_on_a_differently_shaped_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The caller already chose the track column and rate from the first entry."""
+    sd = RecordingSounddevice(before=[_dev(MULTI, 20)], after=[_dev(MULTI, 2)], fail_on={0})
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    with pytest.raises(AudioDeviceError, match="Another program may be using"):
+        io.record(device, 0.01)
+    assert sd.opened == [0]
+
+
+def test_other_errors_keep_the_permission_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(capture, "_platform", lambda: "darwin")
+
+    class Denied(RecordingSounddevice):
+        def rec(self, *a: Any, **k: Any) -> Any:
+            raise self.PortAudioError("Internal PortAudio error [PaErrorCode -9986]", -9986)
+
+    sd = Denied(before=[_dev(MULTI, 20)], after=[], fail_on=set())
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    with pytest.raises(AudioDeviceError, match="Privacy & Security > Microphone"):
+        io.record(device, 0.01)
+    assert sd.rescans == 0
+
+
 def test_duo_track_layout() -> None:
     assert strip_track(DeviceModel.DUO, 1).column == 2
     assert strip_track(DeviceModel.DUO, 1).confirmed

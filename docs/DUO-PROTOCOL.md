@@ -528,6 +528,11 @@ Reported by SirColeslaw (Duo fw 1.7.7, main USB-C port, Windows 11 Pro).
 - So the voice check uses the entry with the most inputs at 48 kHz (WDM-KS).
 - PortAudio reads the device list once per process; a device that appears
   later is seen only after a rescan.
+- WDM-KS needs the device to itself (#132, same setup). Any other capture
+  session on the endpoint, even an inactive one, makes opening the stream fail
+  with `Invalid device [PaErrorCode -9996]`. Seen with NVIDIA Broadcast, which
+  follows the Windows default input once the multitrack device becomes the
+  default; with Broadcast and Discord closed the stream opens.
 
 ## 10. Still unknown
 

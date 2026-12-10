@@ -9,7 +9,9 @@ Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 - **Multitrack USB off:** `OUTPUT.outputMultiMode = 0` (Settings > Outputs > Multitrack > USB 1 Output: Off). `record_voice_check` refuses with `[multitrack_off]` and says what to change; `get_status` reports `voice_check: "unavailable: ..."` instead of `"available"`.
 - Messages name the current OS's settings (sound input, microphone privacy) instead of always macOS; "the Mac's default output" only on macOS.
 - Channel 6's track (inputs 13-14) is confirmed (`DUO_CONFIRMED` = 1, 3, 6). `docs/DUO-PROTOCOL.md` §9.1 and new §9.4 (Windows host APIs).
-- Tests: the Windows device list from the issue, tie-breaks, rescan when missing (and not when found), per-OS hints, multitrack-off refusal and status. Not yet checked on Windows hardware; SirColeslaw offered to test.
+- Tests: the Windows device list from the issue, tie-breaks, rescan when missing (and not when found), per-OS hints, multitrack-off refusal and status.
+- **SirColeslaw's test on Windows** (same setup, read-only and dry-run): multitrack-off refusal and status, reconnect after switching to Post-fader and a full recording (WDM-KS, −23.1 LUFS) all worked. **Catch:** WDM-KS needs the device to itself, and an idle NVIDIA Broadcast session on the multitrack input made opening fail with `PaErrorCode -9996`, with a hint that pointed at microphone privacy.
+- **Follow-up:** on −9996, `record` rescans once and retries if the console comes back with the same inputs and rate (a stale index after re-enumeration, the case the find-time rescan misses). If it still fails, the refusal says another program is probably using the console's input, names Discord, NVIDIA Broadcast, OBS and Teams, and says to change the default input; the privacy hint comes last. Other PortAudio errors keep the privacy hint. Tests: stale index retried, busy input on Windows, no retry on a differently shaped entry, other errors unchanged.
 
 ## 2026-12-10: check for the RODECaster App on Windows (rule 7)
 
