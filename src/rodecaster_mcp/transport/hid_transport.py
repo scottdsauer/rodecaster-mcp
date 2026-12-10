@@ -3,7 +3,9 @@
 Rules enforced here (CLAUDE.md):
 
 * **Matching** (rule "never on PID"): VID ``0x19F7`` + usage page ``0xFF00`` +
-  product name containing "RODECaster" (Ø folded to O). Ties are broken by
+  product name containing "RODECaster" (Ø folded to O); when Windows reports
+  only the generic interface string as the product, manufacturer "RØDE" on
+  interface 9 stands in for the name. Ties are broken by
   usage 1, then interface 9; the Pro II is known to expose a second 0xFF00
   interface (PRIOR-ART-NOTES §1).
 * **Always drain** (rule 3): :meth:`HidTransport.open` starts a reader thread
@@ -57,6 +59,8 @@ from rodecaster_mcp.transport.errors import (
 )
 
 DEFAULT_PRODUCT_MATCH = "rodecaster"
+# Folded manufacturer string ("RØDE"), used only when the product string is generic.
+MANUFACTURER_MATCH = "rode"
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +78,23 @@ def _fold(text: str) -> str:
     return text.casefold().replace("ø", "o")
 
 
+def _names_the_console(d: Mapping[str, Any], needle: str) -> bool:
+    """True if the entry's strings say this is a RØDECaster control interface.
+
+    Usually the product string names the console. On Windows, hidapi can report
+    the interface's own string instead (``'HID Interface'`` on a Duo, fw 1.7.7),
+    with the console's name nowhere in the entry. Then accept it only if the
+    manufacturer is RØDE and the OS reports interface 9, the main control
+    interface.
+    """
+    if needle in _fold(d.get("product_string") or ""):
+        return True
+    return (
+        _fold(d.get("manufacturer_string") or "") == MANUFACTURER_MATCH
+        and d.get("interface_number") == HID_INTERFACE
+    )
+
+
 def select_device(
     infos: Iterable[Mapping[str, Any]],
     *,
@@ -88,7 +109,7 @@ def select_device(
         if (
             d.get("vendor_id") == VENDOR_ID
             and d.get("usage_page") == HID_USAGE_PAGE
-            and needle in _fold(product)
+            and _names_the_console(d, needle)
         ):
             info = HidDeviceInfo(
                 path=bytes(d["path"]),
@@ -107,7 +128,8 @@ def select_device(
     if not candidates:
         raise DeviceNotFoundError(
             "No RØDECaster HID control interface found (VID 0x19F7, usage page 0xFF00, "
-            f"product name containing {product_match!r}). Is the console connected via "
+            f"product name containing {product_match!r}, or manufacturer RØDE on "
+            f"interface {HID_INTERFACE}). Is the console connected via "
             "its main USB-C port and switched on?"
         )
     # #54: when the OS reports the interface number, only interface 9 is the main
