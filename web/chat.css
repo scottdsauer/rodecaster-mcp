@@ -91,6 +91,10 @@ body.try {
   }
 
   .try-panel { overflow: auto; }
+
+  /* The panel's activity pane sizes itself to this column, not the window. */
+  .try-panel { container-type: size; }
+  .try-panel rodecaster-panel { --pane-h: 100cqh; }
 }
 
 @media (min-width: 1280px) {

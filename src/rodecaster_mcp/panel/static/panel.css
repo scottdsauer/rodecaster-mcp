@@ -269,6 +269,31 @@ rodecaster-panel {
 .console { grid-area: console; min-width: 0; }
 .feed-wrap { grid-area: feed; min-width: 0; }
 
+/* Side by side, the activity is its own pane: it stays in view, its list scrolls on
+   its own, and scrolling it never moves the desk. --pane-h is the height of the
+   scrolling area the panel sits in (the window here; the website preview sets its
+   own column height). */
+@media (min-width: 900px) {
+  .feed-wrap {
+    --pane-gap: 16px;
+    position: sticky;
+    top: var(--pane-gap);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--pane-h, 100vh) - 2 * var(--pane-gap));
+  }
+  body.has-transport .feed-wrap {
+    max-height: calc(var(--pane-h, 100vh) - 2 * var(--pane-gap) - 72px);
+  }
+  .feed-wrap .feed {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px 6px 2px 2px; /* room for focus rings and the card shadow */
+  }
+}
+
 .section-head {
   display: flex;
   flex-wrap: wrap;
