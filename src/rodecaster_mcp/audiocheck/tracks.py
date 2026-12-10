@@ -3,8 +3,9 @@
 Pure data; no numpy. Desk-mapped on the Duo, fw 1.7.7 (H21,
 ``docs/DUO-PROTOCOL.md`` §9.1): inputs 1-2 are the stereo mix, then one pair
 per strip in strip order. Channel 1 (voice) and Channel 3 (SMART pads) were
-confirmed by ear and meter; the other strips follow the same layout but are
-not confirmed yet. The Pro II is not mapped (needs a P-H check).
+confirmed by ear and meter; Channel 6 (a mic, inputs 13-14) by SirColeslaw on
+Windows (#131). The other strips follow the same layout but are not confirmed
+yet. The Pro II is not mapped (needs a P-H check).
 """
 
 from __future__ import annotations
@@ -15,8 +16,8 @@ from typing import Final
 from rodecaster_mcp.model.capabilities import DeviceModel
 
 DUO_STRIPS: Final = 9
-DUO_CONFIRMED: Final = frozenset({1, 3})
-"""Strips whose track was confirmed at the desk (H21)."""
+DUO_CONFIRMED: Final = frozenset({1, 3, 6})
+"""Strips whose track was confirmed: 1 and 3 at the desk (H21), 6 on Windows (#131)."""
 
 
 class TrackNotMappedError(ValueError):

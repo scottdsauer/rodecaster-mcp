@@ -2,6 +2,15 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-10: voice check on Windows (#131)
+
+- Reported by SirColeslaw (Duo fw 1.7.7, Windows 11 Pro), who found all three causes. **Device choice:** PortAudio lists the console once per host API, and the first name match was DirectSound, which claims 20 inputs at 44.1 kHz but carries audio only on inputs 1-2, so the check graded silence. `capture.pick_input` now takes the entry with the most inputs, then 48 kHz, then Core Audio > WDM-KS > WASAPI > DirectSound > MME. macOS has one entry, so nothing changes there.
+- **Stale device list:** PortAudio reads devices once. When the console isn't found, `find_input` rescans (sounddevice's private `_terminate`/`_initialize`) and looks again, so switching Multitrack USB on no longer needs a server restart.
+- **Multitrack USB off:** `OUTPUT.outputMultiMode = 0` (Settings > Outputs > Multitrack > USB 1 Output: Off). `record_voice_check` refuses with `[multitrack_off]` and says what to change; `get_status` reports `voice_check: "unavailable: ..."` instead of `"available"`.
+- Messages name the current OS's settings (sound input, microphone privacy) instead of always macOS; "the Mac's default output" only on macOS.
+- Channel 6's track (inputs 13-14) is confirmed (`DUO_CONFIRMED` = 1, 3, 6). `docs/DUO-PROTOCOL.md` §9.1 and new §9.4 (Windows host APIs).
+- Tests: the Windows device list from the issue, tie-breaks, rescan when missing (and not when found), per-OS hints, multitrack-off refusal and status. Not yet checked on Windows hardware; SirColeslaw offered to test.
+
 ## 2026-12-10: check for the RODECaster App on Windows (rule 7)
 
 - `app_guard` looked for the app only with `pgrep -x`. Windows has no `pgrep`, so the check logged "rule 7 is unguarded" once and then always answered "not running": on Windows the server would open the console while the RODECaster App holds it.

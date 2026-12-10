@@ -110,7 +110,11 @@ class Status(BaseModel):
     current_show_name: str | None = None
     voice_check: str | None = Field(
         None,
-        description="'available', or how to install the audio extra the voice check needs",
+        description=(
+            "'available'; 'not installed: ...' with how to install the audio extra; "
+            "or 'unavailable: ...' with what to change on the console (e.g. "
+            "Multitrack USB is off)"
+        ),
     )
 
 
