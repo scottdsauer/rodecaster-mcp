@@ -413,7 +413,9 @@ class RecordingSounddevice(FakeSounddevice):
 MULTI = "RODECaster Duo Main Multitrack"
 
 
-def test_stale_index_is_rescanned_and_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stale_index_is_rescanned_and_retried(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     """The console re-enumerated (Multitrack Off, then Post-fader): the old index
     no longer opens, the same device now has another index."""
     sd = RecordingSounddevice(
@@ -425,6 +427,7 @@ def test_stale_index_is_rescanned_and_retried(monkeypatch: pytest.MonkeyPatch) -
     frames = io.record(device, 0.01)
     assert frames.shape[1] == 20
     assert sd.opened == [0, 1] and sd.rescans == 1
+    assert "retrying on input 1" in caplog.text
 
 
 def test_busy_input_on_windows_names_the_other_program(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -444,8 +447,11 @@ def test_busy_input_on_windows_names_the_other_program(monkeypatch: pytest.Monke
     assert sd.opened == [0, 0] and sd.rescans == 1
 
 
-def test_no_retry_on_a_differently_shaped_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_no_retry_on_a_differently_shaped_entry(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     """The caller already chose the track column and rate from the first entry."""
+    monkeypatch.setattr(capture, "_platform", lambda: "darwin")
     sd = RecordingSounddevice(before=[_dev(MULTI, 20)], after=[_dev(MULTI, 2)], fail_on={0})
     io = capture.SoundDeviceIO()
     monkeypatch.setattr(io, "_sd", lambda: sd)
@@ -453,6 +459,7 @@ def test_no_retry_on_a_differently_shaped_entry(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(AudioDeviceError, match="Another program may be using"):
         io.record(device, 0.01)
     assert sd.opened == [0]
+    assert "not retrying" in caplog.text
 
 
 def test_other_errors_keep_the_permission_hint(monkeypatch: pytest.MonkeyPatch) -> None:

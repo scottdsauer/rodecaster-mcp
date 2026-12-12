@@ -31,6 +31,7 @@ once, so :meth:`SoundDeviceIO.find_input` rescans when the console is missing
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
 
     Frames = NDArray[np.float64]
     """frames x channels"""
+
+log = logging.getLogger(__name__)
 
 DUO_INPUT_DEVICE: Final = "RODECaster Duo Main Multitrack"
 PREFERRED_RATE: Final = 48_000
@@ -251,7 +254,21 @@ class SoundDeviceIO:
             self._rescan(sd)
             fresh = pick_input(self._matches(sd, device.name))
             if fresh is not None and (fresh.channels, fresh.rate) == (device.channels, device.rate):
+                log.warning(
+                    "input %d (%s) no longer opens; rescanned and retrying on input %d",
+                    device.index,
+                    device.name,
+                    fresh.index,
+                )
                 return self._rec(sd, fresh, seconds)
+            log.warning(
+                "input %d (%s) no longer opens; rescanned, no entry with %d channels "
+                "at %d Hz, not retrying",
+                device.index,
+                device.name,
+                device.channels,
+                device.rate,
+            )
         except sd.PortAudioError as exc:
             failure = exc
         raise AudioDeviceError(f"recording failed: {failure}. {device_busy_hint()}") from failure
