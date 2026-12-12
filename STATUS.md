@@ -20,6 +20,11 @@ Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 - Whether Windows lets two programs open the control interface at once (the Windows counterpart of H15) is **not tested**; this only makes the rule 7 check work there as it does on macOS.
 - Tests (subprocess faked): a matching row in either case, the English and German "no tasks" messages, empty output, rows for other images, a non-zero exit and a missing `tasklist`.
 
+## 2026-12-09: the activity feed scrolls on its own
+
+- Requested by Yash: on wide screens (900px and up) the Activity column is now its own pane. It stays in view, its list scrolls by itself (`overscroll-behavior: contain`), and scrolling it no longer moves the desk. CSS only, in `panel.css`; the website preview sizes the pane to its column with a container query in `web/chat.css`.
+- Narrow screens are unchanged (desk above, feed below, one page scroll).
+
 ## 2026-12-09: release 0.4.1
 
 - Version 0.4.1 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated (they embed the version).
