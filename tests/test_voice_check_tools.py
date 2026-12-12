@@ -6,6 +6,7 @@ mock transport.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +15,18 @@ import pytest
 from mcp.client import Client
 
 from rodecaster_mcp import voicecheck_handlers
-from rodecaster_mcp.audiocheck.capture import AudioDeviceError, InputDevice, to_output_channels
+from rodecaster_mcp.audiocheck import capture
+from rodecaster_mcp.audiocheck.capture import (
+    AudioDeviceError,
+    InputDevice,
+    pick_input,
+    to_output_channels,
+)
 from rodecaster_mcp.audiocheck.session import IDLE_TIMEOUT_S, SessionStore
 from rodecaster_mcp.audiocheck.tracks import TrackNotMappedError, strip_track
 from rodecaster_mcp.device import DeviceManager
 from rodecaster_mcp.model.capabilities import DeviceModel
+from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.server import Settings, build_server
 from tests import audio_fixtures as af
 from tests.test_mcp_server import Rig, call, call_error
@@ -58,7 +66,16 @@ class FakeAudio:
         return self.output
 
 
-def server(rig: Rig, audio: FakeAudio) -> Any:
+def set_multitrack(rig: Rig, mode: int) -> Rig:
+    """Set Settings > Outputs > Multitrack > USB 1 Output (the fixture zeroes it: Off)."""
+    [node] = [n for n in rig.root.children if "outputMultiMode" in n.properties]
+    node.properties["outputMultiMode"] = jv.VInt(mode)
+    return rig
+
+
+def server(rig: Rig, audio: FakeAudio, *, multitrack: int = 2) -> Any:
+    """``multitrack`` 2 = Post-fader, as on Scott's Duo; 0 = Off."""
+    set_multitrack(rig, multitrack)
     s = Settings()
     mgr = DeviceManager(dry_run=True, transport_factory=rig.factory)
     return build_server(s, manager=mgr, audio_io=audio)
@@ -131,6 +148,30 @@ async def test_multitrack_off_device_without_the_track() -> None:
     assert audio.recorded == []
 
 
+async def test_multitrack_usb_off_is_refused_by_name() -> None:
+    """#131: with USB 1 Output Off the OS shows only "Main Stereo"; say what to change."""
+    audio = FakeAudio()
+    async with Client(server(Rig(), audio, multitrack=0)) as c:
+        err = await call_error(c, "record_voice_check", {"channel": "1", "consent": True})
+        status = await call(c, "get_status")
+    assert "multitrack_off" in err and "USB 1 Output" in err and "Post-fader" in err
+    assert audio.recorded == []
+    assert status["voice_check"].startswith("unavailable:")
+    assert "USB 1 Output" in status["voice_check"]
+
+
+async def test_status_says_available_with_multitrack_on() -> None:
+    async with Client(server(Rig(), FakeAudio())) as c:
+        status = await call(c, "get_status")
+    assert status["voice_check"] == "available"
+
+
+async def test_channel_6_track_is_confirmed() -> None:
+    """#131: SirColeslaw heard Mic 1 on strip 6 on inputs 13-14."""
+    track = strip_track(DeviceModel.DUO, 6)
+    assert track.label == "USB input 13" and track.confirmed
+
+
 async def test_digital_silence_says_why() -> None:
     audio = FakeAudio(voice=np.zeros(8 * af.RATE))
     async with Client(server(Rig(), audio)) as c:
@@ -151,8 +192,9 @@ async def test_play_baseline_on_the_default_output() -> None:
     assert rate == af.RATE and samples.ndim == 1 and len(samples) == 4 * af.RATE
 
 
-async def test_playing_into_the_console_is_flagged() -> None:
+async def test_playing_into_the_console_is_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
     """Desk test 2026-12-07: the Mac's default output was RODECaster Duo Chat."""
+    monkeypatch.setattr(capture, "_platform", lambda: "darwin")
     audio = FakeAudio()
     audio.output = "RODECaster Duo Chat"
     async with Client(server(Rig(), audio)) as c:
@@ -237,6 +279,196 @@ async def test_read_only_still_has_the_voice_check() -> None:
 
 
 # --- pieces ------------------------------------------------------------------------------
+
+
+def _win(index: int, api: str, channels: int, rate: int) -> InputDevice:
+    return InputDevice(index, "Mikrofon (RODECaster Duo Main Multitrack)", channels, rate, api)
+
+
+def test_windows_picks_wdm_ks_over_directsound() -> None:
+    """#131: one entry per host API; DirectSound comes first but carries only 2 live
+    inputs (at 44.1 kHz); WDM-KS has all 20 at 48 kHz."""
+    entries = [
+        _win(1, "Windows DirectSound", 20, 44100),
+        _win(2, "Windows WASAPI", 2, 48000),
+        _win(3, "Windows WDM-KS", 20, 48000),
+    ]
+    picked = pick_input(entries)
+    assert picked is not None and picked.hostapi == "Windows WDM-KS"
+
+
+def test_more_inputs_beat_host_api_preference() -> None:
+    picked = pick_input([_win(1, "Windows WASAPI", 2, 48000), _win(2, "MME", 20, 48000)])
+    assert picked is not None and picked.index == 2
+
+
+def test_host_api_breaks_a_full_tie() -> None:
+    picked = pick_input([_win(1, "MME", 20, 48000), _win(2, "Windows WASAPI", 20, 48000)])
+    assert picked is not None and picked.index == 2
+
+
+def test_mac_single_entry_is_kept() -> None:
+    mac = InputDevice(4, "RODECaster Duo Main Multitrack", 20, 48000, "Core Audio")
+    assert pick_input([mac]) == mac
+    assert pick_input([]) is None
+
+
+class FakeSounddevice:
+    """Just enough of ``sounddevice`` for find_input: a device list that changes
+    only when PortAudio is re-initialized (#131)."""
+
+    class PortAudioError(Exception):
+        pass
+
+    def __init__(self, before: list[dict[str, Any]], after: list[dict[str, Any]]) -> None:
+        self.devices = before
+        self.after = after
+        self.rescans = 0
+
+    def query_hostapis(self) -> list[dict[str, Any]]:
+        return [{"name": "Core Audio"}]
+
+    def query_devices(self) -> list[dict[str, Any]]:
+        return self.devices
+
+    def _terminate(self) -> None:
+        pass
+
+    def _initialize(self) -> None:
+        self.rescans += 1
+        self.devices = self.after
+
+
+def _dev(name: str, inputs: int) -> dict[str, Any]:
+    return {"name": name, "max_input_channels": inputs, "default_samplerate": 48000, "hostapi": 0}
+
+
+def test_find_input_rescans_when_the_console_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#131: after Multitrack USB is switched on the console re-enumerates; the
+    running server must see the new device without a restart."""
+    sd = FakeSounddevice(
+        before=[_dev("RODECaster Duo Main Stereo", 2)],
+        after=[_dev("RODECaster Duo Main Multitrack", 20)],
+    )
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    found = io.find_input(capture.DUO_INPUT_DEVICE)
+    assert found.channels == 20 and sd.rescans == 1
+
+
+def test_find_input_does_not_rescan_when_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    sd = FakeSounddevice(before=[_dev("RODECaster Duo Main Multitrack", 20)], after=[])
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    assert io.find_input(capture.DUO_INPUT_DEVICE).channels == 20
+    assert sd.rescans == 0
+
+
+@pytest.mark.parametrize(
+    ("platform", "where"),
+    [
+        ("darwin", "System Settings > Sound > Input"),
+        ("win32", "Settings > System > Sound > Input"),
+        ("linux", "your system's sound settings"),
+    ],
+)
+def test_missing_device_names_this_os_settings(
+    monkeypatch: pytest.MonkeyPatch, platform: str, where: str
+) -> None:
+    monkeypatch.setattr(capture, "_platform", lambda: platform)
+    sd = FakeSounddevice(before=[], after=[])
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    with pytest.raises(AudioDeviceError, match=re.escape(where)):
+        io.find_input(capture.DUO_INPUT_DEVICE)
+    assert sd.rescans == 1
+
+
+class RecordingSounddevice(FakeSounddevice):
+    """FakeSounddevice that can record: ``fail_on`` lists device indexes whose
+    stream won't open (paInvalidDevice), as with a stale index or a busy WDM-KS
+    input (#132)."""
+
+    def __init__(
+        self, before: list[dict[str, Any]], after: list[dict[str, Any]], fail_on: set[int]
+    ) -> None:
+        super().__init__(before, after)
+        self.fail_on = fail_on
+        self.opened: list[int] = []
+
+    def rec(self, frames: int, *, samplerate: int, channels: int, device: int, dtype: str) -> Any:
+        import numpy as np
+
+        self.opened.append(device)
+        if device in self.fail_on:
+            raise self.PortAudioError(
+                "Error opening InputStream: Invalid device [PaErrorCode -9996]", -9996
+            )
+        return np.zeros((frames, channels), dtype=np.float32)
+
+    def wait(self) -> None:
+        pass
+
+
+MULTI = "RODECaster Duo Main Multitrack"
+
+
+def test_stale_index_is_rescanned_and_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The console re-enumerated (Multitrack Off, then Post-fader): the old index
+    no longer opens, the same device now has another index."""
+    sd = RecordingSounddevice(
+        before=[_dev(MULTI, 20)], after=[_dev("Speakers", 0), _dev(MULTI, 20)], fail_on={0}
+    )
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    frames = io.record(device, 0.01)
+    assert frames.shape[1] == 20
+    assert sd.opened == [0, 1] and sd.rescans == 1
+
+
+def test_busy_input_on_windows_names_the_other_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#132: NVIDIA Broadcast held the WDM-KS input; the hint used to point at
+    microphone privacy instead."""
+    monkeypatch.setattr(capture, "_platform", lambda: "win32")
+    sd = RecordingSounddevice(before=[_dev(MULTI, 20)], after=[_dev(MULTI, 20)], fail_on={0})
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    with pytest.raises(AudioDeviceError) as err:
+        io.record(device, 0.01)
+    text = str(err.value)
+    assert "-9996" in text
+    assert "Another program is probably using the console's input" in text
+    assert "NVIDIA Broadcast" in text and "Settings > System > Sound > Input" in text
+    assert sd.opened == [0, 0] and sd.rescans == 1
+
+
+def test_no_retry_on_a_differently_shaped_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The caller already chose the track column and rate from the first entry."""
+    sd = RecordingSounddevice(before=[_dev(MULTI, 20)], after=[_dev(MULTI, 2)], fail_on={0})
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    with pytest.raises(AudioDeviceError, match="Another program may be using"):
+        io.record(device, 0.01)
+    assert sd.opened == [0]
+
+
+def test_other_errors_keep_the_permission_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(capture, "_platform", lambda: "darwin")
+
+    class Denied(RecordingSounddevice):
+        def rec(self, *a: Any, **k: Any) -> Any:
+            raise self.PortAudioError("Internal PortAudio error [PaErrorCode -9986]", -9986)
+
+    sd = Denied(before=[_dev(MULTI, 20)], after=[], fail_on=set())
+    io = capture.SoundDeviceIO()
+    monkeypatch.setattr(io, "_sd", lambda: sd)
+    device = io.find_input(capture.DUO_INPUT_DEVICE)
+    with pytest.raises(AudioDeviceError, match="Privacy & Security > Microphone"):
+        io.record(device, 0.01)
+    assert sd.rescans == 0
 
 
 def test_duo_track_layout() -> None:

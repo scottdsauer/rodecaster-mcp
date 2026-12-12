@@ -682,7 +682,8 @@ def _register_voice_check_tools(mcp: MCPServer, mgr: DeviceManager, state: Voice
         Records the channel's own multitrack USB track (Duo; the Pro II isn't mapped
         yet), measures it and grades level, noise, tone and effects as pass/warn/fail,
         each with value, target and the settings most likely to blame. Refused unless
-        consent=true. Show the report and pass on the notes.
+        consent=true, and while Multitrack USB is off on the console (get_status
+        says so in voice_check). Show the report and pass on the notes.
 
         Also returns up to three options (settings to try), each with a preview
         rendered from the recording and the grades measured on it; play_clip plays
@@ -700,7 +701,7 @@ def _register_voice_check_tools(mcp: MCPServer, mgr: DeviceManager, state: Voice
             Field(description="baseline (the recording) or an option id from record_voice_check"),
         ] = "baseline",
     ) -> PlayClipOut:
-        """Play a voice check clip (baseline or an option's preview) on the Mac's default output.
+        """Play a voice check clip (baseline or an option's preview) on the default output.
 
         It plays on both channels.
 
@@ -935,7 +936,7 @@ def _register_voice_check_prompt(mcp: MCPServer) -> None:
             "console settings, manual:* are things the user changes, such as the gain "
             "knob, mic distance or the room). Pass on every note. Cite RØDE's guidance "
             "from rodecaster://best-practices/<duo|pro2> where it fits.\n"
-            "4. Listen. Offer play_clip (it plays on the Mac's default output, which "
+            "4. Listen. Offer play_clip (it plays on the computer's default output, which "
             "may be the console itself, e.g. its Chat return), and say so before it "
             "plays. If the result says into_console, pass that warning on.\n"
             "5. Options. record_voice_check returns up to three options. Give one line "

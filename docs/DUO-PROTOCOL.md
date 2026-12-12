@@ -447,7 +447,9 @@ settings on the console screen and restored them afterwards.
 | 3–4 | Channel 1 (Mic 1), mono copied to L and R | voice; pad only as room bleed |
 | 5–6 | Channel 2 | silent (nothing playing) |
 | 7–8 | Channel 3 (SMART pads), true stereo | pad only |
-| 9–20 | Channels 4–9, two each | silent |
+| 9–12 | Channels 4–5, two each | silent |
+| 13–14 | Channel 6, mono copied to L and R | voice, on Windows (#131, SirColeslaw: Mic 1 on strip 6) |
+| 15–20 | Channels 7–9, two each | silent |
 
 - Idle strips are digital zero (−180 dBFS in the probe), not noise.
 - **Raw tracks exist:** in **Pre-fader** mode a **Bypass processing** switch
@@ -505,6 +507,32 @@ Most ranges are JUCE `NormalisableRange` with **skew 0.5**:
 
 - Input gain (screen "Level 45 dB") and P48 are not CHANNEL properties; they
   live elsewhere in the tree (not on the allowlist).
+
+### 9.4 Windows: one entry per host API (#131)
+
+Reported by SirColeslaw (Duo fw 1.7.7, main USB-C port, Windows 11 Pro).
+
+- With **USB 1 Output = Off** (`OUTPUT.outputMultiMode = 0`) Windows names the
+  device **RODECaster Duo Main Stereo** (2 inputs). Switching to Post-fader
+  (`0 -> 2`) re-enumerates the console (HID PID 0x0050 -> 0x0093) and Windows
+  shows **Mikrofon (RODECaster Duo Main Multitrack)** (the prefix is localized).
+- PortAudio (`sounddevice`) lists that device once per host API:
+
+| Host API | Inputs | Rate | Levels with Mic 1 on strip 6 |
+|---|---|---|---|
+| MME | 20 | 44100 | name cut to 31 characters |
+| DirectSound | 20 | 44100 | only inputs 1–2 carry audio; the rest is resampler noise (−90 dBFS) |
+| WASAPI | 2 | 48000 | (stereo only) |
+| WDM-KS | 20 | 48000 | §9.1 layout: inputs 1–2 mix, 13–14 strip 6, others −180 dBFS |
+
+- So the voice check uses the entry with the most inputs at 48 kHz (WDM-KS).
+- PortAudio reads the device list once per process; a device that appears
+  later is seen only after a rescan.
+- WDM-KS needs the device to itself (#132, same setup). Any other capture
+  session on the endpoint, even an inactive one, makes opening the stream fail
+  with `Invalid device [PaErrorCode -9996]`. Seen with NVIDIA Broadcast, which
+  follows the Windows default input once the multitrack device becomes the
+  default; with Broadcast and Discord closed the stream opens.
 
 ## 10. Still unknown
 

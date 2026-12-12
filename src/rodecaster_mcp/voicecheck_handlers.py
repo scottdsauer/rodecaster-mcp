@@ -34,15 +34,44 @@ if TYPE_CHECKING:
 
 AUDIO_MODULES: Final = ("numpy", "scipy", "pyloudnorm", "sounddevice")
 INSTALL_HINT: Final = "pip install 'rodecaster-mcp[audio]'"
-OUTPUT_NAME: Final = "the Mac's default output"
 VALUE_PROPS: Final = ("hpfFrequency", "compressorGain")
 """Amounts the options engine reads (stored 0-1 values)."""
-NOTE_INTO_CONSOLE: Final = (
-    " That output is the console itself, so the clip went into its mix through "
-    "that USB return strip, and into any bus it is routed to (Recording, "
-    "streams, calls). Tell the user; to listen privately, pick the Mac's "
-    "speakers or headphones in System Settings > Sound."
+MULTITRACK_PROP: Final = "outputMultiMode"
+"""OUTPUT setting for Settings > Outputs > Multitrack > USB 1 Output. 0 = Off
+(#131: Windows then shows only "Main Stereo", 2 inputs); 2 = Post-fader."""
+MULTITRACK_OFF: Final = (
+    "Multitrack USB is off on the console, so the computer gets only the stereo "
+    "mix, not one track per channel. On the console: Settings > Outputs > "
+    "Multitrack > USB 1 Output, choose Post-fader (or Pre-fader). The console "
+    "reconnects over USB; then try again"
 )
+
+
+def note_into_console() -> str:
+    from rodecaster_mcp.audiocheck.capture import sound_settings
+
+    return (
+        " That output is the console itself, so the clip went into its mix through "
+        "that USB return strip, and into any bus it is routed to (Recording, "
+        "streams, calls). Tell the user; to listen privately, pick the computer's "
+        f"speakers or headphones in {sound_settings()}."
+    )
+
+
+def output_name() -> str:
+    from rodecaster_mcp.audiocheck.capture import default_output_name
+
+    return default_output_name()
+
+
+def multitrack_usb_off(tree: StateTree) -> bool:
+    """True only when the console says Multitrack USB is Off; False if on or unknown."""
+    for node in tree.root.children:
+        if node.type == "OUTPUT":
+            v = node.get(MULTITRACK_PROP)
+            if isinstance(v, jv.VInt):
+                return v.value == 0
+    return False
 
 
 def available() -> bool:
@@ -99,9 +128,13 @@ def record_voice_check(
     from rodecaster_mcp.audiocheck.tracks import TrackNotMappedError
 
     try:
-        ident, strip, processing, values = mgr.read(lambda tree: _channel(tree, channel))
+        ident, strip, processing, values, multi_off = mgr.read(
+            lambda tree: (*_channel(tree, channel), multitrack_usb_off(tree))
+        )
     except DeviceUnavailableError as exc:
         raise ToolError(f"refused [device_unavailable]: {exc}") from exc
+    if multi_off:
+        raise ToolError(f"refused [multitrack_off]: {MULTITRACK_OFF}. Nothing was recorded.")
     try:
         vc = record(
             state.io,
@@ -178,7 +211,7 @@ def record_voice_check(
         message=(
             f"Recorded {m.duration_s:.0f} s from {strip.name} ({vc.track.label}) and built "
             f"{len(vc.options.options)} option(s). The clips stay in memory on this machine. "
-            f"play_clip plays baseline or an option id on {OUTPUT_NAME}; "
+            f"play_clip plays baseline or an option id on {output_name()}; "
             "end_voice_check deletes them."
         ),
     )
@@ -220,9 +253,9 @@ def play_clip(state: VoiceCheckState, session_id: str, clip: str) -> PlayClipOut
         raise ToolError(f"refused [audio_device]: {exc}") from exc
     seconds = round(len(samples) / s.rate, 2)
     into_console = "rodecaster" in output.lower()
-    message = f"Played the {clip} clip ({seconds:.0f} s) on {output} ({OUTPUT_NAME})."
+    message = f"Played the {clip} clip ({seconds:.0f} s) on {output} ({output_name()})."
     if into_console:
-        message += NOTE_INTO_CONSOLE
+        message += note_into_console()
     return PlayClipOut(
         session_id=session_id,
         clip=clip,

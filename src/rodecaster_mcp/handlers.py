@@ -209,8 +209,17 @@ def get_status(mgr: DeviceManager, *, read_only: bool) -> Status:
             else f"not installed: {voicecheck_handlers.INSTALL_HINT}"
         ),
     }
+
+    def read(tree: StateTree) -> Status:
+        status = _status(tree, base)
+        if status.voice_check == "available" and voicecheck_handlers.multitrack_usb_off(tree):
+            status = status.model_copy(
+                update={"voice_check": f"unavailable: {voicecheck_handlers.MULTITRACK_OFF}"}
+            )
+        return status
+
     try:
-        status = mgr.read(lambda tree: _status(tree, base))
+        status = mgr.read(read)
     except DeviceUnavailableError as exc:
         status = Status(connected=False, error=str(exc), **base)
     return status.model_copy(
