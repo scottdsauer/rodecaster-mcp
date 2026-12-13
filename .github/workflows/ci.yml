@@ -54,3 +54,22 @@ jobs:
 
       - name: Simulator smoke (real server over stdio, no hardware)
         run: uv run python scripts/sim_smoke.py
+
+  # The release workflow tests with a plain `uv sync --locked` (no extras),
+  # so run that here too. A test that quietly needs the audio extra broke
+  # the first v0.4.2 release (#136).
+  no-extras:
+    name: no extras (as release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies (no extras)
+        run: uv sync --locked
+
+      - name: Tests
+        run: uv run pytest -q
