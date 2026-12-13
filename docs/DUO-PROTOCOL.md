@@ -485,11 +485,11 @@ Most ranges are JUCE `NormalisableRange` with **skew 0.5**:
 | Property | Screen | Stored | Mapping | Status |
 |---|---|---|---|---|
 | `hpfFrequency` | 70.0 Hz; 100.1 Hz | 0.527046; 0.667046 | skew 0.5, **20–200 Hz** | **verified** by prediction (100 Hz predicted 0.6667, read 0.66705) |
-| `compressorRatio` | 2.0:1 | 0.408248 (= √(1/6)) | skew 0.5, **1–7** | exact fit, one point |
+| `compressorRatio` | 1.5:1 (min); 2.0:1; 3.0:1; 4.5:1 (max) | 0; 0.408248 (= √(1/6)); 0.700000; 1 | skew 0.5, **1.5–4.5** (no 1:1 position) | **verified** (#134: SirColeslaw's range predicts our 2.0:1 point exactly; 1–7 fitted only that one point) |
 | `deesserRatio` | 3.0:1 | 0.471405 (= √(2/9)) | skew 0.5, **1–10** | exact fit, one point |
 | `eqHighBell` | 10,000 Hz | 0.894427 (= √0.8) | skew 0.5, maybe 2–12 kHz | guess |
-| `compressorThreshold` | −25.2 dB | 0.58 | linear **−60…0 dB** | exact fit, one point |
-| `compressorGain` | 2.1 dB | 0.233333 (= 7/30) | linear **0–9 dB** | exact fit, one point |
+| `compressorThreshold` | −60.0 (min); −25.2; −16.2; −12.0; 0.0 dB (max) | 0; 0.58; 0.730000; 0.800000; 1 | linear **−60…0 dB** | **verified** (#134) |
+| `compressorGain` | 0.0 (min); 2.1; 4.0; 9.0 dB (max) | 0; 0.233333 (= 7/30); 0.450000; 1 | linear **0–9 dB** | **verified** (#134); 0.45 is 4.05 dB and the screen shows 4.0, so a tie rounds down |
 | `noiseGateThreshold` | −37.8 dB | 0.366667 | linear −60…0 gives −38.0 | **no fit yet** |
 | `deesserThreshold` | −28.2 dB | 0.525 | linear −60…0 gives −28.5 | **no fit yet** |
 | `eqLowGain` / `eqMidGain` / `eqHighGain` | +2.2 / −1.2 / +2.2 dB | 0.59375 / 0.453125 / 0.59375 | 0.5 = 0 dB, not linear | **needs more points** |
@@ -498,6 +498,15 @@ Most ranges are JUCE `NormalisableRange` with **skew 0.5**:
 | `noiseGateHysteresis` | 0.20 | 0.2 | identity | one point |
 | `aphexAEMix` (harmonics) | 72% | 0.72 | identity | one point |
 | `aphexBBDrive` | 67% | 0.675 | identity (screen rounds) | one point |
+
+The #134 points were read by SirColeslaw on a Duo (fw 1.7.7, Mic 1), each set on
+the touchscreen and read with `get_property`. Two side notes from that session:
+
+- **Screen rounding.** The screen shows 0.1 steps, and an exact half rounds down
+  (gain 0.45 × 9 = 4.05 shows as 4.0). `UnitMap.shown` does the same.
+- **Float jitter.** Setting the same screen value again can store a slightly
+  different double (gain 0.4500000775 vs 0.4500001967; threshold 0.7300000191 vs
+  0.7300002575), so a snapshot diff can report a change the screen doesn't show.
 | `aphexBBTune` / `aphexAETune` | 90 Hz / 3500 Hz | 0.345 / 0.811844 | ? | one point |
 | `hpfSlope` | 12 dB/oct | 0.333333 | step index? | one point |
 | `channelPan` | C | 0.5 | centre = 0.5 | one point |
