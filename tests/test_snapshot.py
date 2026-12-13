@@ -206,6 +206,29 @@ def test_hpf_change_is_named_and_in_hz() -> None:
     assert c.summary == "Channel 1 hpfFrequency: 70.0 Hz -> 100.1 Hz"
 
 
+def test_float_jitter_is_not_a_change() -> None:
+    """#139 (SirColeslaw, Duo 1.7.7): the same screen value stored as a slightly
+    different double is not a change; it is counted, not listed."""
+    tree = _tree()
+    _set(tree, MIC1, "compressorGain", jv.VDouble.of(0.4500000774860382))
+    snap = capture(tree, now=T0)
+    _set(tree, MIC1, "compressorGain", jv.VDouble.of(0.45000019669532776))
+    diff = compare(snap, tree)
+    assert diff.changes == []
+    assert [(c.name, c.before, c.after) for c in diff.jitter] == [
+        ("compressorGain", 0.4500000774860382, 0.45000019669532776)
+    ]
+
+
+def test_a_small_real_float_change_is_still_a_change() -> None:
+    tree = _tree()
+    _set(tree, MIC1, "compressorGain", jv.VDouble.of(0.45))
+    snap = capture(tree, now=T0)
+    _set(tree, MIC1, "compressorGain", jv.VDouble.of(0.4501))
+    diff = compare(snap, tree)
+    assert [c.name for c in diff.changes] == ["compressorGain"] and diff.jitter == []
+
+
 def test_unknown_units_show_raw_values() -> None:
     tree = _tree()
     snap = capture(tree, now=T0)
@@ -290,6 +313,21 @@ async def test_tools_take_list_and_diff() -> None:
         assert "unknown_snapshot" in await call_error(
             client, "diff_snapshot", {"snapshot_id": "20990101-000000"}
         )
+
+
+async def test_diff_tool_counts_float_jitter() -> None:
+    rig = Rig()
+    server, _mgr = make_server(rig)
+    async with Client(server) as client:
+        await call(client, "get_status")  # opens the device
+        rig.device.root.children[26].properties["compressorGain"] = jv.VDouble.of(0.73000001907)
+        await call(client, "resync")
+        taken = await call(client, "take_snapshot")
+        rig.device.root.children[26].properties["compressorGain"] = jv.VDouble.of(0.73000025749)
+        await call(client, "resync")
+        diff = await call(client, "diff_snapshot", {"snapshot_id": taken["id"]})
+    assert diff["change_count"] == 0 and diff["changes"] == []
+    assert diff["float_jitter_count"] == 1
 
 
 async def test_diff_limit_truncates() -> None:

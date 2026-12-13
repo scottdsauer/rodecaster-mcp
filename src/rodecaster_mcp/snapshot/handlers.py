@@ -31,7 +31,7 @@ from rodecaster_mcp.schemas import (
 )
 from rodecaster_mcp.snapshot.auto import AutoSnapshotError, AutoSnapshots
 from rodecaster_mcp.snapshot.capture import Snapshot, capture, check_label
-from rodecaster_mcp.snapshot.compare import PropertyChange, compare
+from rodecaster_mcp.snapshot.compare import PropertyChange, compare, same_value
 from rodecaster_mcp.snapshot.restore import RestorePlan, make_plan
 from rodecaster_mcp.snapshot.store import (
     SnapshotNotFoundError,
@@ -129,6 +129,7 @@ def diff_snapshot(
             )
             for c in diff.changes[:limit]
         ],
+        float_jitter_count=len(diff.jitter),
         truncated=len(diff.changes) > limit
         or len(diff.added_nodes) > limit
         or len(diff.removed_nodes) > limit,
@@ -296,7 +297,7 @@ def _check_plan(plan: RestorePlan) -> Callable[[StateTree], list[str]]:
                 continue
             live = node.properties.get(w.name)
             now = jv.to_python(live) if live is not None else None
-            if not any(now == v and type(now) is type(v) for v in (w.target, w.current)):
+            if not any(same_value(now, v) for v in (w.target, w.current)):
                 stale.append(w.change.restore_summary)
         return stale
 
