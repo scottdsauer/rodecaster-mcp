@@ -2,6 +2,12 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-13: release 0.4.2
+
+- Version 0.4.2 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated (they embed the version).
+- Ships everything merged since 0.4.1: the RODECaster App check on Windows (#130), voice check on Windows picking the full multitrack entry, rescanning and naming a busy input (#132, #133, tested by SirColeslaw), and the panel's activity feed in its own scrolling pane (#129).
+- Known: the compressor gain unit map reads about 0.1 dB high at some values (#134); waiting on exact readings.
+
 ## 2026-12-10: voice check on Windows (#131)
 
 - Reported by SirColeslaw (Duo fw 1.7.7, Windows 11 Pro), who found all three causes. **Device choice:** PortAudio lists the console once per host API, and the first name match was DirectSound, which claims 20 inputs at 44.1 kHz but carries audio only on inputs 1-2, so the check graded silence. `capture.pick_input` now takes the entry with the most inputs, then 48 kHz, then Core Audio > WDM-KS > WASAPI > DirectSound > MME. macOS has one entry, so nothing changes there.
