@@ -430,7 +430,7 @@ def _screen(
 ) -> float | None:
     um = unit_map(model, firmware, prop)
     stored = s.values.get(prop)
-    return None if um is None or stored is None else um.to_screen(stored)
+    return None if um is None or stored is None else um.shown(stored)
 
 
 def _hpf_advice(

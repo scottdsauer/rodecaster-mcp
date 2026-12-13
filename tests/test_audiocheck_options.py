@@ -51,7 +51,7 @@ def test_quiet_boomy_take_gives_three_options() -> None:
     one = out.options[0]
     props = {c.property: c for c in one.console_changes}
     assert props["compressorGain"].to_screen == pytest.approx(9.0)
-    assert props["compressorGain"].status == "fit"
+    assert props["compressorGain"].status == "verified"
     assert props["hpfFrequency"].to_screen > 70.0 and props["hpfFrequency"].status == "verified"
     assert any(h.startswith("Input gain: about +") for h in one.by_hand)
     assert one.capped or one.grades_after["level"] == "pass"
@@ -404,3 +404,12 @@ def test_fuller_never_grades_worse_than_smallest(level: float, low: float) -> No
     opts = {o.kind: o for o in _opts(af.speech_like(level_dbfs=level, low_boost_db=low)).options}
     if "fuller" in opts:
         assert not _grades_worse(opts["fuller"].grades_after, opts["smallest"].grades_after)
+
+
+def test_makeup_starts_from_what_the_screen_shows() -> None:
+    """#134: stored 0.4500000775 is 4.0500007 dB by the formula; the screen shows 4.0."""
+    clip = 0.9 * np.tanh(af.speech_like(level_dbfs=-8.0) / 0.9)
+    values: dict[str, float | None] = {"hpfFrequency": HPF70, "compressorGain": 0.4500000774860382}
+    one = _opts(clip, values=values).options[0]
+    [makeup] = [c for c in one.console_changes if c.property == "compressorGain"]
+    assert makeup.from_screen == 4.0
