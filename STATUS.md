@@ -2,6 +2,13 @@
 
 Newest first. See PLAN.md §4 for phase definitions and exit criteria.
 
+## 2026-12-13: release 0.4.3
+
+- Version 0.4.3 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated.
+- Voice check: compressor gain is shown the way the console shows it (0.1 steps, a tie rounds down: 4.0 dB, not 4.1) and is now a verified map; DUO-PROTOCOL §9.3 corrects compressor ratio to 1.5-4.5 and verifies threshold, from SirColeslaw's readings (#134, #138).
+- Snapshots: float jitter (the same screen value stored as a slightly different double) is no longer a change in `diff_snapshot`, `plan_restore` or the restore staleness check; `diff_snapshot` reports `float_jitter_count` (#139, #140).
+- CI also runs the tests without extras, as the release workflow does (#137), after the first 0.4.2 tag run failed on that (#136).
+
 ## 2026-12-13: release 0.4.2
 
 - Version 0.4.2 in `__init__.py` and both `server.json` fields; README pin example updated; website preview exports regenerated (they embed the version).
