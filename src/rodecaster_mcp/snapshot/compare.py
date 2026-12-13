@@ -15,12 +15,18 @@ changed the same way in the diff, it says so (``with Channel 2 mute``): a strip
 mute moves its linked mix-send mutes with it (CLAUDE.md rule 4). Mute values
 are shown as muted / unmuted through ``domain.mute`` on a device whose polarity
 is verified, never as a bool.
+
+Float jitter (#139): setting the same screen value again can store a slightly
+different double (SirColeslaw saw 0.4500000775 and 0.4500001967 for the same
+4.0 dB). Two floats within ``JITTER`` are not a change; they go in ``jitter``
+so the count can be reported. Write verification (``model.diff``) stays exact.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Final, Literal
 
 from rodecaster_mcp.domain import channels as chans
 from rodecaster_mcp.domain import mute, units
@@ -31,6 +37,17 @@ from rodecaster_mcp.protocol import juce_var as jv
 from rodecaster_mcp.snapshot.capture import JsonValue, NodeRecord, Path, Snapshot, record, walk
 
 ChangeKind = Literal["changed", "added", "removed"]
+
+JITTER: Final = 1e-6
+"""Seen: about 2.4e-7 (#139). One screen step is far larger (0.1 dB of compressor
+gain is about 0.011 stored; 0.1 Hz at the top of the HPF range about 2.8e-4)."""
+
+
+def same_value(a: JsonValue, b: JsonValue) -> bool:
+    """Equal, or two floats within ``JITTER`` (ints and bools stay exact)."""
+    if type(a) is float and type(b) is float:
+        return math.isclose(a, b, rel_tol=0.0, abs_tol=JITTER)
+    return bool(a == b and type(a) is type(b))
 
 
 @dataclass(frozen=True)
@@ -81,6 +98,8 @@ class SnapshotDiff:
     changes: list[PropertyChange] = field(default_factory=list)
     added_nodes: list[NodeChange] = field(default_factory=list)
     removed_nodes: list[NodeChange] = field(default_factory=list)
+    jitter: list[PropertyChange] = field(default_factory=list)
+    """Float differences within ``JITTER``: not changes, kept to be counted."""
 
     @property
     def structure_changed(self) -> bool:
@@ -153,6 +172,7 @@ def _prop_changes(
     old: NodeRecord,
     new: NodeRecord,
     mutes_readable: bool,
+    jitter: list[PropertyChange],
 ) -> list[PropertyChange]:
     where = _where(tree, layout, path, new.node_type)
     out: list[PropertyChange] = []
@@ -165,11 +185,10 @@ def _prop_changes(
             )
         elif new.properties[name] != before:
             after = new.properties[name]
-            out.append(
-                PropertyChange(
-                    path, new.node_type, name, "changed", before, after, where, mutes_readable
-                )
+            change = PropertyChange(
+                path, new.node_type, name, "changed", before, after, where, mutes_readable
             )
+            (jitter if same_value(before, after) else out).append(change)
     for name, after in new.properties.items():
         if name not in old.properties:
             out.append(
@@ -197,7 +216,9 @@ def compare(snapshot: Snapshot, tree: StateTree) -> SnapshotDiff:
                 diff.removed_nodes.append(NodeChange(path, old.node_type))
                 diff.added_nodes.append(NodeChange(path, new.node_type))
             else:
-                diff.changes.extend(_prop_changes(tree, layout, path, old, new, readable))
+                diff.changes.extend(
+                    _prop_changes(tree, layout, path, old, new, readable, diff.jitter)
+                )
     diff.changes[:] = _attribute_unmapped_sends(diff.changes)
     diff.added_nodes[:] = _topmost(diff.added_nodes)
     diff.removed_nodes[:] = _topmost(diff.removed_nodes)

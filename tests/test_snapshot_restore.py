@@ -635,3 +635,16 @@ async def test_binary_change_is_by_hand_not_a_crash() -> None:
         plan = await call(c, "plan_restore")
     assert plan["write_count"] == 1
     assert [h["property"] for h in plan["by_hand"]] == ["encoderSignal"]
+
+
+def test_check_plan_ignores_float_jitter() -> None:
+    """#139: the planned property re-stored as a slightly different double is not stale."""
+    tree = _tree()
+    snap = capture(tree, now=T0)
+    _set(tree, (26,), "hpfFrequency", jv.VDouble.of(0.6670458912849426))
+    plan = make_plan(snap, tree, T3)
+    [w] = [w for w in plan.writes if w.name == "hpfFrequency"]
+    _set(tree, (26,), "hpfFrequency", jv.VDouble.of(0.6670461297035217))
+    assert snap_handlers._check_plan(plan)(tree) == []
+    _set(tree, (26,), "hpfFrequency", jv.VDouble.of(0.7))
+    assert snap_handlers._check_plan(plan)(tree) == [w.change.restore_summary]

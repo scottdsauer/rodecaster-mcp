@@ -505,6 +505,10 @@ class SnapshotDiffOut(BaseModel):
     resynced: bool = Field(description="True if the tree was stale and was resynced first")
     change_count: int
     changes: list[PropertyChangeOut]
+    float_jitter_count: int = Field(
+        description="Values that differ only by float noise (the same screen value stored "
+        "as a slightly different number). Not changes and not listed; no need to mention"
+    )
     truncated: bool = Field(description="True if any list below was cut at `limit`")
     structure_changed: bool = Field(
         description="Nodes were added or removed. Nodes are matched by position, so "
