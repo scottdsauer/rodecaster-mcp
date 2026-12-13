@@ -148,8 +148,9 @@ async def test_multitrack_off_device_without_the_track() -> None:
     assert audio.recorded == []
 
 
-async def test_multitrack_usb_off_is_refused_by_name() -> None:
+async def test_multitrack_usb_off_is_refused_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
     """#131: with USB 1 Output Off the OS shows only "Main Stereo"; say what to change."""
+    monkeypatch.setattr(voicecheck_handlers, "available", lambda: True)  # FakeAudio, no extra
     audio = FakeAudio()
     async with Client(server(Rig(), audio, multitrack=0)) as c:
         err = await call_error(c, "record_voice_check", {"channel": "1", "consent": True})
@@ -160,7 +161,8 @@ async def test_multitrack_usb_off_is_refused_by_name() -> None:
     assert "USB 1 Output" in status["voice_check"]
 
 
-async def test_status_says_available_with_multitrack_on() -> None:
+async def test_status_says_available_with_multitrack_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(voicecheck_handlers, "available", lambda: True)  # FakeAudio, no extra
     async with Client(server(Rig(), FakeAudio())) as c:
         status = await call(c, "get_status")
     assert status["voice_check"] == "available"
